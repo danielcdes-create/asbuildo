@@ -33,7 +33,10 @@ import {
   publishableMeasure,
   withPublicationMeasures,
 } from './measureAvailability.js';
-import { resolveApplicabilityClass } from './interventionChecklist.js';
+import {
+  isAlwaysOptionalRefinementId,
+  resolveApplicabilityClass,
+} from './interventionChecklist.js';
 import { isSurveyDebtStep } from './sessionMeasures.js';
 import { sampleModeForMeasureId } from './sampleStrategy.js';
 
@@ -43,7 +46,7 @@ export const CANONICAL_MEASUREMENT_RULE_VERSION = 'NT-ASB-GEO-2.0';
 export const LEGACY_REPEAT_CRITERION_MM = DEFAULT_TOLERANCE_MM;
 
 /** @typedef {'clearance'|'obstacle_extent'|'geometric_deviation'|'position'|'qualitative'|'other'} GeometricRole */
-/** @typedef {'pass'|'fail'|'insufficient_data'|'not_applicable'} RuleStatus */
+/** @typedef {'pass'|'fail'|'insufficient_data'|'not_applicable'|'geometric_mismatch'} RuleStatus */
 /** @typedef {'in_progress'|'closed'} CollectionState */
 /** @typedef {'draft'|'frozen'|'superseded'} DocumentState */
 /** @typedef {'not_run'|'incomplete'|'inconsistencies'|'consistent_on_executed'} VerificationState */
@@ -418,8 +421,7 @@ export function measureLayerView(entry, measureId) {
       ? 'spatial'
       : 'repeat';
   const amp = observedStats?.spreadMm ?? finiteMm(entry?.spreadMm) ?? amplitudeOf(r1, r2, r3);
-  const stdDevMm =
-    sampleMode === 'repeat' && observedCount >= 2 ? computeSampleStdDev(observations) : null;
+  const stdDevMm = observedCount >= 2 ? computeSampleStdDev(observations) : null;
   const stats = {
     n: observedCount,
     meanMm: observedStats?.meanMm ?? finiteMm(entry?.meanMm),
@@ -427,6 +429,7 @@ export function measureLayerView(entry, measureId) {
     minMm: observedStats?.minMm ?? finiteMm(entry?.minMm),
     maxMm: observedStats?.maxMm ?? finiteMm(entry?.maxMm),
     amplitudeMm: amp,
+    stdDevMm,
     stdDevSampleMm: stdDevMm,
     repeatabilityMm: sampleMode === 'repeat' && observedCount >= 2 ? amp : null,
     spatialVariationMm: sampleMode === 'spatial' && observedCount >= 2 ? amp : null,
@@ -442,6 +445,24 @@ export function measureLayerView(entry, measureId) {
     typeof entry?.pointFunction === 'string' && entry.pointFunction.trim()
       ? entry.pointFunction.trim()
       : null;
+  const effectiveMethod =
+    role === 'qualitative' && pointFunction ? 'justified_selection' : adoptionMethod;
+  const adoptionReason =
+    typeof entry?.adoptionReason === 'string' && entry.adoptionReason.trim()
+      ? entry.adoptionReason
+      : role === 'qualitative' && pointFunction
+        ? 'informação qualitativa registrada em campo'
+        : effectiveMethod === 'median'
+          ? entry?.usedMedianForOutlier
+            ? 'mediana robusta adotada por proteção contra leitura atípica isolada na tripla; referência conservadora de vão/folga usa o mínimo observado'
+            : 'mediana adotada conforme regra de consenso'
+          : effectiveMethod === 'mean'
+            ? 'média aritmética da tripla homogênea (amplitude dentro do critério); referência conservadora segue o papel geométrico'
+            : effectiveMethod === 'summary_only'
+              ? 'valor resumo importado sem leituras individuais'
+              : effectiveMethod === 'justified_selection'
+                ? 'seleção técnica justificada'
+                : null;
   return {
     measurementId: id,
     observations,
@@ -452,14 +473,8 @@ export function measureLayerView(entry, measureId) {
     stats,
     adoptedValueMm,
     qualitativeValue: pointFunction,
-    adoptionMethod:
-      role === 'qualitative' && pointFunction ? 'justified_selection' : adoptionMethod,
-    adoptionReason:
-      typeof entry?.adoptionReason === 'string'
-        ? entry.adoptionReason
-        : role === 'qualitative' && pointFunction
-          ? 'informação qualitativa registrada em campo'
-          : null,
+    adoptionMethod: effectiveMethod,
+    adoptionReason,
     geometricRole: role,
     conservative: conservativeReferenceMm({ ...(entry || {}), id }, role),
     legacySafeMm: finiteMm(entry?.safeMm),
@@ -683,6 +698,14 @@ export function evaluateRectangleDiagonalHypothesis(input) {
   const heightMm = heightStations.length
     ? Math.min(...heightStations)
     : positiveFiniteInput(safeInput.heightMm);
+  const maxWidthMm = widthStations.length ? Math.max(...widthStations) : widthMm;
+  const maxHeightMm = heightStations.length ? Math.max(...heightStations) : heightMm;
+  const meanWidthMm = widthStations.length
+    ? widthStations.reduce((acc, v) => acc + v, 0) / widthStations.length
+    : widthMm;
+  const meanHeightMm = heightStations.length
+    ? heightStations.reduce((acc, v) => acc + v, 0) / heightStations.length
+    : heightMm;
   const d1Mm = positiveFiniteInput(safeInput.d1Mm);
   const d2Mm = positiveFiniteInput(safeInput.d2Mm);
   const hasDimensions =
@@ -691,9 +714,26 @@ export function evaluateRectangleDiagonalHypothesis(input) {
     Number.isFinite(d1Mm) &&
     Number.isFinite(d2Mm);
   const hyp = hasDimensions ? Math.sqrt(widthMm * widthMm + heightMm * heightMm) : NaN;
+  const meanHyp = hasDimensions
+    ? Math.sqrt(meanWidthMm * meanWidthMm + meanHeightMm * meanHeightMm)
+    : NaN;
+  const meanDiag = hasDimensions ? (d1Mm + d2Mm) / 2 : NaN;
+  const quadDiagSqObs = hasDimensions ? d1Mm * d1Mm + d2Mm * d2Mm : NaN;
+  const quadSidesSqExpected = hasDimensions
+    ? widthMm * widthMm + maxWidthMm * maxWidthMm + heightMm * heightMm + maxHeightMm * maxHeightMm
+    : NaN;
   const worst = hasDimensions ? Math.max(Math.abs(d1Mm - hyp), Math.abs(d2Mm - hyp)) : NaN;
   const pointsConfirmed = safeInput.pointsConfirmed === true;
   const planeConfirmed = safeInput.planeConfirmed === true;
+  const hasQuadStationBounds =
+    (widthStations.length >= 2 && heightStations.length >= 2) ||
+    safeInput.checkPlausibility === true;
+  const sameDirectionMismatch =
+    hasDimensions &&
+    hasQuadStationBounds &&
+    Math.abs(meanDiag - meanHyp) > 35 &&
+    ((d1Mm - meanHyp > 35 && d2Mm - meanHyp > 35) ||
+      (d1Mm - meanHyp < -35 && d2Mm - meanHyp < -35));
   const residualFails = Number.isFinite(worst) && worst > OPENING_DIAGONAL_SPREAD_MM;
   /** @type {RuleStatus} */
   const status =
@@ -701,12 +741,22 @@ export function evaluateRectangleDiagonalHypothesis(input) {
       ? residualFails
         ? 'fail'
         : 'pass'
-      : 'insufficient_data';
+      : sameDirectionMismatch
+        ? 'geometric_mismatch'
+        : 'insufficient_data';
+  const approxDiffMm = hasDimensions ? Math.round(Math.abs(meanDiag - hyp)) : 0;
+  const mismatchMessage = `As diagonais medidas são incompatíveis com os vértices totais L × H (diferença ~${approxDiffMm} mm); verifique se o laser apoiou sobre o rodapé ou se a referência frontal/traseira do instrumento estava invertida.`;
   const deltas = {
     d1MinusHypMm: roundMm(d1Mm - hyp),
     d2MinusHypMm: roundMm(d2Mm - hyp),
     diagonalSpreadMm: roundMm(Math.abs(d1Mm - d2Mm)),
     rectangleHypotenuseMm: hyp,
+    expectedMeanHypotenuseMm: Number.isFinite(meanHyp) ? roundMm(meanHyp) : null,
+    meanDiagonalMm: Number.isFinite(meanDiag) ? roundMm(meanDiag) : null,
+    quadDiagSqObsMm2: Number.isFinite(quadDiagSqObs) ? Math.round(quadDiagSqObs) : null,
+    quadSidesSqExpectedMm2: Number.isFinite(quadSidesSqExpected)
+      ? Math.round(quadSidesSqExpected)
+      : null,
     maxAbsResidualMm: roundMm(worst),
   };
   return {
@@ -715,17 +765,20 @@ export function evaluateRectangleDiagonalHypothesis(input) {
       inputIds: ['width', 'height', 'diagonal_a', 'diagonal_b'],
       assumptions: ['modelo_retangular_de_referencia', 'estacoes_medidas'],
       status,
-      severity: status === 'fail' ? 'warn' : 'info',
-      criterion: `residual contra √(W²+H²) acima de ${OPENING_DIAGONAL_SPREAD_MM} mm falha a verificação; diagonal igual não prova esquadro`,
-      criterionSource: 'NT-ASB-VALIDACAO-001 R07',
-      message: rectangleDiagonalMessage(status),
+      severity: status === 'fail' || status === 'geometric_mismatch' ? 'warn' : 'info',
+      criterion: `residual contra √(W²+H²) acima de ${OPENING_DIAGONAL_SPREAD_MM} mm falha a verificação; divergência sistemática > 35 mm em ambas as diagonais acusa incompatibilidade de vértices`,
+      criterionSource: 'NT-ASB-VALIDACAO-001 R07 / NT-ASB-ENG-2026-12-01 FIX-A2',
+      message: status === 'geometric_mismatch' ? mismatchMessage : rectangleDiagonalMessage(status),
       nextAction:
-        status === 'fail'
-          ? 'rever_diagonais_e_estacoes'
-          : status === 'insufficient_data'
-            ? 'confirmar_pontos_e_plano'
-            : null,
+        status === 'geometric_mismatch'
+          ? 'conferir_vertices_apoio_rodape_ou_referencia_laser'
+          : status === 'fail'
+            ? 'rever_diagonais_e_estacoes'
+            : status === 'insufficient_data'
+              ? 'confirmar_pontos_e_plano'
+              : null,
     }),
+    applicabilityClass: 'optional',
     hypothesis: 'rectangle',
     squareProved: false,
     deltas,
@@ -816,8 +869,9 @@ export function evaluatePlumbContext(measure, opts = {}) {
   const recordedMm = finiteMm(measure?.asBuiltMm) ?? finiteMm(measure?.reading1);
   const cons = conservativeReferenceMm({ ...(measure || {}), id: idStr }, 'geometric_deviation');
   const maxMagnitudeMm = cons.valueMm ?? (recordedMm != null ? Math.abs(recordedMm) : null);
+  const directionKnown = Boolean(direction && direction !== 'unknown');
   const missingContext = [];
-  if (!direction || direction === 'unknown') missingContext.push('direção');
+  if (!directionKnown) missingContext.push('direção');
   if (!(baseHeightMm > 0)) missingContext.push('altura-base');
   const hasGeometry = missingContext.length === 0;
   /** @type {RuleStatus} */
@@ -825,6 +879,11 @@ export function evaluatePlumbContext(measure, opts = {}) {
     recordedMm == null ? 'insufficient_data' : hasGeometry ? 'pass' : 'insufficient_data';
   const plumbCalc =
     hasGeometry && maxMagnitudeMm != null ? computeWallPlumb(maxMagnitudeMm, baseHeightMm) : null;
+  const contextMessage = hasGeometry
+    ? 'Contexto de prumo suficiente para derivar Δz/H.'
+    : directionKnown
+      ? 'Desaprumo: falta registrar altura-base opcional do vão medido para cálculo angular (Δz/H). O valor medido e a direção permanecem registrados.'
+      : `Desaprumo: falta registrar ${missingContext.join(' e ')} para calcular a inclinação. O valor medido permanece registrado.`;
   return {
     ...ruleResult({
       ruleId: 'plumb_context',
@@ -834,11 +893,14 @@ export function evaluatePlumbContext(measure, opts = {}) {
       severity: 'info',
       criterion: 'elemento, eixo, sinal/direção, pontos e H',
       criterionSource: 'NT-ASB-VALIDACAO-001 R08',
-      message: hasGeometry
-        ? 'Contexto de prumo suficiente para derivar Δ/H.'
-        : `Desaprumo: falta registrar ${missingContext.join(' e ')} para calcular a inclinação. O valor medido permanece registrado.`,
-      nextAction: hasGeometry ? null : 'registrar_direcao_e_altura_base',
+      message: contextMessage,
+      nextAction: hasGeometry
+        ? null
+        : directionKnown
+          ? 'registrar_altura_base_opcional'
+          : 'registrar_direcao_e_altura_base',
     }),
+    applicabilityClass: 'optional',
     recordedMm,
     maxMagnitudeMm,
     direction: direction || 'unknown',
@@ -1056,28 +1118,118 @@ export function reportedQuantities(session) {
   const out = {};
   const scope = normalizeSurveyScope(session?.surveyScope);
   const q = scope.quantities || {};
-  for (const kind of QTY_KINDS) {
-    const formDefault = q[kind] ?? 1;
-    let measured = 0;
-    let confirmed = 0;
-    for (const [id, m] of Object.entries(session?.measures || {})) {
-      const parsed = parseCountableStep(id);
-      const matches =
-        (parsed && parsed.kind === kind) ||
-        (kind === 'fridge' && /fridge/.test(id)) ||
-        (kind === 'stove' && /stove/.test(id)) ||
-        (kind === 'sink' && /(?:sink|bowl)/.test(id));
-      if (!matches) continue;
-      if (!m) continue;
-      if (m.notApplicable || m.status === 'absent') continue;
-      confirmed += 1;
-      if (m.status === 'ok' || m.asBuiltMm != null) measured += 1;
+  const projectsById = new Map(
+    (Array.isArray(session?.surveyProjects) ? session.surveyProjects : []).map((p) => [p.id, p])
+  );
+  const activeProj = activeSurveyProject(session);
+  if (activeProj?.id && !projectsById.has(activeProj.id)) {
+    projectsById.set(activeProj.id, activeProj);
+  }
+  /** @type {Record<string, Set<string>>} */
+  const confirmedEntities = Object.fromEntries(QTY_KINDS.map((k) => [k, new Set()]));
+  /** @type {Record<string, Set<string>>} */
+  const measuredEntities = Object.fromEntries(QTY_KINDS.map((k) => [k, new Set()]));
+
+  const addEntity = (kind, entityKey, isMeasured) => {
+    if (!confirmedEntities[kind]) return;
+    confirmedEntities[kind].add(entityKey);
+    if (isMeasured) measuredEntities[kind].add(entityKey);
+  };
+
+  for (const [id, m] of Object.entries(session?.measures || {})) {
+    if (!m || m.notApplicable || m.status === 'absent') continue;
+    const isCollected =
+      !m.needsRecollect &&
+      m.status !== 'recollect' &&
+      m.status !== 'unmeasured' &&
+      m.status !== 'later' &&
+      !m.measureLater &&
+      (m.status === 'ok' ||
+        m.asBuiltMm != null ||
+        (typeof m.pointFunction === 'string' &&
+          m.pointFunction.trim() &&
+          m.pointFunction !== 'unidentified'));
+    if (!isCollected) continue;
+
+    const parsed = parseCountableStep(id);
+    if (parsed && confirmedEntities[parsed.kind]) {
+      addEntity(parsed.kind, `room:${parsed.kind}:${parsed.index}`, true);
+      continue;
     }
+
+    const targetMatch = /^target_([A-Za-z0-9_-]+)(?:::|_)(.+)$/.exec(id);
+    if (targetMatch) {
+      const projId = targetMatch[1];
+      const field = targetMatch[2];
+      const proj = projectsById.get(projId) || activeProj;
+      const projKind = proj?.kind || '';
+      const wMatch = /^width_([123])$/.exec(field);
+      if (wMatch) {
+        addEntity('width', `target:${projId}:width_${wMatch[1]}`, true);
+        if (projKind === 'wall') addEntity('wall', `target:${projId}:wall`, true);
+      } else if (/^height_[123]$/.test(field)) {
+        if (projKind === 'wall') addEntity('wall', `target:${projId}:wall`, true);
+      } else if (field === 'plumb') {
+        addEntity('wall_plumb', `target:${projId}:plumb`, true);
+      } else if (/^baseboard_(?:height|depth)$/.test(field)) {
+        addEntity('baseboard', `target:${projId}:baseboard`, true);
+      } else {
+        const elecMatch =
+          /^electrical(?:_(\d+))?_(?:position|height|function|plate|plate_height)$/.exec(field);
+        if (elecMatch) {
+          const idx = Number(elecMatch[1] || 1);
+          const fnKey = idx === 1 ? 'electrical_function' : `electrical_${idx}_function`;
+          const fnEntry =
+            session?.measures?.[`target_${projId}::${fnKey}`] ??
+            session?.measures?.[`target_${projId}_${fnKey}`];
+          const fnStr = String(fnEntry?.pointFunction || '').toLowerCase();
+          const elecKind = /interruptor/.test(fnStr) ? 'switch' : 'outlet';
+          addEntity(elecKind, `target:${projId}:elec_${idx}`, true);
+        } else if (/^opening_(\d+)_/.test(field)) {
+          const opIdx = /^opening_(\d+)_/.exec(field)[1];
+          addEntity('window', `target:${projId}:opening_${opIdx}`, true);
+        } else if (
+          (projKind === 'curtain' || projKind === 'blind') &&
+          /^(?:recess|lining|rail|retraction)_/.test(field)
+        ) {
+          addEntity('curtain', `target:${projId}:curtain`, true);
+        }
+      }
+      if (projKind === 'sink' && /^(?:width|height|depth|stone|pipe|support)_/.test(field)) {
+        addEntity('sink', `target:${projId}:sink`, true);
+      }
+      continue;
+    }
+
+    if (/fridge/.test(id)) addEntity('fridge', `misc:${id}`, true);
+    else if (/stove/.test(id)) addEntity('stove', `misc:${id}`, true);
+    else if (/(?:sink|bowl)/.test(id)) addEntity('sink', `misc:${id}`, true);
+  }
+
+  for (const kind of QTY_KINDS) {
+    const moduleEnabled =
+      kind === 'fridge'
+        ? Boolean(scope.modules?.fridge)
+        : kind === 'stove'
+          ? Boolean(scope.modules?.stove)
+          : kind === 'sink'
+            ? Boolean(scope.modules?.sink_tank)
+            : kind === 'counter'
+              ? Boolean(scope.modules?.counter)
+              : kind === 'curtain'
+                ? Boolean(scope.modules?.curtain)
+                : kind === 'baseboard'
+                  ? Boolean(scope.modules?.baseboard)
+                  : kind === 'wall_plumb'
+                    ? Boolean(scope.modules?.wall_plumb)
+                    : kind === 'floor_pair'
+                      ? Boolean(scope.modules?.floor_levelness)
+                      : true;
     out[kind] = {
       suggested: null,
-      formDefault,
-      confirmed,
-      measured,
+      formDefault: moduleEnabled ? (q[kind] ?? 1) : 0,
+      confirmed: confirmedEntities[kind].size,
+      measured: measuredEntities[kind].size,
     };
   }
   return out;
@@ -1122,15 +1274,34 @@ export function publishedFinishedHeightMm(heightMm, session) {
   return h;
 }
 
+function isOptionalNonBlockingRule(r) {
+  if (!r) return false;
+  if (r.applicabilityClass === 'optional' || r.applicabilityClass === 'recommended') return true;
+  if (
+    r.ruleId === 'plumb_context' ||
+    r.ruleId === 'rectangle_diagonal_hypothesis' ||
+    r.ruleId === 'opening_square' ||
+    r.ruleId === 'station_coord_sanity'
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Estados independentes (R11 / T01 / T18).
+ * Estados independentes (R11 / T01 / T18 / NT-ASB-ENG-2026-12-01 RN-02).
  * @param {object} session
  * @param {ReturnType<typeof collectRuleResults>} [rules]
  */
 export function evaluateProcessStates(session, rules) {
   const evaluated = rules || collectRuleResults(session);
   const fails = evaluated.filter((r) => r.status === 'fail');
-  const insuff = evaluated.filter((r) => r.status === 'insufficient_data');
+  const mandatoryFails = evaluated.filter(
+    (r) => r.status === 'fail' && !isOptionalNonBlockingRule(r)
+  );
+  const mandatoryInsuff = evaluated.filter(
+    (r) => r.status === 'insufficient_data' && !isOptionalNonBlockingRule(r)
+  );
   const collectionClosed = session?.collectionStatus === 'closed' || session?.stage === 'review';
   /** @type {CollectionState} */
   const collection = collectionClosed ? 'closed' : 'in_progress';
@@ -1142,7 +1313,7 @@ export function evaluateProcessStates(session, rules) {
   let verification = 'not_run';
   if (evaluated.length) {
     if (fails.length) verification = 'inconsistencies';
-    else if (insuff.length) verification = 'incomplete';
+    else if (mandatoryInsuff.length) verification = 'incomplete';
     else verification = 'consistent_on_executed';
   }
   const declaredPurpose =
@@ -1167,7 +1338,11 @@ export function evaluateProcessStates(session, rules) {
     surveyTypeIsNotVerification: true,
     declaredPurpose,
     blockingPendencies: blocking,
-    canApprove: blocking.length === 0 && verification === 'consistent_on_executed',
+    canApprove:
+      evaluated.length > 0 &&
+      blocking.length === 0 &&
+      mandatoryFails.length === 0 &&
+      mandatoryInsuff.length === 0,
     technicallyVerified: false,
     fabricationReady: false,
   };
@@ -1216,15 +1391,16 @@ export function approveTechnicalReview(session, opts = {}) {
  * @param {ReturnType<typeof ruleResult>[]} rules
  */
 export function blockingPendencies(rules) {
-  return (rules || []).filter(
-    (r) =>
+  return (rules || []).filter((r) => {
+    if (r.severity === 'info' || isOptionalNonBlockingRule(r)) return false;
+    return (
       (r.status === 'fail' || r.status === 'insufficient_data') &&
       (r.severity === 'error' ||
         (r.ruleId === 'repeat_amplitude' && r.status === 'fail') ||
         (r.ruleId === 'interference_geometry' && r.nextAction === 'medir_interferencia') ||
-        (r.ruleId === 'plumb_context' && r.status === 'insufficient_data') ||
         r.ruleId === 'critical_approval')
-  );
+    );
+  });
 }
 
 /**
@@ -1238,14 +1414,22 @@ export function collectRuleResults(session) {
   const steps = projectSteps(session) || [];
   const projectMeasureSteps = new Map(steps.map((step) => [step.id, step]));
   for (const [id, entry] of Object.entries(measures)) {
+    const step = projectMeasureSteps.get(id);
     if (
       !entry ||
       entry.notApplicable ||
       entry.status === 'absent' ||
       entry.status === 'later' ||
-      projectMeasureSteps.get(id)?.dispensed
+      step?.dispensed
     )
       continue;
+    const appClass = isAlwaysOptionalRefinementId(id)
+      ? 'optional'
+      : step
+        ? resolveApplicabilityClass(step).classification
+        : isSurveyDebtStep(session, id)
+          ? 'mandatory'
+          : 'optional';
     if (entry.evidenceIssues?.length) {
       rules.push(
         ruleResult({
@@ -1275,6 +1459,7 @@ export function collectRuleResults(session) {
         }
       );
       repeat.inputIds = [id];
+      repeat.applicabilityClass = appClass;
       rules.push(repeat);
     }
     if (hasLinearObservation && (isPlumbDeviationMeasureId(id) || /_plumb$/.test(id))) {
@@ -1286,8 +1471,8 @@ export function collectRuleResults(session) {
       layers.stats.meanMm != null &&
       layers.adoptedValueMm !== layers.stats.meanMm
     ) {
-      rules.push(
-        ruleResult({
+      rules.push({
+        ...ruleResult({
           ruleId: 'adoption_provenance',
           inputIds: [id],
           assumptions: [],
@@ -1298,8 +1483,9 @@ export function collectRuleResults(session) {
           message:
             'Diferença entre valor adotado e média não é erro; falta procedência do método de adoção.',
           nextAction: 'registrar_metodo_de_adocao',
-        })
-      );
+        }),
+        applicabilityClass: appClass,
+      });
     }
   }
   const project = activeSurveyProject(session);
@@ -1313,8 +1499,10 @@ export function collectRuleResults(session) {
     const db = diagB ? measures[diagB.id] : null;
     const widthMm = widthStationsMm.length ? Math.min(...widthStationsMm) : null;
     const heightMm = heightStationsMm.length ? Math.min(...heightStationsMm) : null;
-    const d1 = finiteMm(da?.asBuiltMm);
-    const d2 = finiteMm(db?.asBuiltMm);
+    const daLayers = da ? measureLayerView(da, diagA?.id) : null;
+    const dbLayers = db ? measureLayerView(db, diagB?.id) : null;
+    const d1 = finiteMm(da?.asBuiltMm) ?? daLayers?.stats.meanMm ?? null;
+    const d2 = finiteMm(db?.asBuiltMm) ?? dbLayers?.stats.meanMm ?? null;
     if (widthMm != null && heightMm != null && d1 != null && d2 != null) {
       rules.push(
         evaluateRectangleDiagonalHypothesis({
@@ -1329,8 +1517,8 @@ export function collectRuleResults(session) {
         })
       );
     } else if (da || db) {
-      rules.push(
-        ruleResult({
+      rules.push({
+        ...ruleResult({
           ruleId: 'rectangle_diagonal_hypothesis',
           inputIds: [diagA?.id, diagB?.id].filter(Boolean),
           assumptions: ['modelo_retangular_de_referencia'],
@@ -1340,8 +1528,57 @@ export function collectRuleResults(session) {
           criterionSource: 'NT-ASB-VALIDACAO-001 R07',
           message: rectangleDiagonalMessage('insufficient_data'),
           nextAction: 'confirmar_pontos_e_plano',
-        })
-      );
+        }),
+        applicabilityClass: 'optional',
+      });
+    }
+
+    // FIX-A4: Sanity check não-bloqueante para station_mm de larguras e alturas
+    if (widthStationsMm.length > 0 && heightStationsMm.length > 0) {
+      const lMin = Math.min(...widthStationsMm);
+      const lMax = Math.max(...widthStationsMm);
+      const hMin = Math.min(...heightStationsMm);
+      const hMax = Math.max(...heightStationsMm);
+      const h2Step = steps.find((s) => /(?:^|::|_)height_2$/.test(s.id));
+      const h2Entry = h2Step ? measures[h2Step.id] : null;
+      const h2Station = finiteMm(h2Entry?.stationMm);
+      if (h2Station != null && (h2Station < 0.25 * lMin || h2Station > 0.75 * lMax)) {
+        rules.push({
+          ...ruleResult({
+            ruleId: 'station_coord_sanity',
+            inputIds: [h2Step.id],
+            assumptions: ['estacao_central_altura'],
+            status: 'pass',
+            severity: 'warn',
+            criterion: 'station_mm de height_2 dentro de [0,25·L_min, 0,75·L_max]',
+            criterionSource: 'NT-ASB-ENG-2026-12-01 FIX-A4',
+            message: `Coordenada horizontal da estação central de altura (${String(h2Station).replace('.', ',')} mm) fora da faixa central esperada (${String(Math.round(0.25 * lMin)).replace('.', ',')}–${String(Math.round(0.75 * lMax)).replace('.', ',')} mm); verifique se a coordenada da borda esquerda foi digitada na estação central.`,
+            nextAction: 'conferir_coordenada_estacao_altura',
+          }),
+          applicabilityClass: 'optional',
+        });
+      }
+      for (const wStep of steps.filter((s) => /(?:^|::|_)width_[123]$/.test(s.id))) {
+        const wEntry = measures[wStep.id];
+        const wStation = finiteMm(wEntry?.stationMm);
+        const hasNote = Boolean(typeof wEntry?.notes === 'string' && wEntry.notes.trim());
+        if (wStation != null && (wStation > hMax || (wStation > hMin && !hasNote))) {
+          rules.push({
+            ...ruleResult({
+              ruleId: 'station_coord_sanity',
+              inputIds: [wStep.id],
+              assumptions: ['estacao_vertical_largura'],
+              status: 'pass',
+              severity: 'warn',
+              criterion: 'station_mm de width_* compatível com as alturas medidas',
+              criterionSource: 'NT-ASB-ENG-2026-12-01 FIX-A4',
+              message: `Altura da estação ${wStep.title} (${String(wStation).replace('.', ',')} mm) excede a altura mínima medida (${String(hMin).replace('.', ',')} mm) sem nota explicativa.`,
+              nextAction: 'conferir_coordenada_estacao_largura',
+            }),
+            applicabilityClass: 'optional',
+          });
+        }
+      }
     }
   }
   for (const row of listOpeningSquareProofs(session)) {
@@ -1648,13 +1885,17 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     id;
 
   const applicabilityRaw = step?.resolvedRequirement || step?.collectionTier || null;
-  const applicabilityClass = !step
+  const applicabilityClass = isAlwaysOptionalRefinementId(id)
     ? 'optional'
-    : applicabilityRaw || step.required !== undefined
-      ? resolveApplicabilityClass(step).classification
-      : isSurveyDebtStep(session, id)
+    : !step
+      ? isSurveyDebtStep(session, id)
         ? 'mandatory'
-        : 'recommended';
+        : 'optional'
+      : applicabilityRaw || step.required !== undefined
+        ? resolveApplicabilityClass(step).classification
+        : isSurveyDebtStep(session, id)
+          ? 'mandatory'
+          : 'recommended';
   const dispensed = applicabilityClass === 'not_applicable';
   const stale = step?.stale === true;
   const blocksNa = step?.blocksNa === true;
@@ -1716,7 +1957,7 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     collectionStatus === 'pending' &&
     !blocksNa &&
     (applicabilityClass === 'recommended' || applicabilityClass === 'optional') &&
-    step
+    (step || isAlwaysOptionalRefinementId(id))
   ) {
     collectionStatus = 'not_collected';
   }
@@ -1781,7 +2022,11 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     conflict
   ) {
     purposeAptitudeStatus =
-      step?.required === false && !dispensed ? 'not_evaluated' : 'insufficient';
+      applicabilityClass === 'optional' ||
+      applicabilityClass === 'recommended' ||
+      (step?.required === false && !dispensed)
+        ? 'not_evaluated'
+        : 'insufficient';
   } else if (
     collectionStatus === 'partially_collected' ||
     metrologicalStatus === 'inconsistent' ||

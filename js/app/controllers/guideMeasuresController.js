@@ -198,17 +198,22 @@ export function createGuideMeasuresController(store, deps) {
     const stationEl = /** @type {HTMLInputElement|null} */ ($('station-mm'));
     const plumbBaseHEl = /** @type {HTMLInputElement|null} */ ($('plumb-base-height'));
     const plumbPosXEl = /** @type {HTMLInputElement|null} */ ($('plumb-position-x'));
-    /** @type {{ stationMm?: number, plumbBaseHeightMm?: number|null, plumbPositionXMm?: number|null }} */
+    /** @type {{ stationMm?: number|null, plumbBaseHeightMm?: number|null, plumbPositionXMm?: number|null }} */
     const stationPatch = {};
     /** @type {string[]} */
     const stationWarnings = [];
-    if (stationEl && stationEl.value.trim()) {
-      const parsedStation = parseUserLinear(stationEl.value, state.session.settings);
-      if (parsedStation.ok) stationPatch.stationMm = parsedStation.mm;
-      else
-        stationWarnings.push(
-          'A posição da estação não entrou: use um número na unidade do projeto.'
-        );
+    if (stationEl) {
+      const rawStation = stationEl.value.trim();
+      if (!rawStation) {
+        stationPatch.stationMm = null;
+      } else {
+        const parsedStation = parseUserLinear(rawStation, state.session.settings);
+        if (parsedStation.ok) stationPatch.stationMm = parsedStation.mm;
+        else
+          stationWarnings.push(
+            'A posição da estação não entrou: use um número na unidade do projeto.'
+          );
+      }
     }
     if (plumbBaseHEl) {
       const rawH = plumbBaseHEl.value.trim();

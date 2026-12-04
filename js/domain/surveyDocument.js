@@ -772,7 +772,9 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
         !item.ok &&
         item.required === false &&
         item.resolvedRequirement !== 'bonus' &&
-        item.collectionTier !== 'bonus'
+        item.collectionTier !== 'bonus' &&
+        item.resolvedRequirement !== 'optional' &&
+        item.collectionTier !== 'optional'
     ).length;
     const planningReady = Boolean(
       fieldComplete && items.find((item) => item.id === 'technical_review')?.ok && openingRunOk
@@ -942,14 +944,17 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
  */
 export function formatSurveyDocumentHeader(session) {
   const doc = applySurveyDocument(session);
+  const typeStr = String(doc.surveyType || '');
   const typeLabel =
-    doc.surveyType === 'preliminary'
+    typeStr === 'preliminary'
       ? 'preliminar'
-      : doc.surveyType === 'check'
+      : typeStr === 'check'
         ? 'conferência'
-        : doc.surveyType === 'final'
+        : typeStr === 'final'
           ? 'final'
-          : 'tipo não definido';
+          : typeStr === 'executive'
+            ? 'executivo'
+            : 'tipo não definido';
   const floorLabel =
     doc.workCondition.floor === 'subfloor'
       ? 'contrapiso'

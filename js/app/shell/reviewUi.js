@@ -19,6 +19,9 @@ import {
 import {
   runSessionAudit,
   setDesignMeasure,
+  acceptSpreadMeasure,
+  discardMeasureReadings,
+  patchMeasureMeta,
   buildMissingChecklist,
   listCeilingHeights,
   addSlope,
@@ -1272,6 +1275,46 @@ export function createReviewUi(api) {
     return '';
   }
 
+  function keepAlertReference(stepId) {
+    const prev = getSession();
+    const entry = prev.measures?.[stepId];
+    if (!entry) return;
+    let nextSession;
+    if (entry.needsRecollect || entry.status === 'recollect') {
+      const r = acceptSpreadMeasure(prev, stepId, {
+        reason: 'referencia_mantida_na_revisao',
+        responsible: prev.surveyorName || 'revisor',
+        purpose: 'referencia_informativa',
+        remainingRestriction: 'Mantida como referência informativa na revisão.',
+      });
+      if (!r.ok) return;
+      nextSession = r.session;
+    } else {
+      const notePrefix = 'Referência confirmada na revisão.';
+      const curNotes = String(entry.notes || '').trim();
+      const nextNotes = curNotes.includes(notePrefix)
+        ? curNotes
+        : curNotes
+          ? `${curNotes} · ${notePrefix}`
+          : notePrefix;
+      nextSession = patchMeasureMeta(prev, stepId, { notes: nextNotes });
+    }
+    pushSessionSnapshot(prev);
+    store.setState({ session: nextSession });
+    api.persist();
+    renderReview();
+  }
+
+  function discardAlertMeasure(stepId) {
+    const prev = getSession();
+    if (!prev.measures?.[stepId]) return;
+    pushSessionSnapshot(prev);
+    const nextSession = discardMeasureReadings(prev, stepId);
+    store.setState({ session: nextSession });
+    api.persist();
+    renderReview();
+  }
+
   function renderReview() {
     const session = getSession();
     const out = renderReviewStage({
@@ -1292,6 +1335,8 @@ export function createReviewUi(api) {
       renderSessionPhotoStrips: () => api.renderSessionPhotoStrips(),
       displayMeasureTitle: titleFor,
       openGuideAtStepId: (id) => openGuideAtStepId(id),
+      keepAlertReference,
+      discardAlertMeasure,
       saveDesignMeasure: saveReviewDesignMeasure,
     });
     store.setState({ session: out.session });

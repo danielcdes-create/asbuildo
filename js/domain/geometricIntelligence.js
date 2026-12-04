@@ -19,6 +19,7 @@ import {
   WIDTH_STATIONS,
   synthesizeProjectAxes,
 } from './openingControl.js';
+import { listFloorLevelResults } from './audit.js';
 import {
   computeWallPlumb,
   isPlumbDeviationMeasureId,
@@ -29,6 +30,7 @@ import {
 import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
 import {
   CANONICAL_MEASUREMENT_RULE_VERSION,
+  evaluateRectangleDiagonalHypothesis,
   evaluateSession,
   intersectAxisIntervals,
   resolveAllCanonicalMeasurements,
@@ -38,11 +40,17 @@ import {
   effectiveElectricalCount,
   electricalFieldKeys,
   evaluateIntervention,
+  isAlwaysOptionalRefinementId,
 } from './interventionChecklist.js';
 import { walkProSequence } from './proSequence.js';
 
 function finiteNum(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function fmtPt(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return String(v ?? '');
+  return String(v).replace('.', ',');
 }
 
 function round2(v) {
@@ -185,7 +193,7 @@ export function analyzePlumbGeometry(session, projectOverride = null) {
       if (maxMagMm > 5 || (mmPerM != null && mmPerM > WALL_PLUMB_LIMIT_MM_PER_M)) {
         implications.push({
           code: 'geometric_compensation_needed',
-          text: `Possível necessidade de compensação geométrica (calços/afastadores reguláveis) devido ao desaprumo máximo de ${maxMagMm} mm.`,
+          text: `Possível necessidade de compensação geométrica (calços/afastadores reguláveis) devido ao desaprumo máximo de ${fmtPt(maxMagMm)} mm.`,
         });
         implications.push({
           code: 'visible_gap_or_alignment_risk',
@@ -195,7 +203,7 @@ export function analyzePlumbGeometry(session, projectOverride = null) {
       if (maxMagMm > WALL_PLUMB_LIMIT_ABS_MM) {
         implications.push({
           code: 'projection_increase',
-          text: `A compensação de prumo pode aumentar a projeção total do conjunto em até ~${maxMagMm} mm no ponto mais recuado.`,
+          text: `A compensação de prumo pode aumentar a projeção total do conjunto em até ~${fmtPt(maxMagMm)} mm no ponto mais recuado.`,
         });
       }
       const bbDepthId = project ? projectMeasureId(project, 'baseboard_depth') : null;
@@ -205,7 +213,7 @@ export function analyzePlumbGeometry(session, projectOverride = null) {
       if (bbDepth != null && maxMagMm >= bbDepth) {
         implications.push({
           code: 'baseboard_interaction',
-          text: `Interação entre desaprumo (${maxMagMm} mm) e projeção do rodapé (${bbDepth} mm): avaliar plano de prumo antes de definir recorte ou avanço.`,
+          text: `Interação entre desaprumo (${fmtPt(maxMagMm)} mm) e projeção do rodapé (${fmtPt(bbDepth)} mm): avaliar plano de prumo antes de definir recorte ou avanço.`,
         });
       }
     }
@@ -724,29 +732,35 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
   const widthTrendPtBr = !widths
     ? 'Larguras não medidas.'
     : widths.trend === 'increasing'
-      ? `O espaço abre da região inferior (${widths.stations[0].meanMm} mm) para a superior (${widths.stations.at(-1).meanMm} mm), com variação espacial entre médias de ${widths.spatialDiffBetweenMeansMm} mm (amplitude total observada ${widths.totalObservedAmplitudeMm} mm). Sem coordenadas dos vértices laterais, não é possível atribuir essa abertura isoladamente à parede esquerda ou direita.`
+      ? `O espaço abre da região inferior (${fmtPt(widths.stations[0].meanMm)} mm) para a superior (${fmtPt(widths.stations.at(-1).meanMm)} mm), com variação espacial entre médias de ${fmtPt(widths.spatialDiffBetweenMeansMm)} mm (amplitude total observada ${fmtPt(widths.totalObservedAmplitudeMm)} mm). Sem coordenadas dos vértices laterais, não é possível atribuir essa abertura isoladamente à parede esquerda ou direita.`
       : widths.trend === 'decreasing'
-        ? `O espaço fecha da região inferior para a superior (variação entre médias ${widths.spatialDiffBetweenMeansMm} mm; amplitude total ${widths.totalObservedAmplitudeMm} mm). Atribuição esquerda/direita indeterminada sem posição dos vértices.`
+        ? `O espaço fecha da região inferior para a superior (variação entre médias ${fmtPt(widths.spatialDiffBetweenMeansMm)} mm; amplitude total ${fmtPt(widths.totalObservedAmplitudeMm)} mm). Atribuição esquerda/direita indeterminada sem posição dos vértices.`
         : widths.trend === 'mid_bulge' || widths.trend === 'mid_pinch'
-          ? `Curvatura intermediária entre faixas de largura (variação entre médias ${widths.spatialDiffBetweenMeansMm} mm; amplitude total ${widths.totalObservedAmplitudeMm} mm).`
-          : `Largura uniforme nas estações medidas (${widths.minObservedMm} mm).`;
+          ? `Curvatura intermediária entre faixas de largura (variação entre médias ${fmtPt(widths.spatialDiffBetweenMeansMm)} mm; amplitude total ${fmtPt(widths.totalObservedAmplitudeMm)} mm).`
+          : `Largura uniforme nas estações medidas (${fmtPt(widths.minObservedMm)} mm).`;
 
   const supportId = projectMeasureId(project, 'support_level');
   const supportMeasured =
     resolveCanonicalMeasurement(session, supportId).statuses.collection_status === 'collected';
-  const floorVsCeilingKnown = Boolean(
-    supportMeasured || finiteNum(session?.datum?.levelMarkMm) != null
+  const floorPairsMeasured = Boolean(
+    session?.surveyScope?.modules?.floor_levelness &&
+    listFloorLevelResults(
+      session?.measures || {},
+      session?.surveyScope?.quantities?.floor_pair ?? 1
+    ).some((row) => row.complete === true)
   );
+  // FIX-A3: Só é true quando houver medição efetiva de nível de piso (pares de piso ou support_level coletado).
+  const floorVsCeilingKnown = Boolean(floorPairsMeasured || supportMeasured);
 
   const heightTrendPtBr = !heights
     ? 'Alturas não medidas.'
     : heights.spatialDiffBetweenMeansMm > 1
-      ? `Variação espacial de altura de ${heights.spatialDiffBetweenMeansMm} mm entre estações (mín. ${heights.minObservedMm} mm em ${heights.minStation}, máx. ${heights.maxObservedMm} mm em ${heights.maxStation}). ${
+      ? `Variação espacial de altura de ${fmtPt(heights.spatialDiffBetweenMeansMm)} mm entre estações (mín. ${fmtPt(heights.minObservedMm)} mm em ${heights.minStation}, máx. ${fmtPt(heights.maxObservedMm)} mm em ${heights.maxStation}). ${
           floorVsCeilingKnown
-            ? 'Correlacionar com a referência de nível registrada para distinguir irregularidade do piso vs. teto.'
+            ? 'Correlacionar com a medição de nível de piso registrada para distinguir irregularidade do piso vs. teto.'
             : 'Sem medição independente de nível do piso/teto, não atribuir automaticamente a diferença apenas ao teto ou apenas ao piso.'
         }`
-      : `Altura uniforme nas posições medidas (${heights.minObservedMm} mm).`;
+      : `Altura uniforme nas posições medidas (${fmtPt(heights.minObservedMm)} mm).`;
 
   const dAId = projectMeasureId(project, 'diagonal_a');
   const dBId = projectMeasureId(project, 'diagonal_b');
@@ -754,18 +768,69 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
   const dBRes = resolveCanonicalMeasurement(session, dBId);
   const d1Mm = dARes.representative.valueMm;
   const d2Mm = dBRes.representative.valueMm;
+  const hasDiagReadings =
+    dARes.observations.observedCount > 0 ||
+    dBRes.observations.observedCount > 0 ||
+    dARes.statistics.meanMm != null ||
+    dBRes.statistics.meanMm != null;
+  const obsD1Mm = d1Mm ?? dARes.statistics.meanMm;
+  const obsD2Mm = d2Mm ?? dBRes.statistics.meanMm;
+  const widthStationsMm = widths ? widths.stations.map((s) => s.representativeMm) : [];
+  const heightStationsMm = heights ? heights.stations.map((s) => s.representativeMm) : [];
+  const diagPlausibility =
+    widths && heights && obsD1Mm != null && obsD2Mm != null
+      ? evaluateRectangleDiagonalHypothesis({
+          widthMm: widths.minObservedMm,
+          heightMm: heights.minObservedMm,
+          widthStationsMm,
+          heightStationsMm,
+          d1Mm: obsD1Mm,
+          d2Mm: obsD2Mm,
+          pointsConfirmed: false,
+          planeConfirmed: false,
+        })
+      : null;
+  const isGeometricMismatch = diagPlausibility?.status === 'geometric_mismatch';
 
-  let diagonals = {
-    measured: d1Mm != null && d2Mm != null,
-    d1Mm,
-    d2Mm,
-    differenceMm: d1Mm != null && d2Mm != null ? roundMm(Math.abs(d1Mm - d2Mm)) : null,
-    provesRectangle: false,
-    outOfSquareIndication: null,
-    notePtBr: 'Diagonais não medidas: falta verificação geométrica de esquadro do contorno.',
-  };
-
-  if (d1Mm != null && d2Mm != null) {
+  // FIX-A1: Distinguir 3 estados em correlation.diagonals: 'unmeasured' | 'inconclusive' | 'valid'
+  let diagonals;
+  if (!hasDiagReadings && d1Mm == null && d2Mm == null) {
+    diagonals = {
+      state: 'unmeasured',
+      measured: false,
+      hasReadings: false,
+      d1Mm: null,
+      d2Mm: null,
+      differenceMm: null,
+      provesRectangle: false,
+      outOfSquareIndication: null,
+      notePtBr:
+        'Diagonais opcionais não coletadas (verificação complementar de esquadro não realizada).',
+    };
+  } else if (d1Mm == null || d2Mm == null || isGeometricMismatch) {
+    const hypRef =
+      widths && heights
+        ? roundMm(Math.sqrt(widths.minObservedMm ** 2 + heights.minObservedMm ** 2))
+        : null;
+    diagonals = {
+      state: 'inconclusive',
+      measured: false,
+      hasReadings: true,
+      d1Mm,
+      d2Mm,
+      observedD1Mm: obsD1Mm,
+      observedD2Mm: obsD2Mm,
+      differenceMm:
+        obsD1Mm != null && obsD2Mm != null ? roundMm(Math.abs(obsD1Mm - obsD2Mm)) : null,
+      referenceHypotenuseMm: hypRef,
+      plausibilityStatus: diagPlausibility?.status || 'inconclusive',
+      provesRectangle: false,
+      outOfSquareIndication: null,
+      notePtBr: isGeometricMismatch
+        ? diagPlausibility.message
+        : 'Leituras de diagonal registradas em campo, porém retidas/inconclusivas por dispersão acima do critério ou coleta parcial (verificação opcional não bloqueante).',
+    };
+  } else {
     const diff = roundMm(Math.abs(d1Mm - d2Mm));
     const widthVar = widths?.spatialDiffBetweenMeansMm ?? 0;
     const heightVar = heights?.spatialDiffBetweenMeansMm ?? 0;
@@ -779,21 +844,63 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
       heightVar > 5 ||
       (hypRef != null && Math.max(Math.abs(d1Mm - hypRef), Math.abs(d2Mm - hypRef)) > 15);
     diagonals = {
+      state: 'valid',
       measured: true,
+      hasReadings: true,
       d1Mm,
       d2Mm,
       differenceMm: diff,
       referenceHypotenuseMm: hypRef,
+      plausibilityStatus: diagPlausibility?.status || 'pass',
       provesRectangle: false,
       uniqueGeometryReconstructable: false,
       outOfSquareIndication: outOfSquare,
       notePtBr:
         diff === 0 && (widthVar > 2 || heightVar > 2)
-          ? `Diagonais iguais (${d1Mm} mm), porém larguras/alturas variam (${widthVar}/${heightVar} mm — possível trapézio isósceles; diagonais iguais não provam retângulo).`
+          ? `Diagonais iguais (${fmtPt(d1Mm)} mm), porém larguras/alturas variam (${fmtPt(widthVar)}/${fmtPt(heightVar)} mm — possível trapézio isósceles; diagonais iguais não provam retângulo).`
           : outOfSquare
-            ? `Indício de falta de esquadro / distorção angular (|D1 − D2| = ${diff} mm).`
-            : `Diagonais compatíveis entre si (|D1 − D2| = ${diff} mm); hipótese retangular requer confirmação de pontos/plano (diagonais iguais isoladas não provam geometria retangular universal).`,
+            ? `Indício de falta de esquadro / distorção angular (|D1 − D2| = ${fmtPt(diff)} mm).`
+            : `Diagonais compatíveis entre si (|D1 − D2| = ${fmtPt(diff)} mm); hipótese retangular requer confirmação de pontos/plano (diagonais iguais isoladas não provam geometria retangular universal).`,
     };
+  }
+
+  // FIX-A4: Sanity warnings não-bloqueantes para station_mm de larguras e alturas
+  const stationWarnings = [];
+  if (widths && heights) {
+    const lMin = widths.minObservedMm;
+    const lMax = widths.maxObservedMm;
+    const hMin = heights.minObservedMm;
+    const hMax = heights.maxObservedMm;
+    const h2 = heights.stations.find((st) => st.field === 'height_2');
+    if (
+      h2?.stationCoordMm != null &&
+      (h2.stationCoordMm < 0.25 * lMin || h2.stationCoordMm > 0.75 * lMax)
+    ) {
+      stationWarnings.push({
+        code: 'height_center_station_out_of_band',
+        measureId: h2.measureId,
+        stationMm: h2.stationCoordMm,
+        expectedBandMm: [roundMm(0.25 * lMin), roundMm(0.75 * lMax)],
+        messagePtBr: `Estação central de altura (height_2) com coordenada horizontal ${fmtPt(h2.stationCoordMm)} mm fora da faixa central esperada (${fmtPt(roundMm(0.25 * lMin))}–${fmtPt(roundMm(0.75 * lMax))} mm).`,
+      });
+    }
+    for (const wst of widths.stations) {
+      const rawNotes = session?.measures?.[wst.measureId]?.notes;
+      const hasNote = Boolean(typeof rawNotes === 'string' && rawNotes.trim());
+      if (
+        wst.stationCoordMm != null &&
+        (wst.stationCoordMm > hMax || (wst.stationCoordMm > hMin && !hasNote))
+      ) {
+        stationWarnings.push({
+          code: 'width_station_exceeds_height',
+          measureId: wst.measureId,
+          stationMm: wst.stationCoordMm,
+          minHeightMm: hMin,
+          maxHeightMm: hMax,
+          messagePtBr: `Estação de largura (${wst.positionLabel}) com altura de referência ${fmtPt(wst.stationCoordMm)} mm superior à altura mínima medida (${fmtPt(hMin)} mm).`,
+        });
+      }
+    }
   }
 
   return {
@@ -813,6 +920,7 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
         }
       : null,
     diagonals,
+    stationWarnings,
   };
 }
 
@@ -1263,14 +1371,14 @@ export function evaluateFrontCirculation(session, projectOverride = null, params
     meetsRequirement,
     summaryPtBr:
       remainingSpaceMm != null
-        ? `Espaço frontal conservador: ${observedConservativeMm} mm − Projeção total estimada: ${totalProjectionMm} mm = Espaço livre remanescente: ${remainingSpaceMm} mm${
+        ? `Espaço frontal conservador: ${fmtPt(observedConservativeMm)} mm − Projeção total estimada: ${fmtPt(totalProjectionMm)} mm = Espaço livre remanescente: ${fmtPt(remainingSpaceMm)} mm${
             minRequiredMm != null
               ? meetsRequirement
-                ? ` (atende mínimo de ${minRequiredMm} mm)`
-                : ` (ABAIXO do mínimo de ${minRequiredMm} mm!)`
+                ? ` (atende mínimo de ${fmtPt(minRequiredMm)} mm)`
+                : ` (ABAIXO do mínimo de ${fmtPt(minRequiredMm)} mm!)`
               : ''
           }.`
-        : `Espaço frontal conservador observado: ${observedConservativeMm} mm (média ${observedMeanMm ?? observedConservativeMm} mm). Informe a projeção do conjunto para calcular a passagem remanescente.`,
+        : `Espaço frontal conservador observado: ${fmtPt(observedConservativeMm)} mm (média ${fmtPt(observedMeanMm ?? observedConservativeMm)} mm). Informe a projeção do conjunto para calcular a passagem remanescente.`,
   };
 }
 
@@ -1327,25 +1435,17 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
     guaranteesRectangularFit: false,
     notePtBr:
       minWidthMm != null && minHeightMm != null
-        ? `Menor largura observada ${minWidthMm} mm × menor altura observada ${minHeightMm} mm (área retangular de referência ~${refAreaM2} m²). NÃO garante instalação direta de painel retangular ${minWidthMm} × ${minHeightMm} mm sem validar esquadro, prumo, planicidade e obstáculos.`
+        ? `Menor largura observada ${fmtPt(minWidthMm)} mm × menor altura observada ${fmtPt(minHeightMm)} mm (área retangular de referência ~${fmtPt(refAreaM2)} m²). NÃO garante instalação direta de painel retangular ${fmtPt(minWidthMm)} × ${fmtPt(minHeightMm)} mm sem avaliar folgas e interferências.`
         : 'Dimensões básicas incompletas para o envelope dimensional observado.',
   };
 
-  // 2. Envelope geométrico reconstruído & maior retângulo utilizável
+  // 2. Envelope geométrico reconstruído & maior retângulo utilizável (RN-02: sem bloqueios por planicidade ou vão do prumo)
   const missingReconstruction = [];
   if (minWidthMm == null || minHeightMm == null) {
     missingReconstruction.push('Larguras ou alturas mínimas ausentes');
   }
   if (!corr.diagonals?.measured) {
-    missingReconstruction.push('Diagonais / esquadro do contorno não medidos');
-  }
-  if (plumb.primary?.collected && plumb.primary.effectiveHeightMm == null) {
-    missingReconstruction.push(
-      'Comprimento efetivo e perfil vertical do desaprumo não determinados'
-    );
-  }
-  if (flatness.applicable && !flatness.evaluated) {
-    missingReconstruction.push('Planicidade da superfície não avaliada');
+    missingReconstruction.push('Diagonais / esquadro fino do contorno não verificados (opcional)');
   }
 
   const geometryDetermined = missingReconstruction.length === 0;
@@ -1381,22 +1481,52 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
     missingForReconstruction: missingReconstruction,
   };
 
-  // 3. Envelope conservador para projeto (§5.3 — nunca usa folgas/incerteza padrão arbitrárias!)
+  // 3. Envelope conservador para projeto (RN-02: nunca travado por ausência de diagonais/prumo/planicidade!)
   const settings =
     session?.settings && typeof session.settings === 'object' ? session.settings : {};
   const explicitInstallClearance =
     finiteNum(designOpts.installationClearanceMm) ??
     (settings.clearanceSpecified === true &&
     finiteNum(settings.clearanceMm) != null &&
-    settings.clearanceMm > 0
+    settings.clearanceMm >= 0
       ? finiteNum(settings.clearanceMm)
       : null);
   const explicitFabClearance = finiteNum(designOpts.fabricationClearanceMm) ?? 0;
   const explicitUncertaintyMargin = finiteNum(designOpts.uncertaintyMarginMm);
 
-  const missingDesign = [...missingReconstruction];
+  const projSteps = projectSteps(session, project) || [];
+  const mandatoryWidthHeightMissing = projSteps.some((st) => {
+    if (!/(?:^|::|_)(?:width|height)_[123]$/.test(st.id)) return false;
+    if (st.dispensed || !st.required) return false;
+    const m = session?.measures?.[st.id];
+    return !m || m.status !== 'ok' || m.needsRecollect === true;
+  });
+
+  const missingDesign = [];
+  if (minWidthMm == null || minHeightMm == null || mandatoryWidthHeightMissing) {
+    missingDesign.push('Larguras ou alturas obrigatórias pendentes');
+  }
   if (explicitInstallClearance == null) {
     missingDesign.push('Folga total de instalação não definida para o projeto');
+  }
+
+  const designAssumptions = [];
+  if (!corr.diagonals?.measured) {
+    designAssumptions.push(
+      'Esquadro fino (diagonais) não verificado ou inconclusivo — cota derivada das larguras/alturas mínimas observadas.'
+    );
+  }
+  if (!plumb.primary?.collected) {
+    designAssumptions.push('Desvio de prumo opcional não coletado (informativo).');
+  } else if (plumb.primary.effectiveHeightMm == null) {
+    designAssumptions.push(
+      `Desvio de prumo registrado (${fmtPt(plumb.primary.maxMagnitudeMm)} mm máx.) sem vão vertical efetivo informado (informativo).`
+    );
+  }
+  if (flatness.applicable && !flatness.evaluated) {
+    designAssumptions.push(
+      'Planicidade fina 3×3 / regularidade superficial não avaliadas (opcionais).'
+    );
   }
 
   const canRecommendDesign =
@@ -1427,16 +1557,15 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
       fabricationClearanceMm: explicitFabClearance,
       installationClearanceMm: explicitInstallClearance,
     },
+    assumptions: designAssumptions,
+    notes: designAssumptions,
     missingInputs: missingDesign,
   };
 
-  // 4. Envelope efetivamente validado para instalação
+  // 4. Envelope efetivamente validado para instalação (RN-02: sem bloqueios por opcionais)
   const installationBlockers = [...missingDesign];
   if (!datum.datumRegistered) {
     installationBlockers.push('Datum físico não registrado');
-  }
-  if (elecObs.electricalPoints.some((p) => !p.functionConfirmed)) {
-    installationBlockers.push('Função de ponto(s) elétrico(s) não confirmada');
   }
   if (project.installationVerified !== true) {
     installationBlockers.push('Verificação técnica de instalação não assinada');
@@ -1550,18 +1679,16 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
       if (done) mandatoryDone += 1;
     }
 
+    // RN-01: Nenhum item opcional bloqueia criticalVerificationsCompletenessPct
     const isCritical =
-      cls === 'mandatory' ||
-      cls === 'conditional' ||
-      /(?:^|::|_)(?:plumb|diagonal_a|diagonal_b|surface_regularity|electrical_(?:\d+_)?function)$/.test(
-        r.measurementId
-      );
+      !isAlwaysOptionalRefinementId(r.measurementId) &&
+      (cls === 'mandatory' || cls === 'conditional');
     if (isCritical) {
       criticalTotal += 1;
       if (done && r.statuses.purpose_aptitude_status === 'apt') criticalDone += 1;
     }
 
-    if (r.statuses.metrological_status === 'requires_recollection') {
+    if (r.statuses.metrological_status === 'requires_recollection' && cls !== 'optional') {
       recollectionPendencies += 1;
     }
     if (
@@ -1578,18 +1705,12 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
     }
   }
 
-  // Adiciona verificações críticas de engenharia (datum + avaliação de planicidade em parede/nicho)
+  // Adiciona verificação crítica de referência geométrica (datum). Planicidade/prumo/diagonais são opcionais (RN-01).
   const project = session ? activeSurveyProject(session) : null;
   const datum = evaluateSpatialDatum(session, project);
   criticalTotal += 1;
   if (datum.datumRegistered) criticalDone += 1;
   else technicalReviewPendencies += 1;
-
-  if (project && (project.kind === 'wall' || project.kind === 'niche')) {
-    criticalTotal += 1;
-    if (flatnessMeasuredCount >= 3 || surfaceRegularityCollected) criticalDone += 1;
-    else technicalReviewPendencies += 1;
-  }
 
   const pct = (num, den) => (den > 0 ? roundMm((num / den) * 100) : 100);
 
@@ -1629,9 +1750,6 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   const resolvedList = resolveAllCanonicalMeasurements(session, steps);
   const completeness = evaluateSurveyCompleteness(session, steps);
   const datum = evaluateSpatialDatum(session, project);
-  const plumb = analyzePlumbGeometry(session, project);
-  const flatness = analyzeFlatnessGrid(session, project);
-  const elecObs = analyzeElectricalAndObstacles(session, project);
   const envelopes = evaluateGeometricEnvelopes(session, project);
   const ev = evaluateSession(session || {});
 
@@ -1672,47 +1790,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
     }
   }
 
-  // 3. Planicidade não avaliada (em paredes e nichos)
-  if (flatness.applicable && !flatness.evaluated) {
-    const firstFlat = resolvedList.find((r) => /(?:^|::|_)flatness_1$/.test(r.measurementId));
-    blockers.push({
-      code: 'flatness_not_evaluated',
-      category: 'geometry',
-      message:
-        'Planicidade da superfície não avaliada (malha 3×3 e regularidade superficial ausentes).',
-      stepId: firstFlat?.measurementId || null,
-    });
-  }
-
-  // 4. Desaprumo sem direção ou sem extensão vertical efetiva
-  if (plumb.primary && plumb.primary.collected) {
-    if (plumb.primary.direction === 'unknown') {
-      blockers.push({
-        code: 'plumb_direction_unknown',
-        category: 'geometry',
-        message: 'Direção do desaprumo desconhecida (avanço vs. recuo não registrado).',
-        stepId: plumb.primary.measureId,
-      });
-    }
-    if (plumb.primary.effectiveHeightMm == null) {
-      blockers.push({
-        code: 'plumb_effective_span_unknown',
-        category: 'geometry',
-        message: `Comprimento vertical efetivo do desaprumo (${plumb.primary.maxMagnitudeMm} mm máx.) não registrado — impossível validar compensação angular.`,
-        stepId: plumb.primary.measureId,
-      });
-    }
-  } else if (project && (project.kind === 'wall' || project.kind === 'niche')) {
-    const plumbStep = resolvedList.find((r) => /(?:^|::|_)plumb$/.test(r.measurementId));
-    blockers.push({
-      code: 'plumb_not_measured',
-      category: 'geometry',
-      message: 'Desvio de prumo não coletado.',
-      stepId: plumbStep?.measurementId || null,
-    });
-  }
-
-  // 5. Datum indefinido
+  // 3. Datum indefinido
   if (!datum.datumRegistered) {
     blockers.push({
       code: 'datum_undefined',
@@ -1722,37 +1800,31 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
     });
   }
 
-  // 6. Função dos pontos elétricos não confirmada
-  const unconfirmedElec = elecObs.electricalPoints.filter((p) => !p.functionConfirmed);
-  if (unconfirmedElec.length > 0) {
-    const fnId = unconfirmedElec[0].sourceMeasureIds[2] || unconfirmedElec[0].sourceMeasureIds[0];
-    blockers.push({
-      code: 'electrical_function_unconfirmed',
-      category: 'interference',
-      message: `Função de ${unconfirmedElec.length} ponto(s) elétrico(s) não confirmada (${unconfirmedElec
-        .map((p) => p.label)
-        .join(', ')}).`,
-      stepId: fnId || null,
-    });
-  }
-
-  // 7. Recoletas pendentes, conflitos ou exceções metrológicas
+  // 4. Recoletas pendentes, conflitos ou exceções metrológicas em itens OBRIGATÓRIOS (RN-02)
+  const referencedInZones = new Set(
+    (Array.isArray(session?.planningZones) ? session.planningZones : []).flatMap((z) =>
+      [z?.widthMeasureId, z?.heightMeasureId, z?.depthMeasureId].filter(Boolean)
+    )
+  );
   const badMetro = resolvedList.filter(
     (r) =>
-      r.statuses.metrological_status === 'requires_recollection' ||
-      r.statuses.metrological_status === 'inconsistent' ||
-      r.consolidatedStatus.code === 'conflict'
+      (r.applicability.classification === 'mandatory' ||
+        r.applicability.classification === 'conditional' ||
+        referencedInZones.has(r.measurementId)) &&
+      (r.statuses.metrological_status === 'requires_recollection' ||
+        r.statuses.metrological_status === 'inconsistent' ||
+        r.consolidatedStatus.code === 'conflict')
   );
   if (badMetro.length > 0) {
     blockers.push({
       code: 'metrological_divergences_or_recollect',
       category: 'metrology',
-      message: `${badMetro.length} medição(ões) com recoleta pendente, conflito ou dispersão acima do critério.`,
+      message: `${badMetro.length} medição(ões) obrigatória(s) com recoleta pendente, conflito ou dispersão acima do critério.`,
       stepId: badMetro[0].measurementId,
     });
   }
 
-  // 8. Acabamentos futuros com impacto dimensional
+  // 5. Acabamentos futuros com impacto dimensional
   const pendingFinishes = session?.workCondition?.pendingFinishes;
   if (
     (Array.isArray(pendingFinishes) && pendingFinishes.length > 0) ||
@@ -1767,23 +1839,24 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
     });
   }
 
-  // 9. Envelope geométrico / zonas / dimensões de projeto não validadas
+  // 6. Envelope geométrico básico (apenas cotas determinantes obrigatórias; nunca por falta de diagonais/prumo/planicidade — RN-02)
   const hasDefinedZones = Array.isArray(session?.planningZones) && session.planningZones.length > 0;
-  if (envelopes.applicable && envelopes.reconstructedGeometric.status !== 'determined') {
-    const diagStep = resolvedList.find((r) => /diagonal_a$/.test(r.measurementId));
-    const flatStep = resolvedList.find((r) => /(?:^|::|_)flatness_1$/.test(r.measurementId));
-    const corr = correlateWidthsHeightsAndDiagonals(session, project);
-    const envTargetStepId =
-      (!corr.diagonals?.measured && diagStep?.measurementId) ||
-      (plumb.primary && plumb.primary.effectiveHeightMm == null && plumb.primary.measureId) ||
-      (!flatness.evaluated && flatStep?.measurementId) ||
-      diagStep?.measurementId ||
-      null;
+  if (
+    envelopes.applicable &&
+    (envelopes.observedDimensional?.minWidthMm == null ||
+      envelopes.observedDimensional?.minHeightMm == null)
+  ) {
+    const missingBasicStep = resolvedList.find(
+      (r) =>
+        /(?:^|::|_)(?:width|height)_[123]$/.test(r.measurementId) &&
+        r.statuses.collection_status !== 'collected'
+    );
     blockers.push({
       code: 'envelope_geometry_insufficient',
       category: 'envelope',
-      message: `Geometria insuficiente para validar o envelope retangular de fabricação (${envelopes.reconstructedGeometric.missingForReconstruction.join('; ')}).`,
-      stepId: envTargetStepId,
+      message:
+        'Geometria básica insuficiente para o envelope dimensional (larguras ou alturas obrigatórias ausentes).',
+      stepId: missingBasicStep?.measurementId || null,
     });
   }
   if (!hasDefinedZones && envelopes.conservativeDesign?.status !== 'recommended') {

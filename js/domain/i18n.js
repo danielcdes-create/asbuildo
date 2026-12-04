@@ -1621,9 +1621,9 @@ const STATIC_STRINGS = {
   },
   'report.noteEvidence': {
     'pt-BR':
-      'Nota: fotos amplas + anexos = evidência; lista = perfil+módulos (manual ou sugestão IA de escopo); cotas em mm só por trena (3 leituras).',
+      'Nota: fotos amplas + anexos = evidência; lista = perfil+módulos (manual ou sugestão IA de escopo); cotas em mm (3 leituras por estação, laser ou trena conforme instrumento registrado).',
     'en-US':
-      'Note: wide photos + attachments = evidence; list = profile+modules (manual or AI scope suggestion); mm dims only by tape (3 readings).',
+      'Note: wide photos + attachments = evidence; list = profile+modules (manual or AI scope suggestion); mm dims (3 readings per station, laser or tape per recorded instrument).',
   },
   'report.section.measures': {
     'pt-BR': '--- Medidas pontuais do escopo (rótulos explícitos) ---',

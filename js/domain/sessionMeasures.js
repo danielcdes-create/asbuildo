@@ -1091,6 +1091,40 @@ export function clearMeasureAbsent(session, measureId) {
 }
 
 /**
+ * Descarta completamente as leituras registradas de uma medida (ex.: ação rápida "Descartar leitura"
+ * em alertas opcionais da Revisão), retornando a etapa ao estado não coletado.
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @returns {import('./session.js').Session}
+ */
+export function discardMeasureReadings(session, measureId) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session?.measures?.[id] || session?.measures?.[measureId];
+  if (!prev) return session;
+  const entry = emptyMeasureEntry(id, '', {
+    acquisition: {
+      schemaVersion: 1,
+      collectionRevisionId: 'mrev_' + globalThis.crypto.randomUUID(),
+      sampleMode: sampleModeForMeasureId(id),
+      samples: [],
+    },
+    designMm: prev.designMm,
+    designFace: prev.designFace,
+    customLabel: prev.customLabel,
+    face: prev.face,
+    instrument: null,
+    attachments: prev.attachments,
+    hostWallId: prev.hostWallId,
+    updatedAt: nextMeasureStamp(prev.updatedAt, session),
+  });
+  const rest = { ...session.measures, [id]: entry };
+  if (measureId !== id) delete rest[measureId];
+  return applyFieldControls(
+    invalidateFrozenDocument({ ...session, measures: rest }, 'measure_discard')
+  );
+}
+
+/**
  * Ponto resolvido para progresso: medido OK ou explicitamente ausente (N/A).
  * “Medir depois” NÃO conta como resolvido (pendência de revisão).
  * @param {import('./session.js').MeasureEntry|undefined|null} entry

@@ -224,6 +224,37 @@ const bonus = (ruleId, reason, extra = {}) =>
     reason,
     progressGroup: extra.progressGroup || null,
   });
+const optional = (ruleId, reason, extra = {}) =>
+  decision({
+    ruleId,
+    catalogRequirement: 'optional',
+    resolvedRequirement: 'optional',
+    required: false,
+    countsInProgress: false,
+    blocksConclusion: false,
+    emptyIsAttention: false,
+    reason,
+    progressGroup: extra.progressGroup || null,
+  });
+
+/**
+ * Etapas de refinamento geométrico SEMPRE opcionais e nunca bloqueantes (NT-ASB-ENG-2026-12-01 RN-01).
+ * Cobre prumo, diagonais, planicidade 3×3, regularidade superficial e nível dos apoios
+ * em projetos focados (`target_<id>::*`), etapas livres e Pro.
+ * @param {string|null|undefined} idOrKey
+ * @returns {boolean}
+ */
+export function isAlwaysOptionalRefinementId(idOrKey) {
+  if (typeof idOrKey !== 'string' || !idOrKey) return false;
+  return (
+    /(?:^|::|_)(?:plumb|diagonal_a|diagonal_b|flatness_(?:[1-9]|\d+_\d+)|surface_regularity|support_level)$/.test(
+      idOrKey
+    ) ||
+    /^wall_plumb_\d+_/.test(idOrKey) ||
+    /^pro_wall_\d+_plumb_/.test(idOrKey) ||
+    /^(?:pro_)?(?:door|window)_\d+_diag_[ab]$/.test(idOrKey)
+  );
+}
 const na = (ruleId, reason) =>
   decision({
     ruleId,
@@ -461,19 +492,13 @@ export function evaluateIntervention(project, measures = null) {
   const surfaceCritical = ['glue', 'direct_fix', 'precut'].includes(ctx.installMethod);
   const gridReason =
     ctx.installMethod === 'glue'
-      ? 'Colagem direta pede detalhar a superfície. A grade 3×3 continua opcional.'
+      ? 'Etapa opcional de refinamento: em colagem direta, detalhar a superfície reduz risco de descolamento (grade 3×3 também opcional).'
       : surfaceCritical
-        ? 'Fixação direta ou contorno pré-cortado exige conferir a regularidade da superfície. A grade 3×3 continua bônus.'
-        : 'Com estrutura/trilho regulável, folga aparente ou ajuste em obra, a regularidade da área fica recomendável (e a grade 3×3 é bônus).';
-  if (ctx.placement === 'unknown') {
-    decisions.surface_regularity = confirm('nt-lev.surface', gridReason);
-  } else if (surfaceCritical) {
-    decisions.surface_regularity = req('nt-lev.surface', gridReason, { progressGroup: 'surface' });
-  } else {
-    decisions.surface_regularity = recommended('nt-lev.surface', gridReason, {
-      progressGroup: 'surface',
-    });
-  }
+        ? 'Etapa opcional de refinamento: em fixação direta ou contorno pré-cortado, conferir a regularidade da superfície auxilia o ajuste (grade 3×3 bônus).'
+        : 'Etapa opcional de refinamento: regularidade da área e grade 3×3 permanecem complementares e não bloqueiam o levantamento.';
+  decisions.surface_regularity = optional('nt-lev.surface', gridReason, {
+    progressGroup: 'surface',
+  });
   for (let cell = 1; cell <= 9; cell++) {
     decisions[`flatness_${cell}`] = bonus('nt-lev.flatness', gridReason, {
       progressGroup: 'surface',
@@ -502,31 +527,25 @@ export function evaluateIntervention(project, measures = null) {
     }
   }
 
-  decisions.diagonal_a = recommended(
+  decisions.diagonal_a = optional(
     'nt-lev.diagonal',
-    'Diagonal é um método de conferência. Diagonais iguais não aprovam esquadro.'
+    'Etapa opcional de refinamento de esquadro. Diagonais iguais não aprovam esquadro isoladamente e ausência não bloqueia.'
   );
-  decisions.diagonal_b = recommended(
+  decisions.diagonal_b = optional(
     'nt-lev.diagonal',
-    'Use os mesmos limites da outra diagonal. Não é obrigação universal.'
+    'Etapa opcional de refinamento de esquadro. Use os mesmos limites da outra diagonal.'
   );
   const hasTightEdge = parts.some((c) =>
     [c.edges.left, c.edges.right, c.edges.top, c.edges.base].includes('fit')
   );
   const hasColumn = parts.some((c) => c.role === 'column');
   const plumbCritical = cavity || hasTightEdge || hasColumn || ctx.installMethod === 'precut';
-  decisions.plumb =
-    ctx.placement === 'unknown'
-      ? confirm('nt-lev.plumb', 'Confirmar o contexto antes de cobrar o prumo como conclusão.')
-      : plumbCritical
-        ? req(
-            'nt-lev.plumb',
-            'Prumo da região crítica (vão, encaixe justo, coluna ou peça pré-cortada): posição, intervalo, sentido e referência.'
-          )
-        : recommended(
-            'nt-lev.plumb',
-            'Peça sobreposta sem encaixe justo em vão: conferência de prumo recomendável, não bloqueante.'
-          );
+  decisions.plumb = optional(
+    'nt-lev.plumb',
+    plumbCritical
+      ? 'Etapa opcional de refinamento vertical (útil em vão, encaixe justo, coluna ou peça pré-cortada; informativa e não bloqueante).'
+      : 'Etapa opcional de refinamento de prumo, informativa e não bloqueante.'
+  );
 
   const board = baseboardDecision(ctx.baseboard);
   decisions.baseboard_height = board;
@@ -556,24 +575,14 @@ export function evaluateIntervention(project, measures = null) {
   }
 
   const onlyFlatPanels = parts.length > 0 && parts.every((c) => c.role === 'panel');
-  if (support === 'wall') {
-    decisions.support_level = na('nt-lev.support', 'Nenhum componente confirmado no piso.');
-  } else if (support === 'floor' && onlyFlatPanels) {
-    decisions.support_level = recommended(
-      'nt-lev.support',
-      'Painel plano encostado no piso: variação vertical já coberta pelas alturas; nível dianteiro/traseiro fica recomendável.'
-    );
-  } else if (support === 'floor') {
-    decisions.support_level = req(
-      'nt-lev.support',
-      'Há componente volumoso no piso: nível nos apoios dessa interface, não uma grade universal.'
-    );
-  } else {
-    decisions.support_level = confirm(
-      'nt-lev.support',
-      'Confirmar como cada parte é sustentada. Apoio no piso de um componente não torna o painel apoiado.'
-    );
-  }
+  decisions.support_level = optional(
+    'nt-lev.support',
+    support === 'wall'
+      ? 'Etapa opcional de refinamento do nível dos apoios (nenhum componente confirmado no piso).'
+      : support === 'floor' && onlyFlatPanels
+        ? 'Etapa opcional de refinamento: variação vertical já coberta pelas alturas; nível dianteiro/traseiro é complementar.'
+        : 'Etapa opcional de refinamento do nível nos apoios previstos no piso.'
+  );
 
   const electricalReason =
     'Há pontos afetados: registrar posição horizontal (X) e altura do piso ao centro (Y) de cada ponto (função é recomendável; largura/altura do espelho são bônus).';
@@ -642,8 +651,6 @@ export function evaluateIntervention(project, measures = null) {
   else if (top === 'unknown') scopeQuestion = decisions.height_1.reason;
   else if (decisions.baseboard_height.resolvedRequirement === 'confirm')
     scopeQuestion = decisions.baseboard_height.reason;
-  else if (decisions.support_level.resolvedRequirement === 'confirm')
-    scopeQuestion = decisions.support_level.reason;
   else if (decisions.electrical_points.blocksConclusion)
     scopeQuestion = decisions.electrical_points.reason;
 
@@ -916,6 +923,15 @@ export function separateReferenceFrame(session) {
  * @param {object|null|undefined} step
  */
 export function resolveApplicabilityClass(step) {
+  if (isAlwaysOptionalRefinementId(step?.id)) {
+    return {
+      classification: 'optional',
+      labelPtBr: 'Opcional',
+      justification:
+        step?.reason || 'Etapa complementar opcional de refinamento geométrico (não bloqueante).',
+      activationRule: step?.ruleId || 'optional_refinement',
+    };
+  }
   if (step?.dispensed || step?.resolvedRequirement === 'not_applicable') {
     return {
       classification: 'not_applicable',
@@ -940,7 +956,12 @@ export function resolveApplicabilityClass(step) {
       activationRule: step?.ruleId || 'mandatory_for_scope',
     };
   }
-  if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus') {
+  if (
+    step?.resolvedRequirement === 'optional' ||
+    step?.collectionTier === 'optional' ||
+    step?.resolvedRequirement === 'bonus' ||
+    step?.collectionTier === 'bonus'
+  ) {
     return {
       classification: 'optional',
       labelPtBr: 'Opcional',
@@ -987,14 +1008,17 @@ export function evaluateSurfaceObservationReuse(project, measures) {
 }
 
 /**
- * Classificação canônica em 3 níveis de coleta (+ estados condicionais).
+ * Classificação canônica em níveis de coleta (+ estados condicionais).
  * @param {object|null|undefined} step
- * @returns {'required'|'recommended'|'bonus'|'confirm'|'not_applicable'}
+ * @returns {'required'|'recommended'|'optional'|'bonus'|'confirm'|'not_applicable'}
  */
 export function stepCollectionTier(step) {
   if (step?.dispensed || step?.resolvedRequirement === 'not_applicable') return 'not_applicable';
   if (step?.resolvedRequirement === 'confirm') return 'confirm';
+  if (step?.resolvedRequirement === 'optional' || step?.collectionTier === 'optional')
+    return 'optional';
   if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus') return 'bonus';
+  if (isAlwaysOptionalRefinementId(step?.id)) return 'optional';
   if (step?.required === false) return 'recommended';
   return 'required';
 }
@@ -1009,6 +1033,16 @@ export function collectionPresentation(step, state, pendingLabel = 'Pendente') {
   if (state === 'recollect') return { kind: 'recollect', label: 'Recoleta' };
   if (state === 'partial') return { kind: 'partial', label: 'Parcial' };
   if (step?.resolvedRequirement === 'confirm') return { kind: 'note', label: 'Confirmar' };
+  if (
+    step?.resolvedRequirement === 'optional' ||
+    step?.collectionTier === 'optional' ||
+    isAlwaysOptionalRefinementId(step?.id)
+  ) {
+    if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus') {
+      return { kind: 'bonus', label: 'Bônus' };
+    }
+    return { kind: 'note', label: 'Opcional' };
+  }
   if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus')
     return { kind: 'bonus', label: 'Bônus' };
   if (step?.required === false && step.emptyIsAttention === false)

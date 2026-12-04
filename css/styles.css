@@ -2075,6 +2075,9 @@ body.sun-mode .pro-chip-edit {
 .review-pendencies-list button {
   margin: 0;
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   justify-content: flex-start;
   text-align: left;
   min-height: 48px;
@@ -2086,8 +2089,72 @@ body.sun-mode .pro-chip-edit {
 .review-pendencies-list .pend-kind {
   font-size: 0.75rem;
   font-weight: 700;
-  margin-right: 0.4rem;
+  margin-right: 0.15rem;
   color: var(--state-warn);
+  white-space: nowrap;
+  word-break: keep-all;
+  flex-shrink: 0;
+}
+
+.missing-checklist-list .tag,
+.free-guide-row .tag,
+.review-alert-badge {
+  white-space: nowrap;
+  word-break: keep-all;
+  flex-shrink: 0;
+}
+
+.review-alerts {
+  margin: 0.75rem 0 1rem;
+  border-left: 3px solid var(--warn, #d97706);
+}
+
+.review-alerts-list {
+  list-style: none;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.review-alert-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.review-alert-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.review-alert-badge {
+  border-radius: 999px;
+  padding: 0.18rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--warn, #d97706) 20%, transparent);
+  color: var(--warn, #d97706);
+}
+
+.review-alert-title {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.review-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .photo-evidence-coverage { margin: 0.75rem 0; }

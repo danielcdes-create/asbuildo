@@ -465,7 +465,7 @@ export function resolveReviewDrawingEnvelope(session) {
  *   widthStations?: { key: string, stepId?: string, mm: number, minMm?: number|null }[],
  *   heightStations?: { key: string, stepId?: string, mm: number, minMm?: number|null }[],
  *   diagonals?: { d1Mm?: number|null, d2Mm?: number|null }|null,
- *   plumb?: { maxMm: number, direction?: string }|null,
+ *   plumb?: { maxMm: number, direction?: string, effectiveHeightMm?: number|null }|null,
  *   datumRegistered?: boolean,
  *   fidelityMode?: 'scale'|'schematic',
  *   electricalPoints?: { index: number, label: string, stepId?: string, xMm: number, yMm: number, widthMm?: number|null, heightMm?: number|null, functionLabel?: string|null }[],
@@ -1048,19 +1048,26 @@ export function generateWallInterferenceProfileSvg(session, opts = {}) {
     );
     const dirLabel =
       plumbDir === 'in' ? 'avanço +Z' : plumbDir === 'out' ? 'recuo −Z' : 'direção não registrada';
+    const plumbTxtMm = String(plumbMax).replace('.', ',');
     parts.push(
-      `<text x="${(Math.max(wallX, leanX) + 6).toFixed(1)}" y="${topY + 13}" fill="${pal.plumbLabel}" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">Desaprumo máx. ${plumbMax} mm (${escapeXml(dirLabel)})</text>`
+      `<text x="${(Math.max(wallX, leanX) + 6).toFixed(1)}" y="${topY + 13}" fill="${pal.plumbLabel}" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">Desaprumo máx. ${escapeXml(plumbTxtMm)} mm (${escapeXml(dirLabel)})</text>`
     );
+    if (els?.plumb?.effectiveHeightMm == null) {
+      parts.push(
+        `<text x="${(Math.max(wallX, leanX) + 6).toFixed(1)}" y="${topY + 25}" fill="${pal.plumbLabel}" font-size="8.5" font-style="italic" font-family="Segoe UI,system-ui,sans-serif">Representação esquemática sem escala vertical de vão (H efetivo não informado)</text>`
+      );
+    }
   }
 
   if (bbProj != null && bbProj > 0) {
     const bbTopY = Math.min(botY - 12, yToSvg(bbHeight));
     const bbW = Math.min(42, Math.max(14, bbProj * 1.6));
+    const bbProjTxt = String(bbProj).replace('.', ',');
     parts.push(
       `<rect x="${wallX}" y="${bbTopY.toFixed(1)}" width="${bbW.toFixed(1)}" height="${(botY - bbTopY).toFixed(1)}" fill="${bbColor}" fill-opacity="0.34" stroke="${bbColor}" stroke-width="1.5"/>`
     );
     parts.push(
-      `<text x="${(wallX + bbW + 6).toFixed(1)}" y="${(botY - 5).toFixed(1)}" fill="${bbColor}" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">Rodapé: H ${Math.round(bbHeight)} × proj. ${bbProj} mm</text>`
+      `<text x="${(wallX + bbW + 6).toFixed(1)}" y="${(botY - 5).toFixed(1)}" fill="${bbColor}" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">Rodapé: H ${Math.round(bbHeight)} × proj. ${escapeXml(bbProjTxt)} mm</text>`
     );
   }
 

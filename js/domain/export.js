@@ -425,7 +425,7 @@ export function exportHumanReport(session, steps) {
         ]
       : []),
     `${t('report.session', loc)}: ${session.id}`,
-    `${t('report.date', loc)}: ${session.createdAt}`,
+    `${t('report.date', loc)}: ${formatReportDateDisplay(session.createdAt, loc)}`,
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
     formatSurveyDocumentHeader(session),
     ...(() => {
@@ -521,11 +521,11 @@ export function exportHumanReport(session, steps) {
       const cons = conservativeReferenceMm(m, geoRole);
       if (cons.kind === 'max_observed') {
         lines.push(
-          `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
+          `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${fmtPtDec(cons.valueMm, loc)} mm (não usar o mínimo).`
         );
       } else if (cons.kind === 'max_magnitude') {
         lines.push(
-          `  Papel geométrico: desvio geométrico · maior magnitude observada = ${cons.valueMm ?? '—'} mm.`
+          `  Papel geométrico: desvio geométrico · maior magnitude observada = ${fmtPtDec(cons.valueMm, loc)} mm.`
         );
       }
     } else if (m.asBuiltMm == null) {
@@ -553,22 +553,22 @@ export function exportHumanReport(session, steps) {
         const cons = conservativeReferenceMm(m, geoRole);
         if (cons.kind === 'max_observed') {
           lines.push(
-            `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
+            `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${fmtPtDec(cons.valueMm, loc)} mm (não usar o mínimo).`
           );
         } else if (cons.kind === 'max_magnitude') {
           lines.push(
-            `  Papel geométrico: desvio geométrico · maior magnitude observada = ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
+            `  Papel geométrico: desvio geométrico · maior magnitude observada = ${fmtPtDec(cons.valueMm, loc)} mm (não usar o mínimo).`
           );
         } else if (cons.kind === 'min_observed') {
           lines.push(
-            `  Papel geométrico: vão livre · mínimo observado ${cons.valueMm ?? '—'} mm (não garante sólido alinhado).`
+            `  Papel geométrico: vão livre · mínimo observado ${fmtPtDec(cons.valueMm, loc)} mm (não garante sólido alinhado).`
           );
         }
       }
       if (m.spreadAccepted) {
         const ex = m.spreadException;
         lines.push(
-          `  EXCEÇÃO (regra de repetição permanece fail, não pass): amplitude ${m.spreadMm ?? '—'} mm. Motivo: ${ex?.reason || '—'}. Responsável: ${ex?.responsible || '—'}. Finalidade: ${ex?.purpose || '—'}. Restrição: ${ex?.remainingRestriction || 'não aprova fabricação'}.`
+          `  EXCEÇÃO (regra de repetição permanece fail, não pass): amplitude ${fmtPtDec(m.spreadMm, loc)} mm. Motivo: ${ex?.reason || '—'}. Responsável: ${ex?.responsible || '—'}. Finalidade: ${ex?.purpose || '—'}. Restrição: ${ex?.remainingRestriction || 'não aprova fabricação'}.`
         );
       }
       if (role.fromNPA && s.heightsFromNPA) {
@@ -694,7 +694,7 @@ export function exportHumanReport(session, steps) {
     }
   }
 
-  lines.push('', '--- Desnível de parede / desaprumo (Δx/H · NBR 15961-2) ---', '');
+  lines.push('', '--- Desnível de parede / desaprumo (Δz/H) ---', '');
   {
     const plumbQty = clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE);
     const plumbs = listWallPlumbResults(session.measures || {}, plumbQty).filter((r) => r.complete);
@@ -707,10 +707,16 @@ export function exportHumanReport(session, steps) {
     if (!scope.modules.wall_plumb && !hasProPlumb && !semantic.plumb.existing.length) {
       lines.push('(módulo Desnível de parede desligado neste escopo; nenhum desaprumo registrado)');
     } else if (plumbs.length === 0 && !semantic.plumb.existing.length) {
-      lines.push('(nenhum desaprumo completo — colete Δx e H no módulo Desnível de parede)');
+      lines.push('(nenhum desaprumo completo — colete Δz e H no módulo Desnível de parede)');
     } else if (plumbs.length === 0 && semantic.plumb.existing.length) {
       for (const row of semantic.plumb.existing) {
-        lines.push(`- ${row.id}: ${row.asBuiltMm ?? '—'} mm · situação ${row.situation}`);
+        const sitPt =
+          row.situation === 'recorded'
+            ? 'registrada'
+            : row.situation === 'incomplete_verification'
+              ? 'verificação incompleta'
+              : row.situation;
+        lines.push(`- ${row.id}: ${fmtPtDec(row.asBuiltMm, loc)} mm · situação ${sitPt}`);
       }
     } else {
       for (const row of plumbs) {
@@ -1175,6 +1181,78 @@ export function exportCadBimText(session, steps) {
   return lines.join('\n');
 }
 
+function fmtPtDec(v, loc = 'pt-BR') {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return String(v ?? '—');
+  return loc === 'en-US' ? String(v) : String(v).replace('.', ',');
+}
+
+function formatReportDateDisplay(iso, loc = 'pt-BR') {
+  if (typeof iso !== 'string' || !iso.trim()) return '—';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  const mm = pad(d.getUTCMonth() + 1);
+  const dd = pad(d.getUTCDate());
+  const hh = pad(d.getUTCHours());
+  const min = pad(d.getUTCMinutes());
+  return loc === 'en-US'
+    ? `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`
+    : `${dd}/${mm}/${yyyy} ${hh}:${min} UTC`;
+}
+
+const QUANTITY_TO_MODULE_MAP = Object.freeze({
+  wall: 'core',
+  width: 'core',
+  door: 'door',
+  window: 'window',
+  pillar: 'pillar',
+  beam: 'beam',
+  ceiling_drop: 'ceiling_drop',
+  cornice: 'finishes',
+  threshold: 'finishes',
+  baseboard: 'baseboard',
+  floor_pair: 'floor_levelness',
+  wall_plumb: 'wall_plumb',
+  curtain: 'curtains',
+  niche: 'niche',
+  cabinet_run: 'cabinet_run',
+  counter: 'counter',
+  fridge: 'fridge',
+  stove: 'stove',
+  sink: 'sink_tank',
+  appliance_column: 'appliance_column',
+  washer: 'washer',
+  hood: 'hood',
+  ac_unit: 'ac_unit',
+  shaft: 'shaft',
+  railing: 'railing',
+  stair: 'stair',
+  shower_box: 'shower_box',
+  table: 'table',
+  rug: 'rug',
+  outlet: 'mep',
+  switch: 'mep',
+  panel: 'mep',
+  custom: 'extras',
+});
+
+function cleanScopeQuantitiesForExport(scope) {
+  if (!scope || typeof scope !== 'object') return scope;
+  const cleanedQuantities = { ...(scope.quantities || {}) };
+  for (const key of Object.keys(cleanedQuantities)) {
+    const modKey = QUANTITY_TO_MODULE_MAP[key];
+    if (modKey && scope.modules && scope.modules[modKey] === false) {
+      cleanedQuantities[key] = 0;
+    }
+  }
+  return {
+    ...scope,
+    quantities: cleanedQuantities,
+  };
+}
+
 /**
  * Export JSON estruturado (máquina + CAD).
  * @param {import('./session.js').Session} session
@@ -1182,15 +1260,17 @@ export function exportCadBimText(session, steps) {
  * @returns {object}
  */
 export function exportCadBimJson(session, steps) {
+  const rawSession = session;
   session = publicationSession(session);
   steps = projectSteps(session) || steps;
   const s = settingsOf(session);
-  const evaluation = evaluateSession(session);
+  const evaluation = evaluateSession(rawSession);
   const measures = {};
   for (const step of steps || []) {
     if (step.kind !== 'measure') continue;
+    const rawM = rawSession?.measures?.[step.id];
     const m = session.measures?.[step.id];
-    const rm = resolveCanonicalMeasurement(session, step.id, step);
+    const rm = resolveCanonicalMeasurement(rawSession, step.id, step);
     const collectionFields = {
       status: exportedMeasureStatus(rm, m),
       collection_status: rm.statuses.collection_status,
@@ -1203,6 +1283,10 @@ export function exportCadBimJson(session, steps) {
         title: step.title,
         catalog_title: step.title,
         ...collectionFields,
+        instrument: rawM?.instrument ?? null,
+        std_dev_mm: rm.statistics.stdDevMm ?? null,
+        adoption_method: null,
+        adoption_reason: null,
         as_built_mm: null,
         unit_storage: 'mm',
       };
@@ -1221,6 +1305,7 @@ export function exportCadBimJson(session, steps) {
       face: m.face === 'int' || m.face === 'ext' ? m.face : null,
       fromNPA: role.fromNPA && s.heightsFromNPA,
       unit_storage: 'mm',
+      instrument: m.instrument ?? rawM?.instrument ?? null,
       readings_mm: [m.reading1, m.reading2, m.reading3],
       design_mm: delta.designMm,
       as_built_mm: m.asBuiltMm,
@@ -1231,12 +1316,17 @@ export function exportCadBimJson(session, steps) {
       min_mm: m.minMm,
       max_mm: m.maxMm,
       median_mm: m.medianMm,
+      std_dev_mm: rm.statistics.stdDevMm ?? null,
       safe_mm: m.safeMm,
       needs_recollect: m.needsRecollect,
       spread_accepted: Boolean(m.spreadAccepted),
       spread_exception: m.spreadException || null,
       repeat_rule_status: m.repeatRuleStatus || null,
-      adoption_method: m.adoptionMethod || null,
+      adoption_method:
+        rm.representative.method !== 'unknown'
+          ? rm.representative.method
+          : m.adoptionMethod || null,
+      adoption_reason: rm.representative.reason || null,
       adopted_value_mm: m.adoptedValueMm ?? m.asBuiltMm,
       geometric_role: m.geometricRole || geometricRoleForMeasureId(step.id),
       conservative_reference: conservativeReferenceMm(
@@ -1266,8 +1356,13 @@ export function exportCadBimJson(session, steps) {
         ? 'AUSENTE / N/A'
         : m.asBuiltMm != null
           ? m.customLabel
-            ? `${title}: ${formatLinear(m.asBuiltMm, s)}`
-            : formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face })
+            ? `${title}: ${formatLinear(m.asBuiltMm, { ...s, preserveSubMm: true })}`
+            : formatLabeledMeasure(
+                step.id,
+                m.asBuiltMm,
+                { ...s, preserveSubMm: true },
+                { face: m.face }
+              )
           : m.pointFunction
             ? m.pointFunction === 'unidentified'
               ? 'Função não identificada'
@@ -1377,7 +1472,7 @@ export function exportCadBimJson(session, steps) {
         },
       };
     }),
-    survey_scope: scope,
+    survey_scope: cleanScopeQuantitiesForExport(scope),
     design_tolerance_mm: s.designToleranceMm ?? 5,
     opening_square_proofs: listOpeningSquareProofs(session).map((row) => ({
       type: row.type,
@@ -1409,7 +1504,7 @@ export function exportCadBimJson(session, steps) {
       rules: evaluation.rules,
     },
     ...(() => {
-      const diag = buildTechnicalDiagnostics(session, steps);
+      const diag = buildTechnicalDiagnostics(rawSession, steps);
       return {
         geometric_intelligence: diag.geometricIntelligence,
         technical_diagnostics: {
@@ -1918,6 +2013,7 @@ export function exportDxfR12(session, steps) {
  * @returns {string}
  */
 export function buildIllustratedReportHtml(session, steps, opts = {}) {
+  const rawSession = session;
   session = publicationSession(session);
   steps = projectSteps(session) || steps;
   const s = settingsOf(session);
@@ -1932,7 +2028,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const includeInstallSheets = opts.includeInstallSheets === true;
 
   const projectCtx = projectReportContext(session);
-  const diagnostics = buildTechnicalDiagnostics(session, measureSteps);
+  const diagnostics = buildTechnicalDiagnostics(rawSession, measureSteps);
   const geo = diagnostics.geometricIntelligence;
   const readiness = geo.readiness;
   const comp = geo.completeness;
@@ -1963,12 +2059,12 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const plumbCollected = geo.plumb.items.filter((p) => p.collected);
   const plumbSummary = plumbCollected.length
     ? plumbCollected
-        .map((p) => `${p.maxMagnitudeMm ?? '—'} mm (${p.directionLabelPtBr})`)
+        .map((p) => `${fmtPtDec(p.maxMagnitudeMm, s.locale)} mm (${p.directionLabelPtBr})`)
         .join(' · ')
     : 'Não medido';
   const bbObs = geo.electricalAndObstacles.baseboardObstacle;
   const bbSummary = bbObs
-    ? `H máx. ${bbObs.conservativeHeightMm ?? '—'} mm · proj. ${bbObs.conservativeProjectionMm ?? '—'} mm`
+    ? `H máx. ${fmtPtDec(bbObs.conservativeHeightMm, s.locale)} mm · proj. ${fmtPtDec(bbObs.conservativeProjectionMm, s.locale)} mm`
     : 'Não registrado';
   const frontClearSummary =
     geo.circulation.observedConservativeMm != null
@@ -2010,7 +2106,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
           <h3>Identificação e revisão</h3>
           <ul class="kv">
             <li><strong>Sessão:</strong> ${escapeHtml(session.id)} · <strong>Revisão:</strong> v${escapeHtml(String(session.surveyRevision ?? 1))}</li>
-            <li><strong>Data:</strong> ${escapeHtml(session.createdAt)}</li>
+            <li><strong>Data:</strong> ${escapeHtml(formatReportDateDisplay(session.createdAt, s.locale))}</li>
             <li><strong>Responsável técnico:</strong> ${escapeHtml(session.surveyorName || 'Não informado')}</li>
             <li><strong>Finalidade / Documento:</strong> ${escapeHtml(formatSurveyDocumentHeader(session).replace(/\n/g, ' · '))}</li>
             <li><strong>Tipologia / Perfil:</strong> ${escapeHtml(projectCtx.objective)} · ${escapeHtml(tProfileLabel(scope.profileId, scope.profileId, s.locale))}</li>
@@ -2266,11 +2362,16 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         deltaCell = escapeHtml((delta.deltaMm > 0 ? '+' : '') + formatObserved(delta.deltaMm));
         if (delta.exceedsTolerance) rowClass = ' class="warn"';
       }
+    }
 
-      const readingsStr = [m.reading1, m.reading2, m.reading3]
-        .filter((v) => typeof v === 'number' && Number.isFinite(v))
-        .map((v) => formatObserved(v))
-        .join(' / ');
+    // FIX-C2: Incluir no Anexo Metrológico todas as medidas que possuam leituras numéricas registradas (inclusive retidas/recoleta)
+    const numericReadings = m
+      ? [m.reading1, m.reading2, m.reading3].filter(
+          (v) => typeof v === 'number' && Number.isFinite(v)
+        )
+      : [];
+    if (numericReadings.length >= 1) {
+      const readingsStr = numericReadings.map((v) => formatObserved(v)).join(' / ');
       const stdStr =
         rm.statistics.stdDevMm != null
           ? `${String(rm.statistics.stdDevMm).replace('.', ',')} mm`
@@ -2279,8 +2380,10 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         rm.uncertainty.combinedUncertaintyMm != null
           ? `±${String(rm.uncertainty.combinedUncertaintyMm).replace('.', ',')} mm`
           : '—';
+      const retainedSuffix =
+        m?.needsRecollect || m?.status === 'recollect' ? ' (retida / dispersão)' : '';
       metrologicalAnnexRows.push(
-        `<tr><td>${escapeHtml(itemTitle)}</td><td>${escapeHtml(readingsStr || '—')}</td><td>${escapeHtml(rm.statistics.meanMm != null ? formatObserved(rm.statistics.meanMm) : '—')}</td><td>${escapeHtml(rm.statistics.medianMm != null ? formatObserved(rm.statistics.medianMm) : '—')}</td><td>${escapeHtml(stdStr)}</td><td>${escapeHtml(instrumentLabel(m.instrument, s.locale) || 'Não informado')}</td><td>${escapeHtml(uncStr)}</td></tr>`
+        `<tr><td>${escapeHtml(itemTitle + retainedSuffix)}</td><td>${escapeHtml(readingsStr || '—')}</td><td>${escapeHtml(rm.statistics.meanMm != null ? formatObserved(rm.statistics.meanMm) : '—')}</td><td>${escapeHtml(rm.statistics.medianMm != null ? formatObserved(rm.statistics.medianMm) : '—')}</td><td>${escapeHtml(stdStr)}</td><td>${escapeHtml(instrumentLabel(m?.instrument, s.locale) || 'Não informado')}</td><td>${escapeHtml(uncStr)}</td></tr>`
       );
     }
 

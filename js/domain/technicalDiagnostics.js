@@ -113,9 +113,25 @@ export function buildTechnicalDiagnostics(session, steps = null) {
 
   /** @type {TechnicalFinding[]} */
   const findings = [];
+  const fmtPt = (/** @type {unknown} */ v) =>
+    typeof v === 'number' && Number.isFinite(v) ? String(v).replace('.', ',') : String(v ?? '');
+  const surveyTypeLabelPt = (/** @type {string|undefined|null} */ raw) => {
+    const map = {
+      preliminary: 'preliminar',
+      check: 'conferência',
+      final: 'final',
+      executive: 'executivo',
+    };
+    return (raw && map[raw]) || 'preliminar';
+  };
   const push = (/** @type {Omit<TechnicalFinding, 'rule_version'>} */ item) => {
     findings.push({
       ...item,
+      source_measurements: Array.from(
+        new Set(
+          (item.source_measurements || []).filter(/** @returns {s is string} */ (s) => Boolean(s))
+        )
+      ),
       rule_version: TECHNICAL_DIAGNOSTICS_RULE_VERSION,
     });
   };
@@ -132,16 +148,16 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       finding_id: 'dim_width_taper',
       category: 'dimensional_variation',
       severity: sev,
-      title: `Variação de largura entre estações (${varMm} mm)`,
+      title: `Variação de largura entre estações (${fmtPt(varMm)} mm)`,
       description: corr.widths.interpretationPtBr,
       source_measurements: srcIds,
       target_step_id: srcIds[0] || null,
       potential_impact:
         'Risco de fresta aparente nas laterais superiores ou travamento na base caso o painel/móvel seja cortado pela média ou pelo topo.',
-      recommended_action: `Usar ${minW} mm como referência no estudo preliminar (máximo observado: ${maxW} mm). Verificar os limites laterais antes de definir o corte e o arremate.`,
+      recommended_action: `Usar ${fmtPt(minW)} mm como referência conservadora (máximo observado: ${fmtPt(maxW)} mm). Verificar os limites laterais antes de definir o corte e o arremate.`,
       limitations: corr.diagonals?.measured
         ? corr.diagonals.notePtBr
-        : 'Sem diagonais medidas: não é possível separar inclinação unilateral de abertura bilateral simétrica.',
+        : 'Sem diagonais válidas: não é possível separar inclinação unilateral de abertura bilateral simétrica.',
     });
   }
 
@@ -159,13 +175,13 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       finding_id: 'dim_height_variation',
       category: 'dimensional_variation',
       severity: sev,
-      title: `Variação de altura entre estações (${varH} mm)`,
+      title: `Variação de altura entre estações (${fmtPt(varH)} mm)`,
       description: corr.heights.interpretationPtBr,
       source_measurements: srcIds,
       target_step_id: srcIds[0] || null,
       potential_impact:
         'Abaulamento ou desnível entre piso e forro pode gerar fresta no fechamento superior (roda-teto) ou interferência na montagem.',
-      recommended_action: `Usar a menor altura medida (${minH} mm) no estudo preliminar. Conferir o contorno antes de definir o corte e o arremate superior.`,
+      recommended_action: `Usar a menor altura medida (${fmtPt(minH)} mm) como referência conservadora. Conferir o contorno antes de definir o corte e o arremate superior.`,
       limitations:
         'Sem referência independente de nível a laser (NPA contínuo), a variação reflete a soma do desnível do piso com a ondulação do forro.',
     });
@@ -180,21 +196,22 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     if (p.outOfReference || dirUnknown) {
       const sev = maxMag >= 20 ? 'high' : p.outOfReference ? 'medium' : 'low';
       const rateTxt = rate != null ? ` (${rate.toFixed(2).replace('.', ',')} mm/m)` : '';
+      const repTxt = p.representativeMm != null ? fmtPt(p.representativeMm) : '—';
       push({
         finding_id: `geo_plumb_${p.measureId}`,
         category: 'geometric_deviation',
         severity: sev,
         title: p.outOfReference
-          ? `Desaprumo acentuado: magnitude máx. ${maxMag} mm${rateTxt}`
-          : `Desaprumo registrado sem direção definida (${maxMag} mm)`,
-        description: `Observações de desaprumo com média ${p.representativeMm ?? '—'} mm e maior magnitude observada de ${maxMag} mm${rateTxt}. Direção: ${p.directionLabelPtBr}.`,
+          ? `Desaprumo acentuado: magnitude máx. ${fmtPt(maxMag)} mm${rateTxt}`
+          : `Desaprumo registrado sem direção definida (${fmtPt(maxMag)} mm)`,
+        description: `Observações de desaprumo com média ${repTxt} mm e maior magnitude observada de ${fmtPt(maxMag)} mm${rateTxt}. Direção: ${p.directionLabelPtBr}.`,
         source_measurements: [p.measureId],
         target_step_id: p.measureId,
         potential_impact:
           'Afeta o assentamento vertical de painéis e armários, exigindo tarugos/calços de nivelamento ou engrosso traseiro proporcional ao desaprumo.',
         recommended_action: dirUnknown
-          ? `Registrar em campo se a parede avança (+Z) ou recua (−Z) no topo, informar altura efetiva do prumo e prever regulagem de prumo de ao menos ${maxMag} mm.`
-          : `Estudar compensação traseira para o desvio observado de até ${maxMag} mm de desaprumo.`,
+          ? `Registrar opcionalmente se a parede avança (+Z) ou recua (−Z) no topo e prever regulagem de prumo de ao menos ${fmtPt(maxMag)} mm.`
+          : `Estudar compensação traseira para o desvio observado de até ${fmtPt(maxMag)} mm de desaprumo.`,
         limitations: p.limitations.length
           ? p.limitations.join(' ')
           : 'Taxa calculada sobre o comprimento vertical efetivo registrado.',
@@ -202,7 +219,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     }
   }
 
-  // 4. Planicidade / desvios locais (§11)
+  // 4. Planicidade / desvios locais (§11 & RN-02.3)
   const refPlane = /** @type {any} */ (geo.flatness.referencePlaneMethod);
   const flatAmp = refPlane?.amplitudeMm ?? null;
   if (geo.flatness.measuredCount >= 2 && flatAmp != null && flatAmp > 3) {
@@ -210,10 +227,10 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       finding_id: 'geo_surface_flatness',
       category: 'geometric_deviation',
       severity: flatAmp >= 8 ? 'high' : 'medium',
-      title: `Irregularidade superficial na malha de ${flatAmp} mm`,
+      title: `Irregularidade superficial na malha de ${fmtPt(flatAmp)} mm`,
       description:
         refPlane?.planeFit?.interpretationPtBr ||
-        `Amplitude observada de ${flatAmp} mm em ${geo.flatness.measuredCount}/${geo.flatness.totalCells} pontos.`,
+        `Amplitude observada de ${fmtPt(flatAmp)} mm em ${geo.flatness.measuredCount}/${geo.flatness.totalCells} pontos.`,
       source_measurements: geo.flatness.cells
         .filter((c) => c.zDeviationMm != null)
         .map((c) => c.measureId),
@@ -234,49 +251,53 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     push({
       finding_id: 'data_missing_flatness_with_high_plumb',
       category: 'insufficient_data',
-      severity: 'medium',
-      title: 'Regularidade da superfície pendente em parede com alto desaprumo',
+      severity: 'info',
+      title: 'Recomendação preventiva: avaliar regularidade em parede com alto desaprumo',
       description:
-        'Há desaprumo relevante registrado, mas a regularidade/planicidade da parede ainda não foi coletada.',
+        'Há desaprumo relevante registrado e a regularidade/planicidade fina da superfície (opcional) não foi coletada.',
       source_measurements: geo.plumb.items.map((p) => p.measureId),
       target_step_id: regStep?.id || null,
       potential_impact:
-        'Um desaprumo de 20+ mm pode vir acompanhado de barriga/concavidade central que inviabiliza fixação direta sem sarrafo.',
+        'Um desaprumo acima de 20 mm pode vir acompanhado de barriga ou concavidade local que demanda calços na montagem.',
       recommended_action:
-        'Conferir a regularidade da superfície com régua de 2 m ou ativar a malha 3×3 de planicidade antes do projeto executivo.',
-      limitations: 'Sem leitura de flecha superficial nesta revisão.',
+        'Recomendação opcional de montagem: conferir regularidade com régua rígida ou prever tarugo/calços reguláveis na instalação.',
+      limitations: 'Etapa opcional não coletada; não bloqueia aprovação nem fabricação.',
     });
   }
 
-  // 5. Diagonais ausentes / esquadro indeterminado (§12.3)
-  if (
-    project &&
-    ['wall', 'niche'].includes(project.kind) &&
-    corr.widths &&
-    corr.heights &&
-    !corr.diagonals?.measured
-  ) {
-    const diagStep = measureSteps.find((st) => /diagonal_a/.test(st.id));
+  // 5. Diagonais: plausibilidade geométrica e esquadro (FIX-A1 & FIX-A2 — sem data_missing_diagonals)
+  const diagAny = /** @type {any} */ (corr.diagonals);
+  if (diagAny?.state === 'inconclusive' && diagAny.plausibilityStatus === 'geometric_mismatch') {
+    const diagMeasureIds = measureSteps.filter((st) => /diagonal/.test(st.id)).map((st) => st.id);
+    const obsMeanDiag =
+      diagAny.observedD1Mm != null && diagAny.observedD2Mm != null
+        ? Math.round((diagAny.observedD1Mm + diagAny.observedD2Mm) / 2)
+        : null;
+    const expHyp =
+      diagAny.referenceHypotenuseMm != null ? Math.round(diagAny.referenceHypotenuseMm) : null;
     push({
-      finding_id: 'data_missing_diagonals',
-      category: 'insufficient_data',
-      severity: session?.surveyType === 'preliminary' ? 'medium' : 'high',
-      title: 'Esquadro não determinado (diagonais ausentes)',
-      description: corr.diagonals?.notePtBr || 'Diagonais não medidas.',
-      source_measurements: diagStep ? [diagStep.id] : [],
-      target_step_id: diagStep?.id || null,
+      finding_id: 'geo_diagonal_mismatch',
+      category: 'geometric_deviation',
+      severity: 'medium',
+      title:
+        obsMeanDiag != null && expHyp != null
+          ? `Diagonais incompatíveis com os vértices L × H (~${fmtPt(obsMeanDiag)} mm vs esperado ~${fmtPt(expHyp)} mm)`
+          : 'Diagonais medidas incompatíveis com os vértices totais L × H',
+      description: diagAny.notePtBr,
+      source_measurements: diagMeasureIds,
+      target_step_id: diagMeasureIds[0] || null,
       potential_impact:
-        'Não é possível reconstruir a forma poligonal exata nem garantir cortes em esquadro sem folga de absorção.',
+        'As leituras de diagonal não correspondem aos quatro vértices externos do painel (ex.: apoio sobre o rodapé ou inversão de referência do laser); permanecem retidas como alerta informativo sem bloquear fabricação.',
       recommended_action:
-        'Medir Diagonal 1 e Diagonal 2 entre vértices definidos na visita executiva antes de liberar usinagem justa.',
-      limitations: 'Representação gráfica mantida explícita como CROQUI ESQUEMÁTICO.',
+        'Caso deseje usar as diagonais como referência complementar, repetir apoiando nos vértices reais L × H e conferindo a referência frontal/traseira do medidor.',
+      limitations: 'Verificação opcional não bloqueante.',
     });
   } else if (corr.diagonals?.measured && corr.diagonals.outOfSquareIndication) {
     push({
       finding_id: 'geo_out_of_square',
       category: 'geometric_deviation',
       severity: (corr.diagonals.differenceMm ?? 0) >= 15 ? 'high' : 'medium',
-      title: `Indício de falta de esquadro: |D1 − D2| = ${corr.diagonals.differenceMm} mm`,
+      title: `Indício de falta de esquadro: |D1 − D2| = ${fmtPt(corr.diagonals.differenceMm)} mm`,
       description: corr.diagonals.notePtBr,
       source_measurements: measureSteps.filter((st) => /diagonal/.test(st.id)).map((st) => st.id),
       target_step_id: measureSteps.find((st) => /diagonal/.test(st.id))?.id || null,
@@ -285,6 +306,24 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       recommended_action:
         'Dimensionar pelo maior retângulo inscrito garantido ou prever vistas de arremate ajustadas em obra.',
       limitations: 'Comparação geométrica das diagonais medidas.',
+    });
+  }
+
+  // 5b. Sanity warnings de coordenadas de estação (FIX-A4)
+  for (const sw of /** @type {any[]} */ (/** @type {any} */ (corr).stationWarnings || [])) {
+    push({
+      finding_id: `station_sanity_${sw.measureId}`,
+      category: 'metrological_inconsistency',
+      severity: 'low',
+      title: 'Coordenada de estação fora da faixa esperada',
+      description: sw.messagePtBr,
+      source_measurements: [sw.measureId],
+      target_step_id: sw.measureId,
+      potential_impact:
+        'A coordenada auxiliar da estação parece deslocada (ex.: coordenada de borda salva na estação central ou cota acima da altura medida), sem invalidar as 3 leituras principais.',
+      recommended_action:
+        'Conferir opcionalmente o campo de posição real da estação caso utilize coordenadas X/Y exatas das faixas.',
+      limitations: 'Aviso preventivo não bloqueante.',
     });
   }
 
@@ -311,8 +350,10 @@ export function buildTechnicalDiagnostics(session, steps = null) {
   // 7. Interferência física do rodapé (§15)
   const bb = geo.electricalAndObstacles.baseboardObstacle;
   if (bb && (bb.conservativeHeightMm != null || bb.conservativeProjectionMm != null)) {
-    const hMax = bb.conservativeHeightMm ?? '—';
-    const pMax = bb.conservativeProjectionMm ?? '—';
+    const hMax = bb.conservativeHeightMm != null ? fmtPt(bb.conservativeHeightMm) : '—';
+    const pMax = bb.conservativeProjectionMm != null ? fmtPt(bb.conservativeProjectionMm) : '—';
+    const pCeil =
+      bb.conservativeProjectionMm != null ? Math.ceil(Number(bb.conservativeProjectionMm) || 0) : 0;
     const bbStep = measureSteps.find((st) => /baseboard_height/.test(st.id));
     push({
       finding_id: 'interf_baseboard',
@@ -326,40 +367,47 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       target_step_id: bbStep?.id || null,
       potential_impact:
         'Painéis ou montantes apoiados até o piso colidirão com a projeção de Z do rodapé caso não haja recorte, remoção ou afastamento.',
-      recommended_action: `Definir em projeto: (a) iniciar o painel acima de ${hMax} mm, (b) prever rebaixo/recorte inferior ≥ ${hMax} × ${Math.ceil(Number(pMax) || 0)} mm, ou (c) remover o trecho do rodapé.`,
+      recommended_action: `Definir em projeto: (a) iniciar o painel acima de ${hMax} mm, (b) prever rebaixo/recorte inferior ≥ ${hMax} × ${pCeil} mm, ou (c) remover o trecho do rodapé.`,
       limitations:
         'Caso o rodapé não seja contínuo em toda a parede, registrar início e fim na observação da etapa.',
     });
   }
 
-  // 8. Pontos elétricos / instalações (§15.2)
+  // 8. Pontos elétricos / instalações (§15.2 & FIX-B1)
   for (const pt of geo.electricalAndObstacles.electricalPoints) {
     if (pt.centerXMm == null && pt.centerYMm == null && !pt.functionValue) continue;
-    const plateHMissing = pt.plateWidthMm != null && pt.plateHeightMm == null;
+    const plateHMissing = pt.plateHeightMm == null;
+    const bothConfirmed = pt.plateHeightMm != null && pt.functionConfirmed === true;
     const flags = [];
-    if (plateHMissing) flags.push('altura do espelho não medida');
+    if (pt.plateWidthMm != null && plateHMissing) flags.push('altura do espelho não medida');
     if (!pt.functionConfirmed) flags.push('função qualitativa pendente de confirmação');
     const spanTxt = pt.bounds
-      ? `faixa X [${pt.bounds.xMinMm}..${pt.bounds.xMaxMm}] mm e Y [${pt.bounds.yMinMm}..${pt.bounds.yMaxMm}] mm`
-      : `centro (${pt.centerXMm ?? '—'}; ${pt.centerYMm ?? '—'}) mm`;
+      ? `faixa X [${fmtPt(pt.bounds.xMinMm)}..${fmtPt(pt.bounds.xMaxMm)}] mm e Y [${fmtPt(pt.bounds.yMinMm)}..${fmtPt(pt.bounds.yMaxMm)}] mm`
+      : `centro (${pt.centerXMm != null ? fmtPt(pt.centerXMm) : '—'}; ${pt.centerYMm != null ? fmtPt(pt.centerYMm) : '—'}) mm`;
+
+    const missingActions = [];
+    if (plateHMissing) missingActions.push('medir a altura do espelho');
+    if (!pt.functionConfirmed) missingActions.push('confirmar a função do ponto');
 
     push({
       finding_id: `interf_electrical_${pt.index}`,
       category: flags.length ? 'insufficient_data' : 'interference',
-      severity: plateHMissing || !pt.functionConfirmed ? 'medium' : 'info',
-      title: `${pt.label}: (${pt.centerXMm ?? '—'}; ${pt.centerYMm ?? '—'} mm)${pt.functionConfirmed ? ` — ${pt.functionValue}` : ''}`,
+      severity:
+        (pt.plateWidthMm != null && plateHMissing) || !pt.functionConfirmed ? 'medium' : 'info',
+      title: `${pt.label}: (${pt.centerXMm != null ? fmtPt(pt.centerXMm) : '—'}; ${pt.centerYMm != null ? fmtPt(pt.centerYMm) : '—'} mm)${pt.functionConfirmed ? ` — ${pt.functionValue}` : ''}`,
       description: `Posição medida em ${spanTxt}.${flags.length ? ` Pendências deste ponto: ${flags.join('; ')}.` : ''}`,
       source_measurements: pt.sourceMeasureIds,
       target_step_id: !pt.functionConfirmed
         ? pt.sourceMeasureIds[2] || pt.sourceMeasureIds[0]
-        : plateHMissing
+        : pt.plateWidthMm != null && plateHMissing
           ? pt.sourceMeasureIds[4] || pt.sourceMeasureIds[0]
           : pt.sourceMeasureIds[0],
-      potential_impact:
-        'Usinagem de recorte definitivo em fábrica sem altura do espelho ou função confirmada pode gerar rasgo deslocado ou incompatível com suporte/TV.',
-      recommended_action: flags.length
-        ? `Medir altura do espelho e confirmar função de ${pt.label} antes de usinar em CNC, ou prever furação/recorte in loco na montagem.`
-        : `Conferir compatibilidade da posição ${spanTxt} com o layout dos módulos e passagem de cabos.`,
+      potential_impact: bothConfirmed
+        ? 'Dimensões externas do espelho e função confirmadas; validar compatibilidade da caixa embutida/recorte útil com a furação do painel.'
+        : `Usinagem de recorte definitivo em fábrica sem ${missingActions.join(' e ')} pode gerar rasgo deslocado ou incompatível com suporte/TV.`,
+      recommended_action: bothConfirmed
+        ? `Conferir compatibilidade da posição ${spanTxt} e da caixa embutida com o layout dos módulos e passagem de cabos.`
+        : `${missingActions.join(' e ').replace(/^./, (c) => c.toUpperCase())} de ${pt.label} antes de usinar em CNC, ou prever furação/recorte in loco na montagem.`,
       limitations: pt.cutoutNotePtBr,
     });
   }
@@ -369,11 +417,11 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       finding_id: `interf_elec_pair_${pair.fromId}_${pair.toId}`,
       category: 'interference',
       severity: pair.platesOverlap ? 'high' : 'info',
-      title: `Relação entre ${pair.fromLabel} e ${pair.toLabel}: ΔX centros ${pair.centerDeltaXMm} mm`,
+      title: `Relação entre ${pair.fromLabel} e ${pair.toLabel}: ΔX centros ${fmtPt(pair.centerDeltaXMm)} mm`,
       description:
         pair.edgeGapXMm != null
-          ? `Distância centro a centro de ${pair.centerDeltaXMm} mm (ΔY = ${pair.centerDeltaYMm ?? 0} mm) e folga horizontal entre bordas dos espelhos de ${pair.edgeGapXMm} mm.`
-          : `Distância centro a centro de ${pair.centerDeltaXMm} mm (ΔY = ${pair.centerDeltaYMm ?? 0} mm).`,
+          ? `Distância centro a centro de ${fmtPt(pair.centerDeltaXMm)} mm (ΔY = ${fmtPt(pair.centerDeltaYMm ?? 0)} mm) e folga horizontal entre bordas dos espelhos de ${fmtPt(pair.edgeGapXMm)} mm.`
+          : `Distância centro a centro de ${fmtPt(pair.centerDeltaXMm)} mm (ΔY = ${fmtPt(pair.centerDeltaYMm ?? 0)} mm).`,
       source_measurements: geo.electricalAndObstacles.electricalPoints.flatMap(
         (p) => p.sourceMeasureIds
       ),
@@ -402,8 +450,8 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       finding_id: 'inst_front_circulation',
       category: 'installation_restriction',
       severity: minClear < 500 ? 'high' : isTight ? 'medium' : 'info',
-      title: `Espaço frontal livre mínimo de ${minClear} mm`,
-      description: `${geo.circulation.summaryPtBr}${rem90 != null ? ` Exemplo paramétrico (painel 90 mm): passagem livre remanescente de ${rem90} mm.` : ''}`,
+      title: `Espaço frontal livre mínimo de ${fmtPt(minClear)} mm`,
+      description: `${geo.circulation.summaryPtBr}${rem90 != null ? ` Exemplo paramétrico (painel 90 mm): passagem livre remanescente de ${fmtPt(rem90)} mm.` : ''}`,
       source_measurements: cfId ? [cfId] : [],
       target_step_id: cfId,
       potential_impact: isTight
@@ -417,29 +465,39 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     });
   }
 
-  // 10. Inconsistências metrológicas e recomendações de recoleta (§7 / §6)
+  // 10. Inconsistências metrológicas e recomendações de recoleta (§7 / §6 / RN-02)
   for (const rm of resolvedList) {
     if (rm.statuses.collection_status === 'not_applicable') continue;
+    const isOptionalItem =
+      rm.applicability.classification === 'optional' ||
+      rm.applicability.classification === 'recommended';
     if (rm.statuses.metrological_status === 'requires_recollection') {
       push({
         finding_id: `recollect_${rm.measurementId}`,
         category: 'recollection_recommendation',
-        severity: 'high',
-        title: `Recoleta necessária: ${rm.title}`,
-        description: `As leituras registradas excederam o critério de repetibilidade (amplitude ${rm.statistics.amplitudeMm ?? '—'} mm) ou permanecem inconclusivas.`,
+        severity: isOptionalItem ? 'low' : 'high',
+        title: isOptionalItem
+          ? `Alerta em medida opcional (${rm.title}): dispersão acima do critério`
+          : `Recoleta necessária: ${rm.title}`,
+        description: `As leituras registradas excederam o critério de repetibilidade (amplitude ${fmtPt(rm.statistics.amplitudeMm ?? '—')} mm) ou permanecem inconclusivas.`,
         source_measurements: [rm.measurementId],
         target_step_id: rm.measurementId,
-        potential_impact:
-          'Medida retida: não pode ser adotada para projeto executivo ou fabricação.',
-        recommended_action: 'Repetir as 3 leituras com apoio firme sobre a mesma linha de medição.',
-        limitations: 'Valor retido até nova coleta.',
+        potential_impact: isOptionalItem
+          ? 'Medida complementar opcional retida com aviso de dispersão; não bloqueia aprovação técnica nem fabricação.'
+          : 'Medida obrigatória retida: não pode ser adotada para projeto executivo ou fabricação.',
+        recommended_action: isOptionalItem
+          ? 'Manter como referência informativa, descartar a leitura ou repetir as 3 leituras caso deseje usar esta verificação opcional.'
+          : 'Repetir as 3 leituras com apoio firme sobre a mesma linha de medição.',
+        limitations: isOptionalItem
+          ? 'Alerta metrológico não bloqueante em etapa opcional.'
+          : 'Valor retido até nova coleta.',
       });
     } else if (rm.statuses.metrological_status === 'inconsistent') {
       push({
         finding_id: `metro_warn_${rm.measurementId}`,
         category: 'metrological_inconsistency',
-        severity: 'medium',
-        title: `Dispersão metrológica elevada em ${rm.title} (amplitude ${rm.statistics.amplitudeMm ?? '—'} mm)`,
+        severity: isOptionalItem ? 'low' : 'medium',
+        title: `Dispersão metrológica elevada em ${rm.title} (amplitude ${fmtPt(rm.statistics.amplitudeMm ?? '—')} mm)`,
         description:
           'A amplitude entre as 3 leituras superou o limiar técnico estrito de repetição, indicando possível variação real da superfície ou oscilação da ponteira.',
         source_measurements: [rm.measurementId],
@@ -467,12 +525,12 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       potential_impact:
         'A usinagem/corte definitivo nesta etapa apresenta risco elevado de retrabalho, fresta excessiva ou interferência em obra.',
       recommended_action:
-        'Utilizar este levantamento para estudo preliminar/orçamento e concluir as verificações executivas bloqueadoras antes de aprovar fabricação.',
-      limitations: `Tipo de levantamento atual: ${session?.surveyType || 'preliminar'}.`,
+        'Concluir os controles de projeto/revisão listados nos bloqueios antes de liberar corte definitivo.',
+      limitations: `Tipo de levantamento atual: ${surveyTypeLabelPt(session?.surveyType)}.`,
     });
   }
 
-  // 12. Oportunidade de simplificação do plano de coleta (§17 / §24.2)
+  // 12. Oportunidade de simplificação do plano de coleta (§17 / §24.2 / FIX-B1)
   if (project?.kind === 'wall' && geo.depths.validPlanEnvelopeDepthMm == null) {
     push({
       finding_id: 'simp_overlay_wall_depth',
@@ -486,7 +544,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       potential_impact:
         'Reduz tempo de campo em etapas não aplicáveis mantendo rigor na elevação frontal e interferências Z.',
       recommended_action:
-        'Concentrar a conferência executiva nas diagonais da face, direção/vão vertical do desaprumo e altura dos espelhos elétricos.',
+        'Concentrar a conferência nas cotas determinantes de largura e altura disponíveis, posição dos pontos de infraestrutura e projeção de interferências em Z (como rodapé).',
       limitations:
         'Caso o escopo mude para marcenaria embutida em nicho, reclassificar a intervenção.',
     });

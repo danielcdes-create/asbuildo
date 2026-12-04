@@ -12,6 +12,7 @@ import { collectionPresentation } from '../js/domain/interventionChecklist.js';
 import { createSession } from '../js/domain/session.js';
 import {
   activeSurveyProject,
+  applyInterventionPreset,
   beginSurveyProject,
   projectSteps,
 } from '../js/domain/surveyProjects.js';
@@ -51,9 +52,12 @@ test('ajuda e rótulo do nicho separam recomendável de vão', () => {
   assert.doesNotMatch(page, /Vão \/ nicho/);
   assert.doesNotMatch(page, /Opening \/ niche/);
 
-  const wall = beginSurveyProject(createSession(), 'wall');
-  const recommended = projectSteps(wall).find((step) => step.id.endsWith('::diagonal_a'));
+  let wall = beginSurveyProject(createSession(), 'wall');
+  wall = applyInterventionPreset(wall, 'tv_panel');
+  const recommended = projectSteps(wall).find((step) => step.id.endsWith('::clearance_front'));
+  const optionalDiag = projectSteps(wall).find((step) => step.id.endsWith('::diagonal_a'));
   assert.equal(collectionPresentation(recommended, 'missing').label, 'Recomendável');
+  assert.equal(collectionPresentation(optionalDiag, 'missing').label, 'Opcional');
   assert.match(help.innerHTML, new RegExp(collectionPresentation(recommended, 'missing').label));
 });
 

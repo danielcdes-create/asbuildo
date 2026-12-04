@@ -57,17 +57,16 @@ test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas útei
     'electrical_height',
   ]);
 
-  // Recomendadas: função elétrica, diagonais, prumo, regularidade e espaço à frente
-  for (const key of [
-    'electrical_function',
-    'diagonal_a',
-    'diagonal_b',
-    'plumb',
-    'surface_regularity',
-    'clearance_front',
-  ]) {
+  // Recomendadas: função elétrica e espaço à frente
+  for (const key of ['electrical_function', 'clearance_front']) {
     assert.equal(stepCollectionTier(byField(key)), 'recommended', key);
     assert.equal(collectionPresentation(byField(key), 'missing').label, 'Recomendável', key);
+  }
+
+  // Opcionais (NT-ASB-ENG-2026-12-01 RN-01): diagonais, prumo, regularidade e nível dos apoios
+  for (const key of ['diagonal_a', 'diagonal_b', 'plumb', 'surface_regularity', 'support_level']) {
+    assert.equal(stepCollectionTier(byField(key)), 'optional', key);
+    assert.equal(collectionPresentation(byField(key), 'missing').label, 'Opcional', key);
   }
 
   // Bônus / Extras: 3ª estação, largura e altura do espelho elétrico e grade 3×3
@@ -83,13 +82,8 @@ test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas útei
     assert.equal(collectionPresentation(byField(key), 'missing').label, 'Bônus', key);
   }
 
-  // Dispensadas: nível de apoios (suspenso na parede), rodapé sem interferência e profundidades de vão
-  for (const key of [
-    'support_level',
-    'baseboard_height',
-    'baseboard_depth',
-    'back_depth_lower_left',
-  ]) {
+  // Dispensadas: rodapé sem interferência e profundidades de vão
+  for (const key of ['baseboard_height', 'baseboard_depth', 'back_depth_lower_left']) {
     assert.equal(stepCollectionTier(byField(key)), 'not_applicable', key);
     assert.equal(collectionPresentation(byField(key), 'missing').label, 'Dispensado', key);
   }
@@ -157,22 +151,26 @@ test('presets cobrem colagem direta, armário no piso e nicho embutido com regra
     baseboard: { present: 'no', action: null, interference: 'no' },
   });
   const gluedSteps = projectSteps(glued);
-  assert.equal(gluedSteps.find((st) => st.id.endsWith('::surface_regularity')).required, true);
-  // Painel plano mesmo encostado no piso deixa support_level como recomendável (alturas já cobrem piso-teto)
+  assert.equal(gluedSteps.find((st) => st.id.endsWith('::surface_regularity')).required, false);
+  assert.equal(
+    gluedSteps.find((st) => st.id.endsWith('::surface_regularity')).resolvedRequirement,
+    'optional'
+  );
+  // RN-01: support_level e plumb são sempre opcionais em todos os perfis/presets
   assert.equal(
     gluedSteps.find((st) => st.id.endsWith('::support_level')).resolvedRequirement,
-    'recommended'
+    'optional'
   );
 
-  // Armário profundo no piso exige support_level, clearance_front e plumb (topo fit)
+  // Armário profundo no piso exige clearance_front; support_level e plumb permanecem opcionais (RN-01)
   const cab = applyInterventionPreset(
     addSurveyProject(createSession(), { name: 'Estante', kind: 'wall' }),
     'wall_cabinet'
   );
   const cabSteps = projectSteps(cab);
-  assert.equal(cabSteps.find((st) => st.id.endsWith('::support_level')).required, true);
+  assert.equal(cabSteps.find((st) => st.id.endsWith('::support_level')).required, false);
   assert.equal(cabSteps.find((st) => st.id.endsWith('::clearance_front')).required, true);
-  assert.equal(cabSteps.find((st) => st.id.endsWith('::plumb')).required, true);
+  assert.equal(cabSteps.find((st) => st.id.endsWith('::plumb')).required, false);
 
   // Vão / nicho exige back_depth_* e plumb
   const niche = applyInterventionPreset(

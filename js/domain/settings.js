@@ -249,7 +249,11 @@ export function settingsTooltip(settings) {
     `Repetição no mesmo ponto: spread > ${settings.toleranceMm} mm pede recoleta. Pé-direito/parede/vão: 3 pontos distintos — variação da obra não é erro.`,
     `Alerta projeto×as-built se |Δ| > ${settings.designToleranceMm} mm.`,
     `Export CAD/BIM em ${settings.exportUnit}.`,
-    `Chapa: ${settings.materialThicknessMm} mm · fita de borda: ${settings.edgeBandMm} mm · folga global: ${settings.clearanceMm} mm.`,
+    `Chapa: ${settings.materialThicknessMm} mm · fita de borda: ${
+      settings.locale === 'en-US'
+        ? String(settings.edgeBandMm).replace(',', '.')
+        : String(settings.edgeBandMm).replace('.', ',')
+    } mm · folga global: ${settings.clearanceMm} mm.`,
   ].join(' ');
 }
 

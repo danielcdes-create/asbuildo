@@ -267,7 +267,7 @@ describe('PARTE I & VIII (§3, §4, §31) — Caso real Painel TV Suíte (2304 �
     const diagonalId = projectMeasureId(p, 'diagonal_a');
     const depthId = projectMeasureId(p, 'back_depth_lower_left');
     assert.equal(byId[flatnessId].consolidated_label, 'Opcional · não coletada');
-    assert.equal(byId[diagonalId].consolidated_label, 'Recomendada · não coletada');
+    assert.equal(byId[diagonalId].consolidated_label, 'Opcional · não coletada');
     assert.equal(byId[depthId].not_applicable, '1');
     assert.equal(cadJson.measures[flatnessId].collection_status, 'not_collected');
     assert.match(humanTxt, /^Coleta básica completa\./);
@@ -289,7 +289,6 @@ describe('PARTE I & VIII (§3, §4, §31) — Caso real Painel TV Suíte (2304 �
     assert.match(html, /Encaixe retangular ainda não verificado/);
     assert.match(html, /<td>Não aplicável<\/td><td>Dispensada no escopo<\/td>/);
     assert.match(html, /<td>Não coletada<\/td><td>Opcional<\/td>/);
-    assert.match(html, /<td>Não coletada<\/td><td>Recomendada<\/td>/);
     assert.doesNotMatch(html, /Planta à escala|Envelope mínimo livre|1 pendência\(s\)/);
     assert.match(html, /NÃO APTA PARA FABRICAÇÃO/);
 

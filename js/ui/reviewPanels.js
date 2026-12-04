@@ -120,13 +120,15 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
 
   const obsDim = envs.observedDimensional;
   const usableRect = envs.reconstructedGeometric?.largestUsableRectangle;
+  const fmtPct = (/** @type {number} */ v) =>
+    loc === 'en-US' ? `${v}%` : `${String(v).replace('.', ',')}%`;
   const envSummaryHtml =
     obsDim && (obsDim.minWidthMm != null || obsDim.minHeightMm != null)
       ? `<div class="diag-envelopes-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.5rem;margin:0.65rem 0;font-size:0.84rem">
           <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Envelope mínimo observado', 'Observed minimum envelope', loc))}</strong><div>L ${esc(fmt(obsDim.minWidthMm))} × A ${esc(fmt(obsDim.minHeightMm))}${obsDim.minCavityDepthMm != null ? ` × P ${esc(fmt(obsDim.minCavityDepthMm))}` : ''}</div></div>
           <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Envelope máximo observado', 'Observed maximum envelope', loc))}</strong><div>L ${esc(fmt(obsDim.maxWidthMm))} × A ${esc(fmt(obsDim.maxHeightMm))}</div></div>
-          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Maior retângulo útil', 'Largest usable rectangle', loc))}</strong><div>${usableRect ? `L ${esc(fmt(usableRect.widthMm))} × A ${esc(fmt(usableRect.heightMm))}` : esc(uiText('Indeterminado (faltam diagonais/planicidade)', 'Underdetermined (missing diagonals/flatness)', loc))}</div></div>
-          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Suficiência do levantamento', 'Survey sufficiency', loc))}</strong><div>Obrig.: ${comp.mandatoryCompletenessPct}% · Críticas: ${comp.criticalVerificationsCompletenessPct}% · Índice: ${comp.weightedCompletenessPct}%</div></div>
+          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Maior retângulo útil', 'Largest usable rectangle', loc))}</strong><div>${usableRect ? `L ${esc(fmt(usableRect.widthMm))} × A ${esc(fmt(usableRect.heightMm))}` : esc(uiText('Indeterminado (esquadro fino não verificado)', 'Underdetermined (fine squareness unverified)', loc))}</div></div>
+          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Suficiência do levantamento', 'Survey sufficiency', loc))}</strong><div>Obrig.: ${esc(fmtPct(comp.mandatoryCompletenessPct))} · Críticas: ${esc(fmtPct(comp.criticalVerificationsCompletenessPct))} · Índice: ${esc(fmtPct(comp.weightedCompletenessPct))}</div></div>
         </div>`
       : '';
 

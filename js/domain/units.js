@@ -480,9 +480,9 @@ export function unitLegend(settings) {
   const prec = settings?.precisionMm ?? 1;
   const locale = settings?.locale === 'en-US' ? 'en-US' : 'pt-BR';
   if (locale === 'en-US') {
-    return `All linear dimensions in ${unit} (SI). Storage: mm. Rounding: ${prec} mm. Areas in m², volumes in m³.`;
+    return `All linear dimensions in ${unit} (SI). Canonical/statistical storage: mm (0.1 mm resolution; conservative/display grid: ${prec} mm). Areas in m², volumes in m³.`;
   }
-  return `Todas as dimensões lineares em ${unit} (SI). Armazenamento canônico: mm. Arredondamento: ${prec} mm. Áreas em m², volumes em m³. Referência de alturas: NPA (nível do piso acabado).`;
+  return `Todas as dimensões lineares em ${unit} (SI). Armazenamento estatístico/canônico: mm (resolução de 0,1 mm; grade conservadora/apresentação: ${prec} mm). Áreas em m², volumes em m³. Referência de alturas: NPA (nível do piso acabado).`;
 }
 
 /**

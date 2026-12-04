@@ -171,7 +171,12 @@ export function renderFreeGuideList(ctx) {
           dispensed.push(row);
           continue;
         }
-        if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus') {
+        if (
+          step?.resolvedRequirement === 'bonus' ||
+          step?.collectionTier === 'bonus' ||
+          step?.resolvedRequirement === 'optional' ||
+          step?.collectionTier === 'optional'
+        ) {
           bonus.push(row);
           continue;
         }

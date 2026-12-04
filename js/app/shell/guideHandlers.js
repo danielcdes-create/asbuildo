@@ -2304,6 +2304,7 @@ export function createGuideHandlers(api) {
     const plumbPos = /** @type {HTMLSelectElement|null} */ ($('plumb-min-position'));
     const plumbBaseH = /** @type {HTMLInputElement|null} */ ($('plumb-base-height'));
     const plumbPosX = /** @type {HTMLInputElement|null} */ ($('plumb-position-x'));
+    const stationEl = /** @type {HTMLInputElement|null} */ ($('station-mm'));
     const plane = /** @type {HTMLSelectElement|null} */ ($('plane-kind'));
     if (host) patch.hostWallId = host.value || null;
     if (swing) patch.swing = swing.value || null;
@@ -2323,6 +2324,14 @@ export function createGuideHandlers(api) {
       else {
         const parsed = parseUserLinear(raw, settings);
         if (parsed.ok && parsed.mm >= 0) patch.plumbPositionXMm = parsed.mm;
+      }
+    }
+    if (stationEl) {
+      const raw = stationEl.value.trim();
+      if (!raw) patch.stationMm = null;
+      else {
+        const parsed = parseUserLinear(raw, settings);
+        if (parsed.ok) patch.stationMm = parsed.mm;
       }
     }
     if (plane) patch.planeKind = plane.value || null;
@@ -2386,13 +2395,17 @@ export function createGuideHandlers(api) {
     if (entry) {
       const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
       const notesEl = /** @type {HTMLInputElement|null} */ ($('measure-notes'));
+      const stationEl = /** @type {HTMLInputElement|null} */ ($('station-mm'));
       const readingsUnchanged =
         (r1?.value ?? '') === displayReadingInWorkUnit(entry.reading1) &&
         (r2?.value ?? '') === displayReadingInWorkUnit(entry.reading2) &&
         (r3?.value ?? '') === displayReadingInWorkUnit(entry.reading3);
       const designUnchanged = (designEl?.value ?? '') === displayReadingInWorkUnit(entry.designMm);
       const notesUnchanged = (notesEl?.value ?? '') === (entry.notes ?? '');
-      if (readingsUnchanged && designUnchanged && notesUnchanged) return { blocked: false };
+      const stationUnchanged =
+        !stationEl || (stationEl.value ?? '') === displayReadingInWorkUnit(entry.stationMm);
+      if (readingsUnchanged && designUnchanged && notesUnchanged && stationUnchanged)
+        return { blocked: false };
       if (readingsUnchanged) {
         const designRaw = designEl?.value?.trim() ?? '';
         let designMm = entry.designMm ?? null;
@@ -2405,6 +2418,19 @@ export function createGuideHandlers(api) {
           session: patchMeasureMeta(getSession(), currentStep.id, {
             notes: notesEl?.value ?? '',
             designMm,
+            ...(stationEl
+              ? {
+                  stationMm: stationEl.value.trim()
+                    ? parseUserLinear(stationEl.value.trim(), ensureSettings(getSession()).settings)
+                        .ok
+                      ? parseUserLinear(
+                          stationEl.value.trim(),
+                          ensureSettings(getSession()).settings
+                        ).mm
+                      : (entry.stationMm ?? null)
+                    : null,
+                }
+              : {}),
           }),
         });
         return { blocked: api.persist()?.ok === false };

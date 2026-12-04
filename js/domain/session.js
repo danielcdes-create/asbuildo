@@ -810,6 +810,7 @@ export {
   markMeasureAbsent,
   markMeasureUnmeasured,
   clearMeasureAbsent,
+  discardMeasureReadings,
   isMeasureResolved,
   classifyMeasureForChecklist,
   buildMissingChecklist,
@@ -825,6 +826,7 @@ export {
   markMeasureLater,
   setMeasureInstrument,
   listReviewPendencies,
+  listReviewAlerts,
 } from './measureField.js';
 
 // --- Estágios: gates de navegação, settings, step atual, auditoria — sessionStages.js ---

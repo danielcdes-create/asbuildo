@@ -1,10 +1,12 @@
 import { surveyProjectText } from './surveyProjectI18n.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
+import { resolveEffectivePlumbSpanMm } from './plumb.js';
 import {
   effectiveElectricalCount,
   electricalFieldKeys,
   evaluateIntervention,
   INTERVENTION_PRESETS,
+  isAlwaysOptionalRefinementId,
   mergeIntervention,
   normalizeIntervention,
   presetToIntervention,
@@ -460,11 +462,13 @@ function migrateProjectMeasureMap(measures, ids) {
  * que não passam por `evaluateIntervention` (pia, cortina, persiana, e vãos/obstáculos).
  * @param {string} key
  * @param {{ kind?: string, mounting?: string, ceiling?: string }|null|undefined} [project]
- * @returns {'required'|'recommended'|'bonus'}
+ * @returns {'required'|'recommended'|'optional'|'bonus'}
  */
 export function projectFieldTier(key, project = null) {
   const k = String(key || '');
   const kind = project?.kind || '';
+  if (/^flatness_[1-9]$/.test(k)) return 'bonus';
+  if (isAlwaysOptionalRefinementId(k)) return 'optional';
   if (
     /^((width|height|depth|stone_underside|lining_height|recess_length|recess_width|recess_depth)_3|flatness_[1-9]|pipe_pt_[1-3]_(x|y|width|depth))$/.test(
       k
@@ -476,7 +480,7 @@ export function projectFieldTier(key, project = null) {
   if (kind === 'curtain' && k === 'baseboard_height') return 'bonus';
   if (kind === 'blind' && /^retraction_(left|right)$/.test(k)) return 'bonus';
 
-  if (/^(diagonal_[ab]|opening_\d+_projection|rail_height|recess_length_[12])$/.test(k)) {
+  if (/^(opening_\d+_projection|rail_height|recess_length_[12])$/.test(k)) {
     return 'recommended';
   }
   if (kind === 'sink' && /^(height_1|(pipe|support)_(x|y|width|depth))$/.test(k)) {
@@ -486,7 +490,6 @@ export function projectFieldTier(key, project = null) {
     return 'recommended';
   }
   if (kind === 'blind') {
-    if (k === 'plumb') return 'recommended';
     if (
       (project?.mounting === 'outside' || project?.mounting === 'ceiling') &&
       /^depth_[12]$/.test(k)
@@ -1729,7 +1732,8 @@ export function listFocusedProjectFrontElements(session) {
 
   const d1Mm = activeFiniteProjectMm(measures, p, 'diagonal_a');
   const d2Mm = activeFiniteProjectMm(measures, p, 'diagonal_b');
-  const plumbEntry = measures?.[projectMeasureId(p, 'plumb')];
+  const plumbId = projectMeasureId(p, 'plumb');
+  const plumbEntry = measures?.[plumbId];
   const plumbMaxMm =
     plumbEntry && plumbEntry.status === 'ok' && !plumbEntry.needsRecollect
       ? typeof plumbEntry.maxMm === 'number' && Number.isFinite(plumbEntry.maxMm)
@@ -1737,6 +1741,10 @@ export function listFocusedProjectFrontElements(session) {
         : activeFiniteProjectMm(measures, p, 'plumb')
       : null;
   const plumbDirection = plumbEntry?.plumbDirection || 'unknown';
+  const plumbEffectiveHeightMm =
+    plumbMaxMm != null
+      ? resolveEffectivePlumbSpanMm(plumbEntry, { measureId: plumbId, session })
+      : null;
   const datumRegistered = Boolean(
     session?.datum?.originNote?.trim() ||
     session?.datum?.originPhotoId ||
@@ -1768,7 +1776,7 @@ export function listFocusedProjectFrontElements(session) {
         : null;
     electricalPoints.push({
       index: i,
-      label: `P${i}`,
+      label: `E${i}`,
       stepId: projectMeasureId(p, keys.position),
       xMm,
       yMm,
@@ -1812,7 +1820,14 @@ export function listFocusedProjectFrontElements(session) {
     widthStations,
     heightStations,
     diagonals: d1Mm != null || d2Mm != null ? { d1Mm, d2Mm } : null,
-    plumb: plumbMaxMm != null ? { maxMm: plumbMaxMm, direction: plumbDirection } : null,
+    plumb:
+      plumbMaxMm != null
+        ? {
+            maxMm: plumbMaxMm,
+            direction: plumbDirection,
+            effectiveHeightMm: plumbEffectiveHeightMm,
+          }
+        : null,
     datumRegistered,
     fidelityMode,
     electricalPoints,
@@ -1823,11 +1838,15 @@ export function listFocusedProjectFrontElements(session) {
 
 export function projectReportContext(session) {
   const p = activeSurveyProject(session);
+  const effectiveStatus =
+    session?.collectionStatus === 'closed' && Boolean(p.completedAt) && p.status === 'in_progress'
+      ? 'completed'
+      : p.status;
   return {
     locationKind: normalizeProjectState(session).locationKind,
     projectId: p.id,
     projectName: p.name,
-    status: p.status,
+    status: effectiveStatus,
     startedAt: p.startedAt,
     completedAt: p.completedAt,
     objective: surveyProjectText(PROJECT_KINDS[p.kind], session.settings?.locale),

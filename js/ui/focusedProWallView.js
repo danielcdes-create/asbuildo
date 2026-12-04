@@ -83,6 +83,7 @@ export function focusedProWallHtml(ctx) {
           Parcial: 'Partial',
           Confirmar: 'Confirm context',
           Recomendável: 'Recommended',
+          Opcional: 'Optional',
           Bônus: 'Bonus',
           Atenção: 'Attention',
           Pendente: 'Pending',
@@ -105,7 +106,7 @@ export function focusedProWallHtml(ctx) {
       pendency ||
       (isDone || step.dispensed
         ? ''
-        : step.collectionTier === 'bonus'
+        : step.collectionTier === 'bonus' || step.collectionTier === 'optional'
           ? ' measure-bonus'
           : ' measure-recommended');
     return `<button type="button" class="pro-chip-edit${pendingClass}" data-collection-tier="${escapeHtml(step.collectionTier || (step.required ? 'required' : 'recommended'))}" data-focused-wall-measure="${escapeHtml(step.id)}"><span>${escapeHtml(step.title)}</span><strong>${escapeHtml(value)}</strong></button>`;

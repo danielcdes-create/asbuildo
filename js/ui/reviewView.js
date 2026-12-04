@@ -22,7 +22,7 @@ import {
 import { renderRoomBoxPanel } from './intakeView.js';
 import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
 import { formatWorkUnitInput } from '../domain/units.js';
-import { listReviewPendencies } from '../domain/measureField.js';
+import { listReviewPendencies, listReviewAlerts } from '../domain/measureField.js';
 import { buildPhotoEvidenceCoverage } from '../domain/photoEvidenceCoverage.js';
 import { activeSurveyProject, projectReportContext } from '../domain/surveyProjects.js';
 import { t, tMeasureLabel } from '../domain/i18n.js';
@@ -60,14 +60,27 @@ export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {})
   if (!host) return;
   const report = buildPhotoEvidenceCoverage(session, measureSteps);
   const english = session?.settings?.locale === 'en-US';
+  const widePhotoCount = Array.isArray(session?.widePhotos)
+    ? session.widePhotos.length
+    : session?.widePhotoDataUrl
+      ? 1
+      : 0;
   if (summary) {
-    summary.textContent = english
-      ? report.required
-        ? `${report.required} restriction without a photo · ${report.recommended} recommended · ${report.covered} covered`
-        : `${report.covered} covered ${report.covered === 1 ? 'step' : 'steps'} · ${report.recommended} recommended`
-      : report.required
-        ? `${report.required} ${report.required === 1 ? 'restrição' : 'restrições'} sem foto · ${report.recommended} ${report.recommended === 1 ? 'recomendação' : 'recomendações'} · ${report.covered} coberta${report.covered === 1 ? '' : 's'}`
-        : `${report.covered} etapa${report.covered === 1 ? '' : 's'} com cobertura · ${report.recommended} ${report.recommended === 1 ? 'recomendação' : 'recomendações'}`;
+    const generalPhotoNote =
+      widePhotoCount > 0 && report.covered === 0
+        ? english
+          ? ` · ${widePhotoCount} general session ${widePhotoCount === 1 ? 'photo' : 'photos'} recorded (step link optional)`
+          : ` · ${widePhotoCount} foto${widePhotoCount === 1 ? ' geral registrada' : 's gerais registradas'} no escopo (vínculo por etapa opcional)`
+        : '';
+    summary.textContent =
+      (english
+        ? report.required
+          ? `${report.required} restriction without a photo · ${report.recommended} recommended · ${report.covered} covered`
+          : `${report.covered} covered ${report.covered === 1 ? 'step' : 'steps'} · ${report.recommended} recommended`
+        : report.required
+          ? `${report.required} ${report.required === 1 ? 'restrição' : 'restrições'} sem foto · ${report.recommended} ${report.recommended === 1 ? 'recomendação' : 'recomendações'} · ${report.covered} coberta${report.covered === 1 ? '' : 's'}`
+          : `${report.covered} etapa${report.covered === 1 ? '' : 's'} com cobertura · ${report.recommended} ${report.recommended === 1 ? 'recomendação' : 'recomendações'}`) +
+      generalPhotoNote;
     summary.classList.toggle('measure-pending', report.required > 0);
   }
   const labels = english
@@ -119,8 +132,12 @@ export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {})
   if (empty) {
     empty.hidden = report.rows.length > 0;
     empty.textContent = english
-      ? 'No collected step requires photo review at this time.'
-      : 'Nenhuma etapa coletada exige conferência fotográfica neste momento.';
+      ? widePhotoCount > 0
+        ? `No individual step requires a linked photo right now (${widePhotoCount} general session ${widePhotoCount === 1 ? 'photo is' : 'photos are'} recorded; step coverage counts photos linked per step).`
+        : 'No collected step requires photo review at this time.'
+      : widePhotoCount > 0
+        ? `Nenhuma etapa individual exige foto vinculada neste momento (${widePhotoCount} foto${widePhotoCount === 1 ? ' geral da sessão registrada' : 's gerais da sessão registradas'}; a cobertura por etapa contabiliza fotos vinculadas a cada medição).`
+        : 'Nenhuma etapa coletada exige conferência fotográfica neste momento.';
   }
 
   const stepMap = new Map((measureSteps || []).map((st) => [st.id, st]));
@@ -256,6 +273,124 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
 }
 
 /**
+ * Seção dedicada de Alertas não-bloqueantes na revisão (FIX-C1):
+ * corresponde 1:1 ao card superior `COM ALERTA` e oferece ações rápidas
+ * (`Manter referência`, `Descartar leitura`, `Recoletar`).
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} measureSteps
+ * @param {{
+ *   escapeHtml: (s: string) => string,
+ *   fmt: (mm: number|null|undefined) => string,
+ *   openGuideAtStepId?: (id: string) => void,
+ *   keepAlertReference?: (id: string) => void,
+ *   discardAlertMeasure?: (id: string) => void,
+ *   displayMeasureTitle?: Function,
+ * }} opts
+ */
+export function renderReviewAlertsPanel($, session, measureSteps, opts) {
+  const anchor = $('review-pendencies');
+  const doc = anchor?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  let section = $('review-alerts');
+  if (!section && anchor && typeof anchor.after === 'function' && doc?.createElement) {
+    section = doc.createElement('section');
+    section.id = 'review-alerts';
+    section.className = 'review-alerts card';
+    section.setAttribute('aria-labelledby', 'review-alerts-heading');
+    anchor.after(section);
+  }
+  if (!section) return;
+  const alerts = listReviewAlerts(session, measureSteps);
+  if (!alerts.length) {
+    section.hidden = true;
+    section.innerHTML = '';
+    return;
+  }
+  section.hidden = false;
+  const locale = session?.settings?.locale;
+  const english = locale === 'en-US';
+  const kindBadge = english
+    ? {
+        conflict: 'Conflict',
+        unmeasured: 'Not measured',
+        recollect: 'High spread',
+        spread_accepted: 'Spread accepted',
+        design_delta: 'Design Δ',
+        out_of_reference: 'Out of reference',
+      }
+    : {
+        conflict: 'Conflito',
+        unmeasured: 'Não medido',
+        recollect: 'Dispersão alta',
+        spread_accepted: 'Dispersão aceita',
+        design_delta: 'Δ projeto',
+        out_of_reference: 'Fora da referência',
+      };
+  const headingText = english ? `Alerts (${alerts.length})` : `Alertas (${alerts.length})`;
+  const subtitleText = english
+    ? 'Technical/metrological warnings (optional items do not block approval or fabrication).'
+    : 'Avisos técnicos/metrológicos (itens opcionais são informativos e não bloqueiam aprovação nem fabricação).';
+  section.innerHTML = `<h3 id="review-alerts-heading">${opts.escapeHtml(headingText)}</h3><p class="help-rule">${opts.escapeHtml(subtitleText)}</p><ul id="review-alerts-list" class="review-alerts-list"></ul>`;
+  const ul = section.querySelector('#review-alerts-list');
+  if (!ul || !doc?.createElement) return;
+  for (const item of alerts) {
+    const li = doc.createElement('li');
+    li.className = 'review-alert-item';
+    li.dataset.stepId = item.id;
+    const entry = session?.measures?.[item.id];
+    const title = opts.displayMeasureTitle
+      ? opts.displayMeasureTitle({ id: item.id, title: item.title }, entry)
+      : item.title;
+    const metaParts = [];
+    if (item.optional) metaParts.push(english ? 'Optional' : 'Opcional');
+    if (item.valueMm != null) metaParts.push(opts.fmt(item.valueMm));
+    if (item.spreadMm != null && item.kind === 'recollect') {
+      metaParts.push((english ? 'spread ' : 'amplitude ') + opts.fmt(item.spreadMm));
+    }
+    const headerDiv = doc.createElement('div');
+    headerDiv.className = 'review-alert-main';
+    headerDiv.innerHTML = `<span class="review-alert-badge">${opts.escapeHtml(kindBadge[item.kind] || item.kind)}</span><span class="review-alert-title"><strong>${opts.escapeHtml(title)}</strong>${metaParts.length ? ` <small>(${opts.escapeHtml(metaParts.join(' · '))})</small>` : ''}</span>`;
+    const actionsDiv = doc.createElement('div');
+    actionsDiv.className = 'review-alert-actions';
+
+    if (typeof opts.keepAlertReference === 'function') {
+      const keepBtn = doc.createElement('button');
+      keepBtn.type = 'button';
+      keepBtn.className = 'secondary btn-compact';
+      keepBtn.dataset.alertAction = 'keep';
+      keepBtn.dataset.stepId = item.id;
+      keepBtn.textContent = english ? 'Keep reference' : 'Manter referência';
+      keepBtn.addEventListener('click', () => opts.keepAlertReference?.(item.id));
+      actionsDiv.appendChild(keepBtn);
+    }
+    if (typeof opts.discardAlertMeasure === 'function') {
+      const discardBtn = doc.createElement('button');
+      discardBtn.type = 'button';
+      discardBtn.className = 'ghost btn-compact';
+      discardBtn.dataset.alertAction = 'discard';
+      discardBtn.dataset.stepId = item.id;
+      discardBtn.textContent = english ? 'Discard reading' : 'Descartar leitura';
+      discardBtn.addEventListener('click', () => opts.discardAlertMeasure?.(item.id));
+      actionsDiv.appendChild(discardBtn);
+    }
+    if (typeof opts.openGuideAtStepId === 'function') {
+      const recolBtn = doc.createElement('button');
+      recolBtn.type = 'button';
+      recolBtn.className = 'secondary btn-compact';
+      recolBtn.dataset.alertAction = 'recollect';
+      recolBtn.dataset.stepId = item.id;
+      recolBtn.textContent = english ? 'Recollect' : 'Recoletar';
+      recolBtn.addEventListener('click', () => opts.openGuideAtStepId?.(item.id));
+      actionsDiv.appendChild(recolBtn);
+    }
+
+    li.appendChild(headerDiv);
+    li.appendChild(actionsDiv);
+    ul.appendChild(li);
+  }
+}
+
+/**
  * @typedef {object} ReviewViewCtx
  * @property {(id: string) => HTMLElement|null} $
  * @property {import('../domain/session.js').Session} session
@@ -278,6 +413,8 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
  * @property {() => object} [ensureSettingsReturn] - não usado hoje pela implementação (mantido no tipo por compat)
  * @property {(step: { id: string, title?: string }, entry: object|null|undefined) => string} [displayMeasureTitle]
  * @property {(stepId: string) => void} [openGuideAtStepId]
+ * @property {(stepId: string) => void} [keepAlertReference]
+ * @property {(stepId: string) => void} [discardAlertMeasure]
  * @property {(stepId: string, input: string) => string} [saveDesignMeasure]
  */
 
@@ -300,9 +437,18 @@ export function renderReviewStage(ctx) {
       projectReportContext(session).warnings.join(' ');
 
   ctx.refreshStorageQuotaBanners();
-  renderReviewPendenciesPanel($, session, ctx.measureSteps(), {
+  const currentSteps = ctx.measureSteps();
+  renderReviewPendenciesPanel($, session, currentSteps, {
     escapeHtml,
     openGuideAtStepId: ctx.openGuideAtStepId,
+    displayMeasureTitle: ctx.displayMeasureTitle,
+  });
+  renderReviewAlertsPanel($, session, currentSteps, {
+    escapeHtml,
+    fmt,
+    openGuideAtStepId: ctx.openGuideAtStepId,
+    keepAlertReference: ctx.keepAlertReference,
+    discardAlertMeasure: ctx.discardAlertMeasure,
     displayMeasureTitle: ctx.displayMeasureTitle,
   });
   renderPhotoEvidenceCoverage($, session, ctx.measureSteps(), {
@@ -600,6 +746,10 @@ export function renderReviewStage(ctx) {
       else if (!hasAlert && rm.statuses.collection_status !== 'not_collected') kpiPending += 1;
     }
   }
+
+  // FIX-C1: Fonte única de verdade entre cards KPI superiores e painéis Pendências / Alertas
+  kpiPending = listReviewPendencies(session, allMeasureSteps).length;
+  kpiAlert = listReviewAlerts(session, allMeasureSteps).length;
 
   const kpiStrip = $('review-kpi-strip');
   if (kpiStrip) {

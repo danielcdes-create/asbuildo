@@ -10,10 +10,12 @@ import { parseUserLinear } from './units.js';
 import { createProjectSettings } from './settings.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
 import { isSurveyDebtStep, normalizeAttachments } from './sessionMeasures.js';
-import { normalizeDesignMm } from './designCompare.js';
+import { normalizeDesignMm, computeDesignDelta } from './designCompare.js';
 import { MEASURE_NOTES_MAX, clampSurveyText } from './textLimits.js';
 import { invalidateFrozenDocument } from './surveyDocument.js';
 import { applyFieldControls } from './openingControl.js';
+import { isAlwaysOptionalRefinementId } from './interventionChecklist.js';
+import { resolveCanonicalMeasurement } from './validationEngine.js';
 
 /** @typedef {'pending'|'current'|'done'|'recollect'|'na'|'later'|'unmeasured'} PointMapState */
 
@@ -307,7 +309,9 @@ export function setMeasureInstrument(session, measureId, instrument) {
 }
 
 /**
- * Lista pendências de revisão (recoleta, medir depois, obrigatórios vazios).
+ * Lista pendências OBRIGATÓRIAS de revisão (apenas itens mandatory/condicionais bloqueantes).
+ * Etapas opcionais/recomendadas nunca entram aqui — eventuais dispersões ou desvios opcionais
+ * aparecem em `listReviewAlerts` (NT-ASB-ENG-2026-12-01 RN-02 / FIX-C1).
  * @param {import('./session.js').Session} session
  * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} measureSteps
  * @returns {{ id: string, kind: 'recollect'|'unmeasured'|'later'|'missing', title: string, section: string }[]}
@@ -321,6 +325,14 @@ export function listReviewPendencies(session, measureSteps) {
       ('resolvedRequirement' in m && m.resolvedRequirement === 'not_applicable')
     )
       continue;
+    const reqTier = 'resolvedRequirement' in m ? m.resolvedRequirement : null;
+    const isOptionalOrRecommended =
+      m.required === false ||
+      reqTier === 'optional' ||
+      reqTier === 'bonus' ||
+      reqTier === 'recommended' ||
+      isAlwaysOptionalRefinementId(m.id);
+    if (isOptionalOrRecommended) continue;
     const e = session?.measures?.[m.id];
     const title = m.title || m.id;
     const section = m.section || '';
@@ -355,6 +367,48 @@ export function listReviewPendencies(session, measureSteps) {
   // prioridade: recollect → later → missing
   const rank = { recollect: 0, unmeasured: 1, later: 2, missing: 3 };
   out.sort((a, b) => rank[a.kind] - rank[b.kind]);
+  return out;
+}
+
+/**
+ * Lista alertas técnicos e metrológicos da revisão (fonte única de verdade de `COM ALERTA` e da seção `Alertas`).
+ * @param {import('./session.js').Session} session
+ * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} measureSteps
+ * @returns {{ id: string, kind: 'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference', title: string, section: string, optional: boolean, spreadMm: number|null, valueMm: number|null }[]}
+ */
+export function listReviewAlerts(session, measureSteps) {
+  /** @type {{ id: string, kind: 'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference', title: string, section: string, optional: boolean, spreadMm: number|null, valueMm: number|null }[]} */
+  const out = [];
+  const designTol = session?.settings?.designToleranceMm ?? 5;
+  for (const m of measureSteps || []) {
+    const rm = resolveCanonicalMeasurement(session, m.id, m);
+    if (rm.statuses.collection_status === 'not_applicable') continue;
+    const e = session?.measures?.[m.id];
+    const hasConflict = Object.values(session?.measureConflicts || {}).some(
+      (c) => c.measureId === m.id
+    );
+    const delta = computeDesignDelta(e, designTol);
+    /** @type {'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference'|null} */
+    let kind = null;
+    if (hasConflict) kind = 'conflict';
+    else if (e?.status === 'unmeasured') kind = 'unmeasured';
+    else if (e?.needsRecollect || e?.status === 'recollect') kind = 'recollect';
+    else if (e?.spreadAccepted) kind = 'spread_accepted';
+    else if (delta.exceedsTolerance) kind = 'design_delta';
+    else if (rm.statuses.conformity_status === 'out_of_reference') kind = 'out_of_reference';
+    if (!kind) continue;
+    out.push({
+      id: m.id,
+      kind,
+      title: m.title || m.id,
+      section: m.section || '',
+      optional:
+        rm.applicability.classification === 'optional' ||
+        rm.applicability.classification === 'recommended',
+      spreadMm: rm.statistics.amplitudeMm ?? null,
+      valueMm: rm.conservative.valueMm ?? rm.representative.valueMm ?? rm.statistics.meanMm ?? null,
+    });
+  }
   return out;
 }
 

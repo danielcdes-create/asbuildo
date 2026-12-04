@@ -148,10 +148,12 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
     // Ir para Revisar -> Conferência -> testar clique em "Ir à medida ->" do datum
     await page.locator('[data-focused-wall-review]').click();
     await page.waitForSelector('#technical-diagnostics-review');
+    const diagReviewText = await page.locator('#technical-diagnostics-review').innerText();
     assert.match(
-      await page.locator('#technical-diagnostics-review').innerText(),
-      /Comprimento vertical efetivo do desaprumo/
+      diagReviewText,
+      /Referência geométrica \(datum físico de origem e nível\) não estabelecida/
     );
+    assert.doesNotMatch(diagReviewText, /Comprimento vertical efetivo do desaprumo/);
     const datumBtn = page.locator(
       '#technical-diagnostics-review [role="status"] button[data-step-id="setup_datum"]'
     );
@@ -223,6 +225,94 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
       Buffer.from(individual.base64Data, 'base64').toString('utf8'),
       files.get('medidas.csv')
     );
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('NT-ASB-ENG-2026-12-01 FIX-C1: Revisão sincroniza PENDENTES=0 com Pendências=0 e exibe Alertas (3) com ações rápidas sem quebrar badge', async () => {
+  const server = createAsbuildoServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    let session = hydrateSession(PAINEL_FIXTURE);
+    const pid = session.activeProjectId;
+    const { recordTripleMeasure } = await import('../js/domain/session.js');
+    session = recordTripleMeasure(
+      session,
+      `target_${pid}::diagonal_a`,
+      3482,
+      3482,
+      3476,
+      '',
+      undefined,
+      { instrument: 'd9' }
+    ).session;
+    session = recordTripleMeasure(
+      session,
+      `target_${pid}::diagonal_b`,
+      3473,
+      3470,
+      3482,
+      '',
+      undefined,
+      { instrument: 'd9' }
+    ).session;
+    const seedEntries = buildSeededStorageEntries(session);
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.addInitScript((entries) => {
+      for (const [k, v] of entries) {
+        localStorage.setItem(k, v);
+      }
+    }, seedEntries);
+
+    await page.goto(
+      `http://127.0.0.1:${port}/#/room/${encodeURIComponent(session.id)}/review/check`,
+      { waitUntil: 'domcontentloaded' }
+    );
+    await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+
+    // Pendências obrigatórias = 0; Alertas = 3 (diagonal_a, diagonal_b, plumb)
+    assert.equal(await page.locator('#review-pendencies-list li').count(), 0);
+    await page.waitForSelector('#review-alerts:not([hidden])');
+    assert.match(await page.locator('#review-alerts-heading').innerText(), /Alertas \(3\)/);
+    assert.equal(await page.locator('#review-alerts-list .review-alert-item').count(), 3);
+
+    // Cobertura fotográfica explica foto geral da sessão quando 0 etapas individuais têm foto vinculada
+    assert.match(
+      await page.locator('#photo-evidence-summary').innerText(),
+      /foto geral registrada/i
+    );
+
+    // Badge nunca quebra linha ("white-space: nowrap")
+    const badgeNoWrap = await page
+      .locator('#review-alerts-list .review-alert-badge')
+      .first()
+      .evaluate((el) => window.getComputedStyle(el).whiteSpace);
+    assert.equal(badgeNoWrap, 'nowrap');
+
+    // Aba Medidas -> KPI PENDENTES = 0 e COM ALERTA = 3 batendo 1:1 com Conferência
+    await page.locator('#review-tab-measures').click();
+    assert.equal(
+      await page.locator('.review-kpi-card[data-kpi="pending"] .review-kpi-value').innerText(),
+      '0'
+    );
+    assert.equal(
+      await page.locator('.review-kpi-card[data-kpi="alert"] .review-kpi-value').innerText(),
+      '3'
+    );
+
+    // Ação rápida "Descartar leitura" reduz Alertas de 3 para 2
+    await page.locator('#review-tab-check').click();
+    await page
+      .locator(
+        `#review-alerts-list button[data-alert-action="discard"][data-step-id="target_${pid}::diagonal_a"]`
+      )
+      .click();
+    assert.match(await page.locator('#review-alerts-heading').innerText(), /Alertas \(2\)/);
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

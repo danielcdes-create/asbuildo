@@ -1199,7 +1199,9 @@ function wire(ctx, host) {
 function hasPendingField(entry, step) {
   return (
     !isMeasureResolved(entry) &&
-    ((step?.collectionTier !== 'bonus' && step?.collectionTier !== 'recommended') ||
+    ((step?.collectionTier !== 'bonus' &&
+      step?.collectionTier !== 'optional' &&
+      step?.collectionTier !== 'recommended') ||
       entry?.needsRecollect ||
       entry?.status === 'recollect' ||
       entry?.status === 'unmeasured' ||

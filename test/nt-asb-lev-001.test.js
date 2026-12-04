@@ -82,13 +82,10 @@ test('caso A — painel sobreposto com bordas livres não exige vão, grade nem 
   assert.equal(steps.find((step) => step.id.endsWith('::surface_regularity')).required, false);
   assert.equal(
     steps.find((step) => step.id.endsWith('::surface_regularity')).resolvedRequirement,
-    'recommended'
+    'optional'
   );
   assert.equal(steps.find((step) => step.id.endsWith('::plumb')).required, false);
-  assert.equal(
-    steps.find((step) => step.id.endsWith('::plumb')).resolvedRequirement,
-    'recommended'
-  );
+  assert.equal(steps.find((step) => step.id.endsWith('::plumb')).resolvedRequirement, 'optional');
   assert.equal(steps.find((step) => step.id.endsWith('::support_level')).required, false);
   assert.equal(steps.find((step) => step.id.endsWith('::width_3')).resolvedRequirement, 'bonus');
   assert.equal(steps.find((step) => step.id.endsWith('::flatness_1')).resolvedRequirement, 'bonus');
@@ -133,7 +130,7 @@ test('caso B — limites e coluna até o teto; nichos do móvel não pedem fundo
   assert.equal(projectSteps(s).find((step) => step.id.endsWith('::height_2')).required, true);
   assert.equal(
     projectSteps(s).find((step) => step.id.endsWith('::support_level')).resolvedRequirement,
-    'confirm'
+    'optional'
   );
   assert.equal(
     projectSteps(s).find((step) => step.id.endsWith('::baseboard_height')).resolvedRequirement,
@@ -163,7 +160,11 @@ test('caso C — vão confirmado exige as profundidades de fundo', () => {
     baseboard: { present: 'no', action: null, interference: 'no' },
   });
   assert.equal(requiredIds(s, /back_depth_/).length, 6);
-  assert.equal(projectSteps(s).find((step) => step.id.endsWith('::support_level')).required, true);
+  assert.equal(projectSteps(s).find((step) => step.id.endsWith('::support_level')).required, false);
+  assert.equal(
+    projectSteps(s).find((step) => step.id.endsWith('::support_level')).resolvedRequirement,
+    'optional'
+  );
 });
 
 test('caso D — colagem direta mantém leituras e só envelhece a superfície', () => {
@@ -275,7 +276,7 @@ test('condição desconhecida não vira conclusão; recomendável não é Atenç
   assert.doesNotMatch(exportHumanReport(s, projectSteps(s)), /liberado para fabricação/);
   const diagonal = projectSteps(s).find((step) => step.id.endsWith('::diagonal_a'));
   assert.equal(diagonal.required, false);
-  assert.equal(collectionPresentation(diagonal, 'missing').label, 'Recomendável');
+  assert.equal(collectionPresentation(diagonal, 'missing').label, 'Opcional');
   assert.notEqual(collectionPresentation(diagonal, 'missing').kind, 'attention');
   const progress = measureProgressForSession(s);
   assert.equal(
