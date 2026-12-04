@@ -572,3 +572,326 @@ describe('Adversarial Audit 2026-12-04 — Commit 3 (MongoDB Integrity, Catalog 
     }
   });
 });
+
+describe('Adversarial Audit 2026-12-04 — Commit 4 (409 Photo Preservation, Job Queue Loop & Wipe/Step Guards)', () => {
+  it('AUDIT-01 [CRÍTICO]: putSyncSession em conflito 409 busca ?includePhoto=1 e preserva fotos remotas sem podá-las', async () => {
+    const { createNetworkAdapter } = await import('../js/app/adapters/networkAdapter.js');
+    const { createSession, addWidePhoto } = await import('../js/domain/session.js');
+    const { buildSessionFile } = await import('../js/domain/sessionFile.js');
+
+    const pngDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-audit01-'));
+    const syncStore = createSyncStore(tmp);
+    const token = '0123456789abcdef0123456789abcdef';
+    const server = createAsbuildoServer({ lanMode: false, syncToken: token, syncStore });
+    const origin = await listenRandomLoopback(server);
+
+    try {
+      const baseRoom = { ...createSession(), id: 'room_409_photos', roomName: 'Sala Base' };
+      // Revision 1: initial room on server
+      const r1 = await syncStore.putSession({
+        ...buildSessionFile(baseRoom, { includePhoto: true }),
+        expectedServerRevision: 0,
+      });
+      assert.equal(r1.ok, true);
+
+      // Device B uploads a wide photo -> serverRevision becomes 2
+      const addedB = addWidePhoto(baseRoom, {
+        dataUrl: pngDataUrl,
+        fileName: 'device-b.png',
+      });
+      assert.equal(addedB.ok, true);
+      const deviceBPhotoId = addedB.session.widePhotos[0].id;
+      const r2 = await syncStore.putSession(
+        {
+          ...buildSessionFile(addedB.session, { includePhoto: true }),
+          expectedServerRevision: 1,
+        },
+        { pruneMedia: true }
+      );
+      assert.equal(r2.ok, true);
+      assert.equal(r2.serverRevision, 2);
+
+      // Device A (still at serverRevision 1!) edits roomName and pushes with includePhoto: true
+      const memStorage = new Map();
+      const fakeStorage = {
+        getItem: (k) => (memStorage.has(k) ? memStorage.get(k) : null),
+        setItem: (k, v) => memStorage.set(k, String(v)),
+        removeItem: (k) => memStorage.delete(k),
+      };
+      const net = createNetworkAdapter({
+        localStorage: fakeStorage,
+        fetch: (input, init) => {
+          const u =
+            typeof input === 'string' && input.startsWith('/') ? `${origin}${input}` : input;
+          return fetch(u, init);
+        },
+      });
+      await net.acceptSyncBase('room_409_photos', baseRoom, 1);
+
+      const localA = { ...baseRoom, roomName: 'Sala Editada Device A' };
+      const putEnv = buildSessionFile(localA, { includePhoto: true });
+      const res = await net.putSyncSession('room_409_photos', putEnv, {
+        token,
+        includePhoto: true,
+      });
+      assert.equal(res.status, 200);
+      const resBody = await res.json();
+      assert.equal(resBody.ok, true);
+
+      // Verify server STILL has Device B's photo after 409 reconciliation!
+      const afterOnServer = await syncStore.getSession('room_409_photos', { includePhoto: true });
+      assert.equal(afterOnServer.ok, true);
+      assert.equal(
+        afterOnServer.envelope.session.widePhotos.some((p) => p.id === deviceBPhotoId),
+        true,
+        'AUDIT-01: reconciliação 409 NÃO pode apagar foto enviada por outro dispositivo'
+      );
+      assert.equal(
+        (resBody.reconciledSession?.widePhotos || []).some((p) => p.id === deviceBPhotoId),
+        true,
+        'AUDIT-01: reconciledSession retornado ao cliente deve incluir a foto remota'
+      );
+    } finally {
+      await closeServer(server);
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('AUDIT-02 [CRÍTICO] & AUDIT-12: resumePending não ressuscita intent terminal nem entra em loop infinito de upload, e bloqueia foto syncExcluded', async () => {
+    const { createMeasurementPhotoController } =
+      await import('../js/app/controllers/measurementPhotoController.js');
+    const { createSession } = await import('../js/domain/session.js');
+
+    const pngB64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const pngBytes = Buffer.from(pngB64, 'base64');
+    const { createHash } = await import('node:crypto');
+    const sha = createHash('sha256').update(pngBytes).digest('hex');
+
+    let currentSession = {
+      ...createSession(),
+      id: 'sess_audit02',
+      measurementPhotos: {
+        mp_fail_once: {
+          id: 'mp_fail_once',
+          ownerStepId: 'wall_1_length',
+          originalAssetId: 'ma_orig_1',
+          activeBaseId: 'ma_orig_1',
+          baseIds: ['ma_orig_1'],
+          createdAt: '2026-12-04T00:00:00.000Z',
+          updatedAt: '2026-12-04T00:00:00.000Z',
+        },
+        mp_excluded: {
+          id: 'mp_excluded',
+          ownerStepId: 'wall_1_length',
+          originalAssetId: 'ma_orig_1',
+          activeBaseId: 'ma_orig_1',
+          baseIds: ['ma_orig_1'],
+          createdAt: '2026-12-04T00:00:00.000Z',
+          updatedAt: '2026-12-04T00:00:00.000Z',
+        },
+      },
+      measurementPhotoAssets: {
+        ma_orig_1: {
+          id: 'ma_orig_1',
+          photoId: 'mp_fail_once',
+          kind: 'original',
+          mime: 'image/png',
+          byteLength: pngBytes.length,
+          width: 1,
+          height: 1,
+          sha256: sha,
+          createdAt: '2026-12-04T00:00:00.000Z',
+        },
+      },
+      photoOverlays: {
+        mp_excluded: {
+          id: 'mp_excluded',
+          library: { favorite: false, cover: false, syncExcluded: true },
+        },
+      },
+    };
+
+    const intents = new Map([
+      [
+        'sess_audit02:mp_fail_once',
+        {
+          id: 'mp_fail_once',
+          sessionId: 'sess_audit02',
+          requestId: 'req_fail_01',
+          sourceSha256: sha,
+          state: 'queued',
+        },
+      ],
+    ]);
+    const fakeMedia = {
+      listIntents: async () => [...intents.values()].map((v) => ({ ...v })),
+      getIntent: async (sid, pid) => {
+        const hit = intents.get(`${sid}:${pid}`);
+        return hit ? { ...hit } : null;
+      },
+      putIntent: async (intent) => {
+        intents.set(`${intent.sessionId}:${intent.id}`, { ...intent });
+      },
+      getAsset: async () => ({
+        id: 'ma_orig_1',
+        blob: new Blob([pngBytes], { type: 'image/png' }),
+      }),
+      putAsset: async () => {},
+      listJournals: async () => [],
+    };
+
+    let postCount = 0;
+    const fakeNetwork = {
+      fetchDevSession: async () => new Response('{"ok":true}', { status: 200 }),
+      createMeasurementPhotoJob: async () => {
+        postCount += 1;
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            requestId: 'req_fail_01',
+            state: 'failed',
+            error: 'Rejeitado pelo Imagine.',
+          }),
+          { status: 202, headers: { 'Content-Type': 'application/json' } }
+        );
+      },
+      getMeasurementPhotoJob: async () =>
+        new Response(JSON.stringify({ ok: true, state: 'failed' }), { status: 200 }),
+      cancelMeasurementPhotoJob: async () => new Response('{"ok":true}', { status: 200 }),
+    };
+
+    const { grantAiPhotoConsent } = await import('../js/domain/privacy.js');
+    const prevNav = globalThis.navigator;
+    const prevLs = globalThis.localStorage;
+    const lsMap = new Map();
+    const fakeLs = {
+      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+      setItem: (k, v) => lsMap.set(k, String(v)),
+      removeItem: (k) => lsMap.delete(k),
+    };
+    grantAiPhotoConsent(fakeLs);
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: true },
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: fakeLs,
+      configurable: true,
+    });
+    try {
+      const ctrl = createMeasurementPhotoController({
+        getSession: () => currentSession,
+        loadSession: () => currentSession,
+        saveSession: async (s) => {
+          currentSession = s;
+          return { ok: true };
+        },
+        media: fakeMedia,
+        network: fakeNetwork,
+        pollIntervalMs: 5,
+      });
+
+      await ctrl.resumePending();
+      assert.equal(postCount, 1);
+      const savedAfterFirst = await fakeMedia.getIntent('sess_audit02', 'mp_fail_once');
+      assert.equal(
+        savedAfterFirst.state,
+        'failed',
+        'AUDIT-02: resumePending NÃO pode sobrescrever state: failed de volta para queued'
+      );
+
+      // Second boot/online event must NOT re-upload the failed job!
+      await ctrl.resumePending();
+      assert.equal(
+        postCount,
+        1,
+        'AUDIT-02: segundo resumePending NÃO pode re-enviar imagem de job terminal failed'
+      );
+
+      // AUDIT-12: syncExcluded photo must be blocked from Imagine upload
+      await assert.rejects(
+        () => ctrl.generate('mp_excluded', 'sess_audit02'),
+        /somente neste aparelho|excluída/i,
+        'AUDIT-12: foto syncExcluded não deve ser enviada à xAI'
+      );
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: prevNav,
+        configurable: true,
+      });
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: prevLs,
+        configurable: true,
+      });
+    }
+  });
+
+  it('AUDIT-10: pushActiveToSync aborta se wipeEpoch avançar durante await de rede', async () => {
+    const { createAppStore } = await import('../js/app/store.js');
+    const { createStorageAdapter } = await import('../js/app/adapters/storageAdapter.js');
+    const { createLibraryController } = await import('../js/app/controllers/libraryController.js');
+    const { ensureScope, ensureSettings } = await import('../js/app/sessionHelpers.js');
+
+    const mem = new Map();
+    const ls = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k),
+      key: (i) => [...mem.keys()][i] ?? null,
+      get length() {
+        return mem.size;
+      },
+    };
+    const store = createAppStore();
+    const storage = createStorageAdapter({ local: ls, session: ls });
+    const ensureSession = (s) => ensureScope(ensureSettings(s));
+    const initial = ensureSession(store.getState().session);
+    store.setState({ session: initial });
+
+    let savedAfterWipe = false;
+    const origReplace = storage.replaceSessionInLibrary.bind(storage);
+    storage.replaceSessionInLibrary = (sess) => {
+      if ((store.getState().wipeEpoch || 0) > 0) savedAfterWipe = true;
+      return origReplace(sess);
+    };
+
+    const libCtrl = createLibraryController(store, {
+      storage,
+      files: /** @type {any} */ ({}),
+      customProfiles: /** @type {any} */ ({ list: () => [], replaceAll: () => {} }),
+      ensureSession,
+      restoreStepIndex: () => {},
+      sessionStorage: ls,
+      network: /** @type {any} */ ({
+        putSyncSession: async (id, env) => {
+          // Simulate user clicking "Apagar todos os dados locais" while network request is in flight!
+          store.bumpWipeEpoch();
+          mem.clear();
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              id,
+              serverRevision: 2,
+              reconciledSession: env.session,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        },
+        acceptSyncBase: async () => {
+          if ((store.getState().wipeEpoch || 0) > 0) savedAfterWipe = true;
+        },
+      }),
+    });
+    libCtrl.saveSyncToken('0123456789abcdef0123456789abcdef');
+    const res = await libCtrl.pushActiveToSync({ includePhoto: false });
+    assert.equal(res.ok, false, 'AUDIT-10: pushActiveToSync deve abortar após wipe de privacidade');
+    assert.equal(
+      savedAfterWipe,
+      false,
+      'AUDIT-10: nenhum dado deve ser regravado após wipeEpoch avançar'
+    );
+  });
+});

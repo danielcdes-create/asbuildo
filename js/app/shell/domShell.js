@@ -776,6 +776,7 @@ export function createDomShell(ctx) {
     onStageTabDom,
     openRoomById: (id) => {
       if (!id || id === getSession()?.id) return true;
+      if (api.prepareLeaveMeasure?.().blocked) return false;
       const entries = store.getState().library?.entries || [];
       if (entries.some((e) => e.id === id)) {
         api.openLibrarySession?.(id);
@@ -1292,8 +1293,15 @@ export function createDomShell(ctx) {
         // IA enfileirada offline (§7.7 da UX spec) roda sozinha 1× ao
         // voltar a rede — sem precisar que o usuário clique de novo.
         if (store.getState().aiPipelineQueued) void api.onAiPipeline?.();
+        const prevSessionId = getSession()?.id;
         void library.syncOnlineNow?.({ includePhoto: false }).then((r) => {
-          if (r?.ok && r.pulled > 0) api.renderLibraryPanel?.();
+          if (r?.ok && (r.pulled > 0 || getSession()?.id !== prevSessionId)) {
+            api.renderLibraryPanel?.();
+            if (!homeOpen) {
+              if (getSession()?.stage === 'intake') renderIntake();
+              else if (getSession()?.stage === 'review') api.renderReview?.();
+            }
+          }
         });
       });
       document.addEventListener('visibilitychange', () => {
@@ -1303,7 +1311,16 @@ export function createDomShell(ctx) {
           api.flushCompleteUnsavedMeasure?.();
           return;
         }
-        void library.syncOnlineNow?.({ includePhoto: false });
+        const prevSessionId = getSession()?.id;
+        void library.syncOnlineNow?.({ includePhoto: false }).then((r) => {
+          if (r?.ok && (r.pulled > 0 || getSession()?.id !== prevSessionId)) {
+            api.renderLibraryPanel?.();
+            if (!homeOpen) {
+              if (getSession()?.stage === 'intake') renderIntake();
+              else if (getSession()?.stage === 'review') api.renderReview?.();
+            }
+          }
+        });
       });
       window.addEventListener('offline', () => syncOfflineBanner());
     } catch {

@@ -2005,14 +2005,28 @@ export function createLibraryUi(api, opts = {}) {
   }
 
   function onStorageSync(ev) {
+    const activeEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ (
+      typeof document !== 'undefined' ? document.activeElement : null
+    );
+    const activeId = activeEl?.id || '';
+    const isEditingMeasureField =
+      store.getState().guideListSubview === 'form' &&
+      ['r1', 'r2', 'r3', 'design-mm', 'measure-notes'].includes(activeId);
+    const savedActiveVal = isEditingMeasureField ? activeEl?.value : null;
+
     const r = library.onStorageSync(ev);
     if (!r) return;
     if (r.kind === 'same_session') {
       banners.showMultiTabBanner(r.banner);
       if (r.session.stage !== r.prevStage) api.setStageVisibility();
       else if (r.session.stage === 'intake') api.renderIntake();
-      else if (r.session.stage === 'guided_measure') api.renderGuideStep();
-      else if (r.session.stage === 'review') api.renderReview();
+      else if (r.session.stage === 'guided_measure') {
+        api.renderGuideStep();
+        if (isEditingMeasureField && typeof savedActiveVal === 'string') {
+          const restoredEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ ($(activeId));
+          if (restoredEl) restoredEl.value = savedActiveVal;
+        }
+      } else if (r.session.stage === 'review') api.renderReview();
     } else {
       renderLibraryPanel();
     }

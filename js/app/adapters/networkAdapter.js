@@ -418,14 +418,18 @@ export function createNetworkAdapter(deps = {}) {
       if (response.status === 409) {
         const failure = await readJsonSafe(response.clone());
         if (failure.code === 'VERSION_CONFLICT') {
-          const remote = await fetchWithTimeout(
-            `/api/sync/sessions/${encodeURIComponent(id)}`,
-            {
-              credentials: 'same-origin',
-              cache: 'no-store',
-              headers: syncHeaders(opts.token),
-            },
-            DEFAULT_DATA_TIMEOUT_MS
+          const remote = await withSessionCookieRefresh(
+            () =>
+              fetchWithTimeout(
+                `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
+                {
+                  credentials: 'same-origin',
+                  cache: 'no-store',
+                  headers: syncHeaders(opts.token),
+                },
+                DEFAULT_DATA_TIMEOUT_MS
+              ),
+            opts.token
           );
           if (!remote.ok) return remote;
           const envelope = await readJsonSafe(remote),
@@ -468,6 +472,7 @@ export function createNetworkAdapter(deps = {}) {
             ...body,
             session: reconciledSession,
             expectedServerRevision: received.serverRevision,
+            mediaSyncMode: body.mediaSyncMode || 'merge',
           };
           response = await send(body);
         }

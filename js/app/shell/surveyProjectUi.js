@@ -378,8 +378,10 @@ export function createSurveyProjectUi(api) {
             patch({ [key]: el.value }, el.id, { online: false, lightweight: true });
             const prev = inputTimers.get(key);
             if (prev) clearTimeout(prev);
+            const startWipe = store.getState().wipeEpoch || 0;
             const timer = setTimeout(() => {
               inputTimers.delete(key);
+              if ((store.getState().wipeEpoch || 0) !== startWipe) return;
               api.refreshStorageQuotaBanners();
               api.renderLibraryPanel();
               void api.library?.syncOnlineNow?.({ includePhoto: false });
@@ -422,8 +424,10 @@ export function createSurveyProjectUi(api) {
           { online: false, lightweight: true }
         );
         if (datumTimer) clearTimeout(datumTimer);
+        const startWipe = store.getState().wipeEpoch || 0;
         datumTimer = setTimeout(() => {
           datumTimer = null;
+          if ((store.getState().wipeEpoch || 0) !== startWipe) return;
           api.refreshStorageQuotaBanners();
           api.renderLibraryPanel();
           void api.library?.syncOnlineNow?.({ includePhoto: false });

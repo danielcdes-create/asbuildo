@@ -94,6 +94,7 @@ export function createReviewUi(api) {
 
   /** @type {import('../../ui/planningZonesView.js').PlanningZoneDraft} */
   let planningZoneDraft = emptyPlanningZoneDraft();
+  let aiDiagBusy = false;
   store.subscribe((state, previous) => {
     if (state.session.id === previous.session.id) return;
     collapseAllReviewSections($('panel-review'));
@@ -1210,8 +1211,24 @@ export function createReviewUi(api) {
           aiBtn?.click();
         };
       }
+      if (aiBtn) aiBtn.disabled = aiDiagBusy;
       aiBtn?.addEventListener('click', async () => {
+        if (aiDiagBusy) return;
         const msgEl = $('ai-diagnostics-msg');
+        const consent = await Promise.resolve(
+          api.privacyAi?.ensureAiPhotoConsent?.() ?? { ok: true, granted: true }
+        );
+        if (!consent?.granted) {
+          if (msgEl) {
+            msgEl.textContent = uiText(
+              'Autorize o uso de IA na Central de privacidade para gerar a síntese executiva.',
+              'Allow AI usage in the Privacy Center to generate the executive synthesis.',
+              loc()
+            );
+          }
+          return;
+        }
+        aiDiagBusy = true;
         const current = getSession();
         const steps = measureStepsForSession(current);
         const diag = buildTechnicalDiagnostics(current, steps);
@@ -1220,7 +1237,7 @@ export function createReviewUi(api) {
         if (msgEl)
           msgEl.textContent = uiText('Consultando síntese…', 'Generating synthesis…', loc());
         try {
-          const token = api.ctx?.sync?.getSyncToken?.() || '';
+          const token = api.library?.loadSyncToken?.() || '';
           const resp = await api.ctx?.network?.fetchAiDiagnostics?.(
             { diagnostics: payload },
             { token }
@@ -1273,6 +1290,7 @@ export function createReviewUi(api) {
             );
           }
         } finally {
+          aiDiagBusy = false;
           if (aiBtn) aiBtn.disabled = false;
         }
       });

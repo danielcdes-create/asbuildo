@@ -241,8 +241,9 @@ export function createHashRouter(deps) {
     }
   }
 
-  function applyRoute(route) {
+  function applyRoute(route, opts = {}) {
     if (!route) return false;
+    const requestedHash = formatAppHash(route);
     suppressSync = true;
     try {
       if (route.view === 'settings') {
@@ -286,7 +287,9 @@ export function createHashRouter(deps) {
       return true;
     } finally {
       suppressSync = false;
-      syncHashFromState({ replace: true });
+      const actualHash = formatAppHash(computeCurrentRoute());
+      const wasBlockedOnPop = Boolean(opts.fromPopstate) && actualHash !== requestedHash;
+      syncHashFromState({ replace: !wasBlockedOnPop });
     }
   }
 
@@ -319,12 +322,12 @@ export function createHashRouter(deps) {
 
   window.addEventListener('popstate', () => {
     if (closeOverlayForBack()) {
-      syncHashFromState({ replace: true });
+      syncHashFromState({ replace: false });
       return;
     }
     const parsed = parseAppHash(window.location.hash);
     if (parsed) {
-      applyRoute(parsed);
+      applyRoute(parsed, { fromPopstate: true });
     }
   });
 
