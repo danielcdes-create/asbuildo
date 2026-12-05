@@ -2193,6 +2193,11 @@ button.info-tip-btn.review-collapsible-info-btn {
   border-left: 3px solid var(--warn, #d97706);
 }
 
+.review-alerts[hidden],
+.review-alerts.hidden {
+  display: none !important;
+}
+
 .review-alerts-list {
   list-style: none;
   margin: 0.45rem 0 0;
@@ -2239,6 +2244,10 @@ button.info-tip-btn.review-collapsible-info-btn {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+}
+
+.review-alert-actions button.ghost-danger {
+  margin-left: 0;
 }
 
 .photo-evidence-coverage { margin: 0.75rem 0; }
@@ -6939,6 +6948,18 @@ table td,
   min-height: 1.25rem;
   margin: 0;
   accent-color: var(--accent-fill);
+}
+
+button.ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+button.ghost:hover,
+button.ghost:focus-visible {
+  background: var(--surface2);
+  border-color: var(--accent);
 }
 
 /* F-16: Botão destrutivo secundário (ghost-danger) isolado à direita */

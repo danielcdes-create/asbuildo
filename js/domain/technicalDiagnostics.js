@@ -136,13 +136,13 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     });
   };
 
-  // 1. Variação dimensional de largura por altura (§12)
+  // 1. Variação dimensional de largura por altura (§12) — acima do ruído normal de laser/reboco (5 mm)
   const corr = geo.correlation;
-  if (corr.widths && corr.widths.stations.length >= 2 && corr.widths.totalObservedAmplitudeMm > 2) {
+  if (corr.widths && corr.widths.stations.length >= 2 && corr.widths.totalObservedAmplitudeMm > 5) {
     const varMm = corr.widths.totalObservedAmplitudeMm;
     const minW = corr.widths.minObservedMm;
     const maxW = corr.widths.maxObservedMm;
-    const sev = varMm >= 10 ? 'high' : varMm >= 5 ? 'medium' : 'low';
+    const sev = varMm > 20 ? 'high' : varMm > 10 ? 'medium' : 'low';
     const srcIds = corr.widths.stations.map((s) => s.measureId);
     push({
       finding_id: 'dim_width_taper',
@@ -161,15 +161,15 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     });
   }
 
-  // 2. Variação dimensional de altura / pé-direito (§12)
+  // 2. Variação dimensional de altura / pé-direito (§12) — acima do ruído normal de laser/reboco (5 mm)
   if (
     corr.heights &&
     corr.heights.stations.length >= 2 &&
-    corr.heights.totalObservedAmplitudeMm > 3
+    corr.heights.totalObservedAmplitudeMm > 5
   ) {
     const varH = corr.heights.totalObservedAmplitudeMm;
     const minH = corr.heights.minObservedMm;
-    const sev = varH >= 12 ? 'medium' : 'low';
+    const sev = varH > 20 ? 'high' : varH > 10 ? 'medium' : 'low';
     const srcIds = corr.heights.stations.map((s) => s.measureId);
     push({
       finding_id: 'dim_height_variation',
@@ -219,14 +219,14 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     }
   }
 
-  // 4. Planicidade / desvios locais (§11 & RN-02.3)
+  // 4. Planicidade / desvios locais (§11 & RN-02.3) — acima da ondulação usual de reboco desempenado (5 mm)
   const refPlane = /** @type {any} */ (geo.flatness.referencePlaneMethod);
   const flatAmp = refPlane?.amplitudeMm ?? null;
-  if (geo.flatness.measuredCount >= 2 && flatAmp != null && flatAmp > 3) {
+  if (geo.flatness.measuredCount >= 2 && flatAmp != null && flatAmp > 5) {
     push({
       finding_id: 'geo_surface_flatness',
       category: 'geometric_deviation',
-      severity: flatAmp >= 8 ? 'high' : 'medium',
+      severity: flatAmp >= 10 ? 'high' : 'medium',
       title: `Irregularidade superficial na malha de ${fmtPt(flatAmp)} mm`,
       description:
         refPlane?.planeFit?.interpretationPtBr ||

@@ -20,18 +20,25 @@ describe('computeWallPlumb — desaprumo (NBR 15961-2 / práticas)', () => {
     assert.match(r.ratioLabel, /prumo/i);
   });
 
-  it('2 mm em 1 m → 2 mm/m (limite de referência)', () => {
-    const r = computeWallPlumb(2, 1000);
+  it('5 mm em 1 m → 5 mm/m (limite de referência prática para marcenaria)', () => {
+    const r = computeWallPlumb(5, 1000);
     assert.equal(r.ok, true);
-    assert.equal(r.mmPerM, 2);
+    assert.equal(r.mmPerM, 5);
     assert.equal(r.exceedsMmPerM, false);
   });
 
-  it('3 mm em 1 m → acima do limite 2 mm/m', () => {
-    const r = computeWallPlumb(3, 1000);
+  it('6 mm em 1 m → acima do limite 5 mm/m', () => {
+    const r = computeWallPlumb(6, 1000);
     assert.equal(r.ok, true);
-    assert.equal(r.mmPerM, 3);
+    assert.equal(r.mmPerM, 6);
     assert.equal(r.exceedsMmPerM, true);
+  });
+
+  it('11 mm em 2617 mm (Painel TV Suíte real) → 4,2 mm/m dentro da referência', () => {
+    const r = computeWallPlumb(11, 2617);
+    assert.equal(r.ok, true);
+    assert.equal(r.exceedsMmPerM, false);
+    assert.equal(r.exceedsAbs, false);
   });
 
   it('H inválido falha', () => {

@@ -87,15 +87,13 @@ function listWidthSpansAsBuilt(session) {
  * }}
  */
 export function analyzePerimeterClosure(session, opts = {}) {
+  const baseTol = Number.isFinite(Number(session?.toleranceMm)) ? Number(session?.toleranceMm) : 5;
   const toleranceMm =
     typeof opts.toleranceMm === 'number' &&
     Number.isFinite(opts.toleranceMm) &&
     opts.toleranceMm >= 0
       ? opts.toleranceMm
-      : Math.max(
-          10,
-          Number.isFinite(Number(session?.toleranceMm)) ? Number(session?.toleranceMm) : 5
-        );
+      : Math.max(15, baseTol * 3);
 
   const wallSlots = listWallSlots(session);
   const walls = wallSlots

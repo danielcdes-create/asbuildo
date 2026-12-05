@@ -4,6 +4,18 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.3] - 2026-12-05
+
+### Fixed
+- **Ação `"Manter referência"` e hierarquia visual de botões em `3 · Revisar` (`Alertas`):**
+  - `acknowledgeReviewAlert` (`js/domain/measureField.js`) passa a registrar assinatura determinística (`alertAcknowledgedSignature` + `alertAcknowledgedAt`) em `MeasureEntry` sem poluir `notes`, aplicando `acceptSpreadMeasure` e reconhecendo `spread_accepted` em um único clique quando a etapa vem de `recollect`.
+  - `listReviewAlerts` e o KPI `COM ALERTA` em `3 · Revisar › Medidas` permanecem sincronizados 1:1, ocultando `#review-alerts` quando todos os alertas são resolvidos, preservando o aceite em `localStorage`/arquivo de sessão, exibindo *toast* reversível com **Desfazer** e reativando alertas automaticamente caso novas leituras ou `designMm` sejam editados.
+  - Corrigido o estilo do botão destrutivo `"Descartar leitura"` (`ghost-danger btn-compact`, além da definição de `button.ghost` em `css/styles.css`), eliminando o destaque em azul sólido primário sobre a ação destrutiva.
+- **Auditoria e recalibração transversal de tolerâncias em todas as coletas:**
+  - **Desvio de prumo (`plumb` / `wall_plumb_*` / `pro_wall_*_plumb`):** recalibrado de `2 mm/m` / `10 mm` para **`5 mm/m` (`1:200`) e `15 mm` absolutos** como referência prática *as-built* de marcenaria/interiores (mantendo orientação informativa de compensação/arremate a partir de `> 5 mm` sem abrir falso alerta de erro, e corrigindo mensagem dimensional em `audit.js` quando `H` não é informado).
+  - **Largura livre de porta existente (`door_N_width`):** removido o gatilho automático `< 800 mm` (NBR 9050) de `out_of_reference` para não classificar portas residenciais padrão (`600`/`700 mm`) como erro de medição (mantendo comparação opt-in contra `designMm`).
+  - **Variação entre estações (`width_1..3`, `height_1..3`), planicidade 3×3 (`flatness_1..9`) e perímetro retangular (`perimeter.js`):** recalibrados os gatilhos de diagnóstico para `> 5 mm` (largura, altura e planicidade, com `high >= 10 mm` na malha) e `max(15 mm, 3 × base)` no fechamento de 4 paredes legadas, eliminando ruído normal de textura de reboco e mira manual a laser.
+
 ## [2.2.2] - 2026-12-05
 
 ### Fixed

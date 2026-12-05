@@ -212,25 +212,26 @@ test('3 · Revisar: todas as seções iniciam recolhidas, expandem/recolhem, iso
     await alertsDetails.locator('> summary').click();
     assert.equal(await alertsDetails.evaluate((el) => el.open), true);
 
-    // Ação "Manter referência" preserva Alertas aberto
+    // Ação "Manter referência" reduz Alertas de 3 para 2 e preserva Alertas aberto
     await page
       .locator(
         `#review-alerts-list button[data-alert-action="keep"][data-step-id="target_${pid}::diagonal_b"]`
       )
       .click();
+    assert.match(await page.locator('#review-alerts-heading').innerText(), /Alertas \(2\)/);
     assert.equal(
       await alertsDetails.evaluate((el) => el.open),
       true,
       'Manter referência não deve recolher Alertas'
     );
 
-    // Ação "Descartar leitura" atualiza contador e preserva Alertas aberto
+    // Ação "Descartar leitura" atualiza contador (2 -> 1) e preserva Alertas aberto
     await page
       .locator(
         `#review-alerts-list button[data-alert-action="discard"][data-step-id="target_${pid}::diagonal_a"]`
       )
       .click();
-    assert.match(await page.locator('#review-alerts-heading').innerText(), /Alertas \(2\)/);
+    assert.match(await page.locator('#review-alerts-heading').innerText(), /Alertas \(1\)/);
     assert.equal(
       await alertsDetails.evaluate((el) => el.open),
       true,

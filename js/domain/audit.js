@@ -27,6 +27,7 @@ import {
   plumbMeasureCollectsMinPosition,
   resolveEffectivePlumbSpanMm,
   WALL_PLUMB_LIMIT_ABS_MM,
+  WALL_PLUMB_LIMIT_MM_PER_M,
 } from './plumb.js';
 import { GUIDE_STEPS } from './guide.js';
 import { buildProElevationModel } from './proElevationModel.js';
@@ -385,6 +386,8 @@ export function auditAndRepairSession(session, opts = {}) {
             needsRecollect: false,
             notApplicable: true,
             status: 'absent',
+            alertAcknowledgedSignature: null,
+            alertAcknowledgedAt: null,
           };
           fixedCount++;
           findings.push({
@@ -418,6 +421,8 @@ export function auditAndRepairSession(session, opts = {}) {
         medianMm: null,
         spreadMm: null,
         spreadAccepted: false,
+        alertAcknowledgedSignature: null,
+        alertAcknowledgedAt: null,
       };
     } else if (
       e.status === 'ok' &&
@@ -555,6 +560,8 @@ export function auditAndRepairSession(session, opts = {}) {
         adoptionMethod: null,
         adoptionReason: null,
         spreadException: null,
+        alertAcknowledgedSignature: null,
+        alertAcknowledgedAt: null,
         usedMedianForOutlier: false,
         needsRecollect: false,
         spreadAccepted: false,
@@ -743,7 +750,9 @@ export function auditAndRepairSession(session, opts = {}) {
       findings.push({
         code: 'plumb_out_of_limit',
         severity: 'warn',
-        message: `Desaprumo ${label}: ${row.result.mmPerM} mm/m — acima da ref. ~2 mm/m.`,
+        message: row.result.exceedsMmPerM
+          ? `Desaprumo ${label}: ${row.result.mmPerM} mm/m — acima da ref. ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m.`
+          : `Desaprumo ${label}: ${Math.abs(row.deltaXMm ?? 0)} mm — acima da ref. ${WALL_PLUMB_LIMIT_ABS_MM} mm.`,
       });
     }
   }
@@ -790,12 +799,15 @@ export function auditAndRepairSession(session, opts = {}) {
         message: `[${id}] Desvio de prumo sem instrumento ou direção — não publicar como OK.`,
       });
     } else if (ev.outOfRange && plumbMeasureCollectsMinPosition(id)) {
-      const mmPerM =
-        ev.result?.mmPerM != null ? `${ev.result.mmPerM} mm/m` : `${entry.asBuiltMm} mm`;
+      const absDx = Math.abs(entry.asBuiltMm);
+      const detail =
+        ev.result?.mmPerM != null && ev.result.exceedsMmPerM
+          ? `${ev.result.mmPerM} mm/m — acima da ref. ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m.`
+          : `${absDx} mm — acima da ref. ${WALL_PLUMB_LIMIT_ABS_MM} mm.`;
       findings.push({
         code: 'plumb_out_of_limit',
         severity: 'warn',
-        message: `Desaprumo ${id}: ${mmPerM} — acima da ref. ~2 mm/m.`,
+        message: `Desaprumo ${id}: ${detail}`,
       });
     }
   }

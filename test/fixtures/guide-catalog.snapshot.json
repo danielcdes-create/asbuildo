@@ -866,7 +866,7 @@
       "kind": "setup",
       "title": "Prumo da parede — se a parede “cai” (não é “pano de prato”)",
       "why": "Parede fora de prumo (desaprumo) atrapalha armário alto, revestimento e esquadria.",
-      "how": "Em linguagem simples: em cada trecho de parede (1 “prumo” no intake), meça (1) quanto a face se afasta da vertical (Δx, em mm) com fio de prumo ou laser, e (2) a altura H em que você mediu. O app vira isso em mm por metro. Priorize paredes onde vai marcenaria alta. Anote se “cai” para dentro ou para fora. Ref. ~2 mm/m.",
+      "how": "Em linguagem simples: em cada trecho de parede (1 “prumo” no intake), meça (1) quanto a face se afasta da vertical (Δx, em mm) com fio de prumo ou laser, e (2) a altura H em que você mediu. O app vira isso em mm por metro. Priorize paredes onde vai marcenaria alta. Anote se “cai” para dentro ou para fora. Ref. prática marcenaria: até 5 mm/m ou 15 mm.",
       "toolTip": "Não é pano de prato: é trecho de parede. Ferramentas: laser/fio de prumo + trena. Meça Δx (afastamento da vertical) e H (altura).",
       "unit": null,
       "required": false

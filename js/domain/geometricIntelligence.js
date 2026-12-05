@@ -455,7 +455,7 @@ export function analyzeFlatnessGrid(session, projectOverride = null) {
         Math.max(...measuredCells.map((m) => m.zDeviationMm)) -
           Math.min(...measuredCells.map((m) => m.zDeviationMm))
       );
-      const isTiltedButPlanar = rawAmp > 5 && residualAmplitudeMm <= 2;
+      const isTiltedButPlanar = rawAmp > 6 && residualAmplitudeMm <= 3;
       planeFit = {
         coordinateBasis: usePhysicalCoords ? 'physical_mm' : 'grid_index',
         tiltXMmPerM,
@@ -861,7 +861,7 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
       uniqueGeometryReconstructable: false,
       outOfSquareIndication: outOfSquare,
       notePtBr:
-        diff === 0 && (widthVar > 2 || heightVar > 2)
+        diff === 0 && (widthVar > 5 || heightVar > 5)
           ? `Diagonais iguais (${fmtPt(d1Mm)} mm), porém larguras/alturas variam (${fmtPt(widthVar)}/${fmtPt(heightVar)} mm — possível trapézio isósceles; diagonais iguais não provam retângulo).`
           : outOfSquare
             ? `Indício de falta de esquadro / distorção angular (|D1 − D2| = ${fmtPt(diff)} mm).`

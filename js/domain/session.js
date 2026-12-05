@@ -83,6 +83,8 @@ import {
  *   referenceUncertaintyMm?: number|null,
  *   observationLimitation?: string|null,
  *   spreadException?: Record<string, any>|null,
+ *   alertAcknowledgedSignature?: string|null,
+ *   alertAcknowledgedAt?: string|null,
  *   repeatRuleStatus?: string,
  *   plumbBaseHeightMm?: number|null,
  *   plumbStartHeightMm?: number|null,

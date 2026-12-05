@@ -320,6 +320,15 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
         : extra.observationLimitation || null,
     missingReason: typeof extra.missingReason === 'string' ? extra.missingReason : null,
     spreadException: extra.spreadException || null,
+    alertAcknowledgedSignature:
+      typeof extra.alertAcknowledgedSignature === 'string' &&
+      extra.alertAcknowledgedSignature.trim()
+        ? extra.alertAcknowledgedSignature.trim().slice(0, 240)
+        : null,
+    alertAcknowledgedAt:
+      typeof extra.alertAcknowledgedAt === 'string' && extra.alertAcknowledgedAt.trim()
+        ? extra.alertAcknowledgedAt.trim().slice(0, 48)
+        : null,
     pointsConfirmed: extra.pointsConfirmed === true,
     planeConfirmed: extra.planeConfirmed === true,
   };
@@ -344,6 +353,8 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
       needsRecollect: false,
       spreadAccepted: false,
       usedMedianForOutlier: false,
+      alertAcknowledgedSignature: null,
+      alertAcknowledgedAt: null,
     });
   }
   return entry;
@@ -527,7 +538,7 @@ export function countSessionAttachments(session) {
  * Autosave de notas não pode desfazer "Aceitar assim mesmo".
  * @param {import('./session.js').Session} session
  * @param {string} measureId
- * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, face?: import('./intExt.js').MeasureFace, instrument?: string|null, stationMm?: number|null, plumbBaseHeightMm?: number|null, plumbStartHeightMm?: number|null, plumbEndHeightMm?: number|null, plumbPositionXMm?: number|null, instrumentResolutionMm?: number|null, instrumentDeclaredAccuracyMm?: number|null, pointsConfirmed?: boolean, planeConfirmed?: boolean, evidencePhotoIds?: string[], evidenceLinks?: Array<{ photoId: string, kind?: string, region?: { u: number, v: number, w: number, h: number }|null }> }} patch
+ * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, face?: import('./intExt.js').MeasureFace, instrument?: string|null, stationMm?: number|null, plumbBaseHeightMm?: number|null, plumbStartHeightMm?: number|null, plumbEndHeightMm?: number|null, plumbPositionXMm?: number|null, instrumentResolutionMm?: number|null, instrumentDeclaredAccuracyMm?: number|null, pointsConfirmed?: boolean, planeConfirmed?: boolean, alertAcknowledgedSignature?: string|null, alertAcknowledgedAt?: string|null, evidencePhotoIds?: string[], evidenceLinks?: Array<{ photoId: string, kind?: string, region?: { u: number, v: number, w: number, h: number }|null }> }} patch
  * @returns {import('./session.js').Session}
  */
 export function patchMeasureMeta(session, measureId, patch = {}) {
@@ -590,6 +601,19 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'planeConfirmed')) {
     entry.planeConfirmed = Boolean(patch.planeConfirmed);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'alertAcknowledgedSignature')) {
+    entry.alertAcknowledgedSignature =
+      typeof patch.alertAcknowledgedSignature === 'string' &&
+      patch.alertAcknowledgedSignature.trim()
+        ? patch.alertAcknowledgedSignature.trim().slice(0, 240)
+        : null;
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'alertAcknowledgedAt')) {
+    entry.alertAcknowledgedAt =
+      typeof patch.alertAcknowledgedAt === 'string' && patch.alertAcknowledgedAt.trim()
+        ? patch.alertAcknowledgedAt.trim().slice(0, 48)
+        : null;
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'evidencePhotoIds')) {
     entry.evidencePhotoIds = normalizeEvidencePhotoIds(patch.evidencePhotoIds);
@@ -824,6 +848,8 @@ export function recordTripleMeasure(
     uncertaintyStatus: 'not_evaluated',
     observationLimitation: null,
     spreadException: null,
+    alertAcknowledgedSignature: null,
+    alertAcknowledgedAt: null,
     pointsConfirmed: Boolean(opts.pointsConfirmed ?? prev?.pointsConfirmed),
     planeConfirmed: Boolean(opts.planeConfirmed ?? prev?.planeConfirmed),
   };
@@ -982,6 +1008,8 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     notApplicable: true,
     measureLater: false,
     status: 'absent',
+    alertAcknowledgedSignature: null,
+    alertAcknowledgedAt: null,
     notes: noteText,
     customLabel: prev?.customLabel || null,
     face: null,
@@ -1401,6 +1429,18 @@ export function normalizeCanonicalMeasureFields(entry) {
     next.unmeasuredReason = clampSurveyText(next.unmeasuredReason, UNMEASURED_REASON_MAX) || null;
   if (typeof next.evidenceRef === 'string')
     next.evidenceRef = clampSurveyText(next.evidenceRef, EVIDENCE_REF_MAX) || null;
+  if ('alertAcknowledgedSignature' in next) {
+    next.alertAcknowledgedSignature =
+      typeof next.alertAcknowledgedSignature === 'string' && next.alertAcknowledgedSignature.trim()
+        ? next.alertAcknowledgedSignature.trim().slice(0, 240)
+        : null;
+  }
+  if ('alertAcknowledgedAt' in next) {
+    next.alertAcknowledgedAt =
+      typeof next.alertAcknowledgedAt === 'string' && next.alertAcknowledgedAt.trim()
+        ? next.alertAcknowledgedAt.trim().slice(0, 48)
+        : null;
+  }
   if (Array.isArray(next.evidencePhotoIds)) {
     next.evidencePhotoIds = normalizeEvidencePhotoIds(next.evidencePhotoIds);
   }

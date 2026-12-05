@@ -14,10 +14,10 @@
 import { parseReadingMm, roundMm } from './consensus.js';
 import { computeSlope, roundDegrees } from './slope.js';
 
-/** Desaprumo típico de referência: 2 mm por metro (NBR 15961-2 / práticas). */
-export const WALL_PLUMB_LIMIT_MM_PER_M = 2;
-/** Limite absoluto usual por pavimento: 10 mm. */
-export const WALL_PLUMB_LIMIT_ABS_MM = 10;
+/** Desaprumo de alerta para as-built de marcenaria/interiores: 5 mm/m (1:200). */
+export const WALL_PLUMB_LIMIT_MM_PER_M = 5;
+/** Limite absoluto de alerta por pano/pavimento para marcenaria: 15 mm (até 15 mm absorvido em régua/ajuste). */
+export const WALL_PLUMB_LIMIT_ABS_MM = 15;
 
 /**
  * Desvio de prumo publicado (catálogo Δx, Pro, ou alvo de projeto focado).
@@ -92,7 +92,7 @@ export function resolveEffectivePlumbSpanMm(measure, opts = {}) {
 }
 
 /**
- * Publicação de prumo: proveniência obrigatória + faixa (~2 mm/m, 10 mm abs).
+ * Publicação de prumo: proveniência obrigatória + faixa prática as-built (5 mm/m, 15 mm abs).
  * Não altera consenso as-built/seguro.
  * @param {import('./session.js').MeasureEntry|null|undefined} measure
  * @param {{ measureId?: string, session?: import('./session.js').Session|null }} [opts]
@@ -308,10 +308,14 @@ export function formatWallPlumbReport(r, meta = {}) {
       : r.directionNote || '');
   if (noteText) lines.push(`  Sentido: ${noteText}`);
   if (r.exceedsMmPerM) {
-    lines.push(`  ⚠ Acima de ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m (ref. NBR 15961-2 / práticas).`);
+    lines.push(
+      `  ⚠ Acima de ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m (referência prática as-built / marcenaria).`
+    );
   }
   if (r.exceedsAbs) {
-    lines.push(`  ⚠ Desvio absoluto > ${WALL_PLUMB_LIMIT_ABS_MM} mm (limite usual por pavimento).`);
+    lines.push(
+      `  ⚠ Desvio absoluto > ${WALL_PLUMB_LIMIT_ABS_MM} mm (limite prático por pano para ajuste padrão).`
+    );
   }
   return lines.join('\n');
 }

@@ -19,9 +19,7 @@ import {
 import {
   runSessionAudit,
   setDesignMeasure,
-  acceptSpreadMeasure,
   discardMeasureReadings,
-  patchMeasureMeta,
   buildMissingChecklist,
   listCeilingHeights,
   addSlope,
@@ -31,6 +29,7 @@ import {
   evaluateSession,
 } from '../../domain/session.js';
 import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
+import { acknowledgeReviewAlert } from '../../domain/measureField.js';
 import { LEGACY_REPEAT_CRITERION_MM } from '../../domain/validationEngine.js';
 import { instrumentLabel } from '../../domain/export.js';
 import { listOpeningSquareProofs } from '../../domain/audit.js';
@@ -1396,32 +1395,24 @@ export function createReviewUi(api) {
 
   function keepAlertReference(stepId) {
     const prev = getSession();
-    const entry = prev.measures?.[stepId];
-    if (!entry) return;
-    let nextSession;
-    if (entry.needsRecollect || entry.status === 'recollect') {
-      const r = acceptSpreadMeasure(prev, stepId, {
-        reason: 'referencia_mantida_na_revisao',
-        responsible: prev.surveyorName || 'revisor',
-        purpose: 'referencia_informativa',
-        remainingRestriction: 'Mantida como referência informativa na revisão.',
-      });
-      if (!r.ok) return;
-      nextSession = r.session;
-    } else {
-      const notePrefix = 'Referência confirmada na revisão.';
-      const curNotes = String(entry.notes || '').trim();
-      const nextNotes = curNotes.includes(notePrefix)
-        ? curNotes
-        : curNotes
-          ? `${curNotes} · ${notePrefix}`
-          : notePrefix;
-      nextSession = patchMeasureMeta(prev, stepId, { notes: nextNotes });
-    }
+    const ack = acknowledgeReviewAlert(prev, stepId, measureStepsForSession(prev));
+    if (!ack.ok) return;
     pushSessionSnapshot(prev);
-    store.setState({ session: nextSession });
+    store.setState({ session: ack.session });
     api.persist();
     renderReview();
+    api.toast?.showUndoToast?.({
+      message: uiText(
+        'Referência mantida na revisão.',
+        'Reference kept in review.',
+        prev.settings?.locale
+      ),
+      onUndo: () => {
+        store.setState({ session: prev });
+        api.persist();
+        renderReview();
+      },
+    });
   }
 
   function discardAlertMeasure(stepId) {
@@ -1432,6 +1423,14 @@ export function createReviewUi(api) {
     store.setState({ session: nextSession });
     api.persist();
     renderReview();
+    api.toast?.showUndoToast?.({
+      message: uiText('Leitura descartada.', 'Reading discarded.', prev.settings?.locale),
+      onUndo: () => {
+        store.setState({ session: prev });
+        api.persist();
+        renderReview();
+      },
+    });
   }
 
   function syncExportFormatAvailability(session) {

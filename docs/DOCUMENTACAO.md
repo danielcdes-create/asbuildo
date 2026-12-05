@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.2.2 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.2.3 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -313,7 +313,7 @@ Em linguagem de obra: **1 “par no piso”** = ponto A + ponto B no chão + dis
 **Não é “pano de prato”:** é um **trecho de parede** medido para ver se está vertical ou “cai”.
 
 - Δx (deslocamento horizontal), H (altura)  
-- \( i = \Delta x / H \) em mm/m (ref. ~2 mm/m, máx. absoluto usual 10 mm/pavimento)  
+- \( i = \Delta x / H \) em mm/m (ref. prática marcenaria ≤ 5 mm/m e máx. absoluto ≤ 15 mm/pano; orientação de arremate a partir de > 5 mm)  
 - UI: coleta no guia; **cards na revisão** + export
 
 ### Cortinas / persianas (módulo dedicado)
@@ -935,7 +935,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.2 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.3 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -1168,6 +1168,14 @@ asbuildo/
 - **Integridade de `medidas.csv`, `cad-bim.txt`, `cad-bim.json`, ZIP e `safe_mm` conservador (Bloco B).** `surveyZip.js` passa a gerar buffer contíguo único com época MS-DOS segura em `UTC−03:00` e atributo externo `0x20`; `reviewUi.js`, `src-tauri/src/lib.rs` e `AsbuildoAndroidBridge.kt` bloqueiam escrita de `0` bytes e sincronizam `MediaStore` (`"wt"` + `fd.sync()` + verificação `statSize`), com revogação de Blob URL ampliada para `60 s`. `exportCadBimJson` e `exportCadBimText` passam a popular `wall_plumbs` / `# wall_plumb_panels` e `wall_baseboards` / `# wall_baseboards_pro` também para projetos focados (`target_<projId>::plumb` e `baseboard_*`) e encerram `cad-bim.txt` com `# end_of_cad_bim`. `safe_mm` / `safe` segue `effectiveSafeMm` por papel geométrico (`clearance` → mínimo, `obstacle_extent` → máximo observado, `geometric_deviation` → maior magnitude, preservando `legacy_min_mm` no JSON), e os relatórios em texto (`relatorio.txt`, `conferencia-do-levantamento.txt`, `cad-bim.txt`) exibem explicitamente o sinal e a direção do desaprumo (`+Z` avanço / `−Z` recuo).
 - **Validação de diagonais ausentes, coerência de `APROVADA PARA FABRICAÇÃO`, síntese IA em pt-BR e apresentação do PDF (Bloco C).** A regra `rectangle_diagonal_hypothesis` só dispara quando há leituras de diagonais coletadas. `createProjectSettings` preserva `clearanceSpecified: false` na reidratação, `ceiling === 'planned'` bloqueia liberação para fabricação e aprovações com `ceiling === 'unknown'`, folga `0 mm`, lista de corte vazia ou diagonais ausentes expõem escopo (`approvalScope: "as_built_envelope_for_detailing"`) e condicionantes explícitas na UI, JSON e PDF (em vez de `"Sem bloqueios ativos de liberação."`). `buildAiDiagnosticsPromptPayload`, `sanitizeAiSynthesisText` e `asbuildo-server/src/services/xai.rs` garantem síntese executiva 100% em português técnico sem chaves internas de schema. No PDF ilustrado, datas usam fuso local padronizado com offset explícito (`Início da coleta` vs. `Emissão da revisão`), `.views-stack` e o `viewBox` da elevação frontal protegem o rótulo `"Teto"` contra corte superior, o anexo metrológico omite a coluna `Incerteza est. (U95)` quando não avaliada em todas as linhas (exibindo nota explicativa) e os pontos elétricos usam numeração uniforme `"Ponto elétrico 1 — ..."`.
 - Android `arm64-v8a`, `versionCode 20202` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 59. Auditoria transversal de tolerâncias e correção de `Manter referência` na Revisão na v2.2.3 (05/12/2026)
+
+- **Persistência de `"Manter referência"` e estilos em `3 · Revisar › Alertas`.** `acknowledgeReviewAlert` (`js/domain/measureField.js`) grava assinatura determinística (`alertAcknowledgedSignature` / `alertAcknowledgedAt`) em `MeasureEntry` sem sobrescrever `notes`, convertendo e reconhecendo em clique único também itens oriundos de `recollect` (`acceptSpreadMeasure`), ocultando `#review-alerts` quando zerado, sincronizando 1:1 o KPI `COM ALERTA` (`OK (ref. mantida)`) em `Medidas`, oferecendo *toast* com **Desfazer** e reativando o alerta automaticamente se leituras ou `designMm` forem alterados. O botão `"Descartar leitura"` passa a usar `ghost-danger btn-compact` (e `button.ghost` é definido em `css/styles.css`), removendo o fundo azul primário sólido da ação destrutiva.
+- **Auditoria e recalibração de tolerâncias em todas as famílias de coleta.** O limite prático de alerta de desaprumo (`WALL_PLUMB_LIMIT_MM_PER_M` / `WALL_PLUMB_LIMIT_ABS_MM`) passa de `2 mm/m` / `10 mm` para **`5 mm/m` (`1:200`) e `15 mm` por pano**, preservando nota técnica informativa de compensação/arremate a partir de `> 5 mm` sem abrir falso alerta em paredes residenciais usuais (ex.: `11 mm` em `2,62 m` = `4,2 mm/m`) e corrigindo a mensagem de `audit.js` quando `H` não é informado. Portas residenciais existentes (`door_N_width < 800 mm`) deixam de disparar `out_of_reference` sem `designMm` explícito. Os diagnósticos de afunilamento (`dim_width_taper`), variação de altura (`dim_height_variation`) e planicidade 3×3 (`geo_surface_flatness`) passam a exigir `> 5 mm` (`high >= 10 mm` na malha), e o fechamento retangular de 4 paredes em `perimeter.js` adota `max(15 mm, 3 × base)` por padrão, alinhado ao piso de `15 mm` do modo Profissional e preservando intacta a separação `DG08` (`15 mm` aquisição trena vs. `5 mm` verificação legada).
+- Android `arm64-v8a`, `versionCode 20203` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

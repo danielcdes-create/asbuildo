@@ -1965,7 +1965,7 @@ export function evaluateConformityReference(entry, measureId, session) {
     };
   }
 
-  // 2. Desvio de prumo: referência prática de alvenaria/execução (NBR 15961-2 / práticas).
+  // 2. Desvio de prumo: referência prática as-built para marcenaria/interiores (≤ 5 mm/m e ≤ 15 mm).
   if (isPlumbDeviationMeasureId(id) || /(?:^|::|_)plumb$/.test(id) || /delta_x$/.test(id)) {
     const cons = conservativeReferenceMm({ ...(entry || {}), id }, 'geometric_deviation');
     const maxMag = cons.valueMm ?? (asBuilt != null ? Math.abs(asBuilt) : null);
@@ -1975,7 +1975,7 @@ export function evaluateConformityReference(entry, measureId, session) {
         limitMm: WALL_PLUMB_LIMIT_ABS_MM,
         limitRateMmPerM: WALL_PLUMB_LIMIT_MM_PER_M,
         source:
-          'Prática executiva de alvenaria / referência NBR 15961-2 (não constitui reprovação de medição)',
+          'Referência prática de as-built para marcenaria/interiores (não constitui reprovação de medição)',
         sourceKind: 'practice_reference',
         applicability: 'Verticalidade da face / parede existente',
         method: `Magnitude ≤ ${WALL_PLUMB_LIMIT_ABS_MM} mm e inclinação ≤ ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m (quando H conhecido)`,
@@ -1984,49 +1984,35 @@ export function evaluateConformityReference(entry, measureId, session) {
       };
     }
     const pub = evaluatePlumbPublication(entry, { measureId: id, session });
-    const out = maxMag > WALL_PLUMB_LIMIT_ABS_MM || Boolean(pub.result?.exceedsMmPerM);
+    const exceedsAbs = maxMag > WALL_PLUMB_LIMIT_ABS_MM;
+    const exceedsRate = Boolean(pub.result?.exceedsMmPerM);
+    const out = exceedsAbs || exceedsRate;
+    const observedRate = pub.result?.mmPerMPrecise ?? pub.result?.mmPerM ?? null;
     return {
       status: out ? 'out_of_reference' : 'conformant',
       limitMm: WALL_PLUMB_LIMIT_ABS_MM,
       limitRateMmPerM: WALL_PLUMB_LIMIT_MM_PER_M,
       observedMaxMm: maxMag,
-      observedRateMmPerM: pub.result?.mmPerMPrecise ?? pub.result?.mmPerM ?? null,
-      source:
-        'Referência prática de verticalidade (~2 mm/m ou 10 mm por pavimento, inspirada em NBR 15961-2)',
+      observedRateMmPerM: observedRate,
+      source: `Referência prática as-built para marcenaria (≤ ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m e ≤ ${WALL_PLUMB_LIMIT_ABS_MM} mm por pano)`,
       sourceKind: 'practice_reference',
       applicability: 'Diagnóstico geométrico de desaprumo para compensação na marcenaria',
       method:
         pub.heightMm != null
-          ? `Magnitude máx. ${maxMag} mm e taxa ${pub.result?.mmPerMPrecise ?? pub.result?.mmPerM} mm/m vs ref. ${WALL_PLUMB_LIMIT_ABS_MM} mm / ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m`
+          ? `Magnitude máx. ${maxMag} mm e taxa ${observedRate} mm/m vs ref. ${WALL_PLUMB_LIMIT_ABS_MM} mm / ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m`
           : `Magnitude máx. ${maxMag} mm vs referência prática de ${WALL_PLUMB_LIMIT_ABS_MM} mm (taxa mm/m pendente de H efetivo)`,
       uncertaintyConsidered: uConsidered,
       labelPtBr: out
-        ? `Fora da referência prática (${maxMag} mm > ${WALL_PLUMB_LIMIT_ABS_MM} mm)`
-        : `Dentro da referência prática (≤ ${WALL_PLUMB_LIMIT_ABS_MM} mm)`,
+        ? exceedsAbs
+          ? `Fora da referência prática (${maxMag} mm > ${WALL_PLUMB_LIMIT_ABS_MM} mm)`
+          : `Fora da referência prática (${observedRate} mm/m > ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m)`
+        : `Dentro da referência prática (≤ ${WALL_PLUMB_LIMIT_ABS_MM} mm / ≤ ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m)`,
     };
   }
 
-  // 3. Largura livre de porta acessível (referência NBR 9050 quando aplicável).
-  if (/^door_\d+_width$/.test(id) && asBuilt != null) {
-    const minDoorMm = 800;
-    const consMin =
-      conservativeReferenceMm({ ...(entry || {}), id }, 'clearance').valueMm ?? asBuilt;
-    const ok = consMin >= minDoorMm;
-    return {
-      status: ok ? 'conformant' : 'out_of_reference',
-      limitMm: minDoorMm,
-      source: 'Referência de passagem acessível ABNT NBR 9050 (vão livre ≥ 800 mm)',
-      sourceKind: 'normative',
-      applicability: 'Abertura de passagem de porta quando aplicável acessibilidade',
-      method: `Vão mínimo observado ${consMin} mm vs ≥ ${minDoorMm} mm`,
-      uncertaintyConsidered: uConsidered,
-      labelPtBr: ok
-        ? 'Conforme referência de passagem (≥ 800 mm)'
-        : `Abaixo da referência de passagem NBR 9050 (${consMin} mm < 800 mm)`,
-    };
-  }
-
-  // 4. Sem referência dimensional aplicável (§6.3: no_reference).
+  // 3. Sem referência dimensional aplicável (§6.3: no_reference).
+  // Portas residenciais existentes (600/700/800 mm) são dimensões as-built descritivas e
+  // não devem ser sinalizadas como erro de conformidade sem cota de projeto explícita.
   return {
     status: 'no_reference',
     limitMm: null,

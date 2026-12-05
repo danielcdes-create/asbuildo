@@ -11,7 +11,9 @@
  * essas cotas não são face Int/Ext. A etapa de convenção deixa de nomear
  * Guiado, Lista ou Medir como modo de coleta: o percurso é o único fluxo.
  * As diagonais (`diagonal_1` e `diagonal_2`) orientam comparar entre si, com
- * os lados e com os ângulos dos cantos na mesma altura e ferramenta.
+ * os lados e com os ângulos dos cantos na mesma altura e ferramenta. A
+ * instrução de desaprumo (`wall_plumb`) adota referência prática de marcenaria
+ * (`até 5 mm/m ou 15 mm`).
  *
  * Se este teste falhar sem que essa frase de mudança consciente seja
  * atualizada de novo, o acidente está no código novo — o fixture não se

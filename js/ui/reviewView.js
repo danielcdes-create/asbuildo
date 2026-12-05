@@ -29,7 +29,11 @@ import {
 import { renderRoomBoxPanel } from './intakeView.js';
 import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
 import { formatWorkUnitInput } from '../domain/units.js';
-import { listReviewPendencies, listReviewAlerts } from '../domain/measureField.js';
+import {
+  listReviewPendencies,
+  listReviewAlerts,
+  resolveRawReviewAlert,
+} from '../domain/measureField.js';
 import { buildPhotoEvidenceCoverage } from '../domain/photoEvidenceCoverage.js';
 import { projectReportContext } from '../domain/surveyProjects.js';
 import { t, tMeasureLabel } from '../domain/i18n.js';
@@ -349,6 +353,7 @@ export function renderReviewAlertsPanel($, session, measureSteps, opts) {
   const alerts = listReviewAlerts(session, measureSteps);
   if (!alerts.length) {
     section.hidden = true;
+    section.classList?.add?.('hidden');
     section.innerHTML = '';
     stampReviewNavKey(section, '');
     return;
@@ -357,6 +362,7 @@ export function renderReviewAlertsPanel($, session, measureSteps, opts) {
   const wasOpen = readReviewSectionOpen(section, 'review-alerts', navKey);
   stampReviewNavKey(section, navKey);
   section.hidden = false;
+  section.classList?.remove?.('hidden');
   const locale = session?.settings?.locale;
   const english = locale === 'en-US';
   const kindBadge = english
@@ -410,7 +416,7 @@ export function renderReviewAlertsPanel($, session, measureSteps, opts) {
     const actionsDiv = doc.createElement('div');
     actionsDiv.className = 'review-alert-actions';
 
-    if (typeof opts.keepAlertReference === 'function') {
+    if (typeof opts.keepAlertReference === 'function' && item.kind !== 'conflict') {
       const keepBtn = doc.createElement('button');
       keepBtn.type = 'button';
       keepBtn.className = 'secondary btn-compact';
@@ -419,16 +425,6 @@ export function renderReviewAlertsPanel($, session, measureSteps, opts) {
       keepBtn.textContent = english ? 'Keep reference' : 'Manter referência';
       keepBtn.addEventListener('click', () => opts.keepAlertReference?.(item.id));
       actionsDiv.appendChild(keepBtn);
-    }
-    if (typeof opts.discardAlertMeasure === 'function') {
-      const discardBtn = doc.createElement('button');
-      discardBtn.type = 'button';
-      discardBtn.className = 'ghost btn-compact';
-      discardBtn.dataset.alertAction = 'discard';
-      discardBtn.dataset.stepId = item.id;
-      discardBtn.textContent = english ? 'Discard reading' : 'Descartar leitura';
-      discardBtn.addEventListener('click', () => opts.discardAlertMeasure?.(item.id));
-      actionsDiv.appendChild(discardBtn);
     }
     if (typeof opts.openGuideAtStepId === 'function') {
       const recolBtn = doc.createElement('button');
@@ -439,6 +435,16 @@ export function renderReviewAlertsPanel($, session, measureSteps, opts) {
       recolBtn.textContent = english ? 'Recollect' : 'Recoletar';
       recolBtn.addEventListener('click', () => opts.openGuideAtStepId?.(item.id));
       actionsDiv.appendChild(recolBtn);
+    }
+    if (typeof opts.discardAlertMeasure === 'function' && item.kind !== 'conflict') {
+      const discardBtn = doc.createElement('button');
+      discardBtn.type = 'button';
+      discardBtn.className = 'ghost-danger btn-compact';
+      discardBtn.dataset.alertAction = 'discard';
+      discardBtn.dataset.stepId = item.id;
+      discardBtn.textContent = english ? 'Discard reading' : 'Descartar leitura';
+      discardBtn.addEventListener('click', () => opts.discardAlertMeasure?.(item.id));
+      actionsDiv.appendChild(discardBtn);
     }
 
     li.appendChild(headerDiv);
@@ -555,6 +561,8 @@ export function renderReviewStage(ctx) {
     }
   }
 
+  const activeAlertIds = new Set(listReviewAlerts(session, allMeasureSteps).map((a) => a.id));
+
   if (tbody) {
     tbody.innerHTML = '';
     for (const m of allMeasureSteps) {
@@ -634,7 +642,11 @@ export function renderReviewStage(ctx) {
         safe = uiText('Validação semântica', 'Semantic validation', s.locale);
         stats = uiText('Informação qualitativa', 'Qualitative info', s.locale);
       } else if (e?.asBuiltMm != null) {
-        if (rm.statuses.conformity_status === 'out_of_reference') {
+        const rawAlert = resolveRawReviewAlert(session, m);
+        if (rawAlert?.acknowledged) {
+          status = uiText('OK (ref. mantida)', 'OK (ref. kept)', s.locale);
+          statusKind = 'ok';
+        } else if (rm.statuses.conformity_status === 'out_of_reference') {
           status = rm.consolidatedStatus.labelPtBr;
           statusKind = 'warn';
         } else {
@@ -645,14 +657,7 @@ export function renderReviewStage(ctx) {
         safe = formatSafeReadingLine(e, m.id, s, session.settings?.locale);
         stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
       }
-      const hasAlert =
-        !notApplicable &&
-        (hasConflict ||
-          e?.status === 'unmeasured' ||
-          Boolean(e?.needsRecollect) ||
-          Boolean(delta.exceedsTolerance) ||
-          Boolean(e?.spreadAccepted) ||
-          rm.statuses.conformity_status === 'out_of_reference');
+      const hasAlert = !notApplicable && activeAlertIds.has(m.id);
       const isCollected =
         !notApplicable &&
         !hasConflict &&
@@ -788,12 +793,7 @@ export function renderReviewStage(ctx) {
         e?.status === 'ok' &&
         typeof e?.pointFunction === 'string' &&
         Boolean(e.pointFunction.trim());
-      const hasAlert = Boolean(
-        e?.needsRecollect ||
-        e?.status === 'unmeasured' ||
-        e?.spreadAccepted ||
-        rm.statuses.conformity_status === 'out_of_reference'
-      );
+      const hasAlert = activeAlertIds.has(m.id);
       const isCollected =
         !e?.needsRecollect &&
         e?.status !== 'unmeasured' &&

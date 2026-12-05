@@ -9,7 +9,12 @@ import { SAMPLE_SPATIAL, sampleModeForMeasureId } from './sampleStrategy.js';
 import { parseUserLinear } from './units.js';
 import { createProjectSettings } from './settings.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
-import { isSurveyDebtStep, normalizeAttachments } from './sessionMeasures.js';
+import {
+  isSurveyDebtStep,
+  normalizeAttachments,
+  acceptSpreadMeasure,
+  patchMeasureMeta,
+} from './sessionMeasures.js';
 import { normalizeDesignMm, computeDesignDelta } from './designCompare.js';
 import { MEASURE_NOTES_MAX, clampSurveyText } from './textLimits.js';
 import { invalidateFrozenDocument } from './surveyDocument.js';
@@ -417,7 +422,108 @@ export function listReviewPendencies(session, measureSteps) {
 }
 
 /**
- * Lista alertas técnicos e metrológicos da revisão (fonte única de verdade de `COM ALERTA` e da seção `Alertas`).
+ * Assinatura determinística da condição de alerta de uma medida na Revisão.
+ * Mudar leituras, valor adotado, cota de projeto, altura base de prumo ou motivo de inacessibilidade
+ * invalida automaticamente o aceite anterior e reativa um novo alerta se aplicável.
+ * @param {'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference'} kind
+ * @param {import('./session.js').MeasureEntry|null|undefined} entry
+ * @returns {string}
+ */
+export function buildReviewAlertSignature(kind, entry) {
+  const r1 = entry?.reading1 ?? '';
+  const r2 = entry?.reading2 ?? '';
+  const r3 = entry?.reading3 ?? '';
+  const asBuilt = entry?.asBuiltMm ?? '';
+  const design = entry?.designMm ?? '';
+  const unm = entry?.unmeasuredReason ?? '';
+  const plumbH = entry?.plumbBaseHeightMm ?? '';
+  return `${kind}|${r1},${r2},${r3}|${asBuilt}|${design}|${unm}|${plumbH}`;
+}
+
+/**
+ * Calcula a condição bruta de alerta de uma etapa (antes de filtrar alertas reconhecidos).
+ * @param {import('./session.js').Session} session
+ * @param {{ id: string, title?: string, required?: boolean, section?: string }} step
+ */
+export function resolveRawReviewAlert(session, step) {
+  const rm = resolveCanonicalMeasurement(session, step.id, step);
+  if (rm.statuses.collection_status === 'not_applicable') return null;
+  const designTol = session?.settings?.designToleranceMm ?? 5;
+  const e = session?.measures?.[step.id];
+  const hasConflict = Object.values(session?.measureConflicts || {}).some(
+    (c) => c.measureId === step.id
+  );
+  const delta = computeDesignDelta(e, designTol);
+  /** @type {'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference'|null} */
+  let kind = null;
+  if (hasConflict) kind = 'conflict';
+  else if (e?.status === 'unmeasured') kind = 'unmeasured';
+  else if (e?.needsRecollect || e?.status === 'recollect') kind = 'recollect';
+  else if (e?.spreadAccepted) kind = 'spread_accepted';
+  else if (delta.exceedsTolerance) kind = 'design_delta';
+  else if (rm.statuses.conformity_status === 'out_of_reference') kind = 'out_of_reference';
+  if (!kind) return null;
+  const signature = buildReviewAlertSignature(kind, e);
+  const acknowledged =
+    kind !== 'conflict' &&
+    typeof e?.alertAcknowledgedSignature === 'string' &&
+    e.alertAcknowledgedSignature === signature;
+  return {
+    id: step.id,
+    kind,
+    title: step.title || step.id,
+    section: step.section || '',
+    optional:
+      rm.applicability.classification === 'optional' ||
+      rm.applicability.classification === 'recommended',
+    spreadMm: rm.statistics.amplitudeMm ?? null,
+    valueMm: rm.conservative.valueMm ?? rm.representative.valueMm ?? rm.statistics.meanMm ?? null,
+    signature,
+    acknowledged,
+  };
+}
+
+/**
+ * Confirma ("Manter referência") um alerta técnico/metrológico na Revisão sem poluir `notes`.
+ * Se a medida estiver em `recollect` com leituras válidas, aplica antes `acceptSpreadMeasure`
+ * (mantendo `spreadAccepted: true` e `repeatRuleStatus: 'fail'` para rastreabilidade metrológica)
+ * e registra a assinatura de ciência do alerta resultante.
+ * @param {import('./session.js').Session} session
+ * @param {string} stepId
+ * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} [measureSteps]
+ * @returns {{ ok: boolean, session: import('./session.js').Session, signature?: string }}
+ */
+export function acknowledgeReviewAlert(session, stepId, measureSteps = []) {
+  const id = resolveCanonicalMeasureId(stepId);
+  const prevEntry = session?.measures?.[id] || session?.measures?.[stepId];
+  if (!prevEntry) return { ok: false, session };
+  let workSession = session;
+  if (prevEntry.needsRecollect || prevEntry.status === 'recollect') {
+    const accepted = acceptSpreadMeasure(workSession, id, {
+      reason: 'referencia_mantida_na_revisao',
+      responsible: session.surveyorName || 'revisor',
+      purpose: 'referencia_informativa',
+      remainingRestriction: 'Mantida como referência informativa na revisão.',
+    });
+    if (!accepted.ok) return { ok: false, session };
+    workSession = accepted.session;
+  }
+  const step =
+    (measureSteps || []).find((m) => m.id === id || m.id === stepId) ||
+    /** @type {{ id: string, title?: string }} */ ({ id });
+  const raw = resolveRawReviewAlert(workSession, step);
+  if (!raw || raw.kind === 'conflict') return { ok: false, session };
+  const nextSession = patchMeasureMeta(workSession, id, {
+    alertAcknowledgedSignature: raw.signature,
+    alertAcknowledgedAt: new Date().toISOString(),
+  });
+  return { ok: true, session: nextSession, signature: raw.signature };
+}
+
+/**
+ * Lista alertas técnicos e metrológicos ativos da revisão (fonte única de verdade de `COM ALERTA` e da seção `Alertas`).
+ * Alertas explicitamente mantidos pelo revisor (`acknowledgeReviewAlert`) deixam de figurar como pendentes de ação
+ * enquanto os dados da medida permanecerem inalterados.
  * @param {import('./session.js').Session} session
  * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} measureSteps
  * @returns {{ id: string, kind: 'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference', title: string, section: string, optional: boolean, spreadMm: number|null, valueMm: number|null }[]}
@@ -425,34 +531,17 @@ export function listReviewPendencies(session, measureSteps) {
 export function listReviewAlerts(session, measureSteps) {
   /** @type {{ id: string, kind: 'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference', title: string, section: string, optional: boolean, spreadMm: number|null, valueMm: number|null }[]} */
   const out = [];
-  const designTol = session?.settings?.designToleranceMm ?? 5;
   for (const m of measureSteps || []) {
-    const rm = resolveCanonicalMeasurement(session, m.id, m);
-    if (rm.statuses.collection_status === 'not_applicable') continue;
-    const e = session?.measures?.[m.id];
-    const hasConflict = Object.values(session?.measureConflicts || {}).some(
-      (c) => c.measureId === m.id
-    );
-    const delta = computeDesignDelta(e, designTol);
-    /** @type {'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference'|null} */
-    let kind = null;
-    if (hasConflict) kind = 'conflict';
-    else if (e?.status === 'unmeasured') kind = 'unmeasured';
-    else if (e?.needsRecollect || e?.status === 'recollect') kind = 'recollect';
-    else if (e?.spreadAccepted) kind = 'spread_accepted';
-    else if (delta.exceedsTolerance) kind = 'design_delta';
-    else if (rm.statuses.conformity_status === 'out_of_reference') kind = 'out_of_reference';
-    if (!kind) continue;
+    const raw = resolveRawReviewAlert(session, m);
+    if (!raw || raw.acknowledged) continue;
     out.push({
-      id: m.id,
-      kind,
-      title: m.title || m.id,
-      section: m.section || '',
-      optional:
-        rm.applicability.classification === 'optional' ||
-        rm.applicability.classification === 'recommended',
-      spreadMm: rm.statistics.amplitudeMm ?? null,
-      valueMm: rm.conservative.valueMm ?? rm.representative.valueMm ?? rm.statistics.meanMm ?? null,
+      id: raw.id,
+      kind: raw.kind,
+      title: raw.title,
+      section: raw.section,
+      optional: raw.optional,
+      spreadMm: raw.spreadMm,
+      valueMm: raw.valueMm,
     });
   }
   return out;
