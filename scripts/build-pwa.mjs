@@ -147,6 +147,10 @@ export async function buildPrecacheManifest(opts = {}) {
     }
     files.add(absolute);
   }
+  const themeBootAbs = path.resolve(root, 'js', 'themeBoot.js');
+  if (await isFile(themeBootAbs)) {
+    files.add(themeBootAbs);
+  }
   for (const asset of await listFilesRecursive(path.resolve(root, 'assets'))) {
     const lowerName = path.basename(asset).toLowerCase();
     if (lowerName.endsWith('.md') || lowerName.endsWith('.license')) continue;

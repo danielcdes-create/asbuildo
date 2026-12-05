@@ -4,6 +4,19 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.4] - 2026-12-05
+
+### Added
+- **Seletor de tema `Sistema / Claro / Escuro` no cabeçalho e em `Ajustes`:**
+  - Adicionado botão de alternância rápida `#btn-theme-toggle` no topo (ao lado de `⚙` e `?`) e controle segmentado de 3 opções (`Sistema` / `Claro` / `Escuro`, `role="radiogroup"`) em `Ajustes › Campo e tela`, preservando `Modo sol` para alto contraste + fonte ampliada sob luz direta.
+  - Suporte completo a `prefers-color-scheme` com atualização ao vivo quando o tema do sistema operacional muda e sincronização automática da paleta clara/escura em todas as vistas SVG (`isLightThemeActive`).
+
+### Fixed
+- **Eliminação do flash escuro → claro na abertura do app (Web/PWA, Android APK e Windows `.exe`):**
+  - Criado script síncrono pré-pintura `js/themeBoot.js` carregado em `<head>` (compatível com CSP `script-src 'self'` e precache PWA) que aplica `data-theme`, `sun-mode` e `<meta name="theme-color">` antes do primeiro frame.
+  - Sincronização nativa em `MainActivity.kt` / `AsbuildoAndroidBridge.kt` (`SharedPreferences` + fallback de migração única de `kv_store.json`, `values/colors.xml` e `values-night/colors.xml`, fundo da `Activity`/`WebView` e cor dos ícones das barras do sistema) e em `src-tauri/src/lib.rs` (`asbuildo_set_window_theme` + aplicação no `setup` da janela desktop).
+  - Escolher `Escuro` ou `Sistema` desativa automaticamente o legado `Modo sol` para impedir que a tela permaneça travada em branco.
+
 ## [2.2.3] - 2026-12-05
 
 ### Fixed

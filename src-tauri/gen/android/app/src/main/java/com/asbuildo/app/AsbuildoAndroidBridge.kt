@@ -1026,4 +1026,27 @@ class AsbuildoAndroidBridge(
             }
         }
     }
+
+    @JavascriptInterface
+    fun getSavedThemeJson(): String {
+        if (!isTrustedWebViewOrigin()) return "{}"
+        return try {
+            val (mode, sunMode) = activity.readSavedThemePreference()
+            JSONObject()
+                .put("themeMode", mode)
+                .put("sunMode", sunMode)
+                .toString()
+        } catch (_: Throwable) {
+            "{}"
+        }
+    }
+
+    @JavascriptInterface
+    fun setThemePreference(mode: String?, sunMode: Boolean) {
+        if (!isTrustedWebViewOrigin()) return
+        mainHandler.post {
+            if (!isActivityAlive()) return@post
+            activity.saveAndApplyThemePreference(mode, sunMode)
+        }
+    }
 }

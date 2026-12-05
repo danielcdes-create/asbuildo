@@ -14,6 +14,7 @@ import {
 } from '../domain/interventionChecklist.js';
 import { surveyProjectText } from '../domain/surveyProjectI18n.js';
 import { resolveProjectEnvelope } from '../domain/floorPlanLayout.js';
+import { isLightThemeActive } from '../domain/fieldPrefs.js';
 import { generateCatalogWallElevationSvg } from '../domain/proElevationView.js';
 import { evaluateSpatialDatum } from '../domain/geometricIntelligence.js';
 
@@ -195,10 +196,7 @@ export function focusedProWallHtml(ctx) {
           { n: 1, mm: envelope.lengthMm, label: project.name },
           envelope.heightMm,
           {
-            theme:
-              typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
-                ? 'sun'
-                : 'dark',
+            theme: isLightThemeActive() ? 'sun' : 'dark',
             note: copy(
               'Dimensões e pontos (X;Y) medidos neste projeto.',
               'Measured dimensions and (X;Y) points of this project.'

@@ -4,6 +4,7 @@
  */
 
 import { setSurveyModule, setSurveyQuantity, setSurveyProfile } from '../../domain/session.js';
+import { isLightThemeActive } from '../../domain/fieldPrefs.js';
 import { generateSurveySketchSvg } from '../../domain/surveySketch.js';
 import { makeInfoTipBtn } from '../../ui/infoTips.js';
 import { alertDialog, promptDialog } from '../../ui/appModal.js';
@@ -160,7 +161,7 @@ export function createScopeControls(api) {
     if (!el) return;
     el.innerHTML = generateSurveySketchSvg(scope, {
       idPrefix,
-      theme: document.body.classList.contains('sun-mode') ? 'sun' : 'dark',
+      theme: isLightThemeActive() ? 'sun' : 'dark',
     });
   }
 

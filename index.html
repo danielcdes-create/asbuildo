@@ -12,6 +12,7 @@
     <link rel="icon" href="asbuildo.ico" sizes="any" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="css/styles.css" />
+    <script src="js/themeBoot.js"></script>
   </head>
   <body inert data-app-loading>
     <a class="skip-link" href="#app-main" data-i18n="chrome.skipToContent">Ir para o conteúdo</a>
@@ -30,7 +31,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.2.3</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.2.4</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -54,6 +55,17 @@
         >
       </div>
       <div class="app-topbar-actions">
+        <button
+          type="button"
+          id="btn-theme-toggle"
+          class="app-topbar-icon-btn"
+          data-theme-mode="dark"
+          data-i18n="chrome.themeToggle"
+          data-i18n-attr="aria-label"
+          aria-label="Alternar tema (Escuro, Claro ou Sistema)"
+        >
+          ☾
+        </button>
         <button
           type="button"
           id="btn-open-settings"
@@ -3275,7 +3287,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.2.3</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.2.4</p>
 
         <section
           id="settings-native-ota"
@@ -3473,7 +3485,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.2.3</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.2.4</p>
         </section>
 
         <h3 data-i18n="settings.measurement" style="margin-top: 1.25rem">Padrões de medição</h3>
@@ -3763,6 +3775,43 @@
           style="margin-top: 1.25rem"
         >
           <h3 id="field-ux-heading"><span data-system-text="Campo e tela">Campo e tela</span></h3>
+          <div class="theme-mode-group" role="radiogroup" aria-labelledby="theme-mode-label">
+            <span id="theme-mode-label" class="theme-mode-label" data-i18n="settings.themeMode"
+              >Aparência (tema)</span
+            >
+            <div class="theme-mode-options" id="cfg-theme-mode">
+              <button
+                type="button"
+                class="secondary theme-mode-btn"
+                role="radio"
+                data-theme-option="system"
+                aria-checked="false"
+              >
+                <span aria-hidden="true">◐</span>
+                <span data-i18n="settings.themeSystem">Sistema</span>
+              </button>
+              <button
+                type="button"
+                class="secondary theme-mode-btn"
+                role="radio"
+                data-theme-option="light"
+                aria-checked="false"
+              >
+                <span aria-hidden="true">☀</span>
+                <span data-i18n="settings.themeLight">Claro</span>
+              </button>
+              <button
+                type="button"
+                class="secondary theme-mode-btn"
+                role="radio"
+                data-theme-option="dark"
+                aria-checked="true"
+              >
+                <span aria-hidden="true">☾</span>
+                <span data-i18n="settings.themeDark">Escuro</span>
+              </button>
+            </div>
+          </div>
           <label class="privacy-consent-label" for="cfg-expert-mode">
             <input type="checkbox" id="cfg-expert-mode" />
             <span data-system-text="Modo experiente (oculta didática Por quê / Ferramenta)">Modo experiente (oculta didática Por quê / Ferramenta)</span>
@@ -4303,7 +4352,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.2.3</footer>
+    <footer class="app-footer">Asbuildo v2.2.4</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

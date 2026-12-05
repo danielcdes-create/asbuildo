@@ -64,6 +64,10 @@ import {
   markExpertModeSuggestionShown,
   isSunModeEnabled,
   setSunModeEnabled,
+  getThemeMode,
+  setThemeMode,
+  nextThemeMode,
+  applyDocumentTheme,
   hasOnboardingCompleted,
   markOnboardingCompleted,
 } from '../../domain/fieldPrefs.js';
@@ -80,6 +84,7 @@ import {
   tauriGetRuntimeInfo,
   tauriSaveNativeConfig,
   tauriToggleFullscreen,
+  syncNativeThemePreference,
 } from '../adapters/tauriNativeBridge.js';
 
 function escapeHtml(str) {
@@ -440,6 +445,7 @@ export function createDomShell(ctx) {
 
   api.updateAppChrome = () => {
     renderAppVersionMeta();
+    syncThemeUi();
     const session = getSession();
     const loc = session?.settings?.locale;
     document.body.classList.toggle(
@@ -794,6 +800,60 @@ export function createDomShell(ctx) {
   });
   api.syncHashFromState = () => hashRouter.syncHashFromState();
 
+  function syncThemeUi() {
+    const mode = getThemeMode();
+    const sunOn = isSunModeEnabled();
+    const loc = getSession()?.settings?.locale;
+    const isEn = loc === 'en-US';
+    const modeLabel =
+      mode === 'system'
+        ? isEn
+          ? 'System'
+          : 'Sistema'
+        : mode === 'light'
+          ? isEn
+            ? 'Light'
+            : 'Claro'
+          : isEn
+            ? 'Dark'
+            : 'Escuro';
+    const glyph = sunOn ? '☀' : mode === 'system' ? '◐' : mode === 'light' ? '☀' : '☾';
+    const toggleBtn = $('btn-theme-toggle');
+    if (toggleBtn) {
+      toggleBtn.textContent = glyph;
+      toggleBtn.dataset.themeMode = mode;
+      const tip = isEn
+        ? `Theme: ${modeLabel}${sunOn ? ' (Sun mode)' : ''} — tap to switch`
+        : `Tema: ${modeLabel}${sunOn ? ' (Modo sol)' : ''} — toque para alternar`;
+      toggleBtn.setAttribute('aria-label', tip);
+    }
+    const themeOptionsHost = $('cfg-theme-mode');
+    if (themeOptionsHost && typeof themeOptionsHost.querySelectorAll === 'function') {
+      themeOptionsHost.querySelectorAll('[data-theme-option]').forEach((btn) => {
+        const opt = /** @type {HTMLElement} */ (btn).dataset?.themeOption;
+        btn.setAttribute('aria-checked', opt === mode ? 'true' : 'false');
+      });
+    }
+    const sun = /** @type {HTMLInputElement|null} */ ($('cfg-sun-mode'));
+    if (sun) sun.checked = sunOn;
+  }
+
+  /**
+   * Aplica tema no DOM, atualiza controles visuais, sincroniza Android/Windows nativo e redesenha SVGs.
+   * @param {{ redraw?: boolean }} [opts]
+   */
+  function applyThemeAndSync(opts = {}) {
+    const resolved = applyDocumentTheme();
+    syncThemeUi();
+    syncNativeThemePreference(resolved.themeMode, resolved.sunMode);
+    if (opts.redraw) {
+      if (getSession().stage === 'intake') renderIntake();
+      else if (getSession().stage === 'guided_measure') api.renderGuidePanel();
+      else if (getSession().stage === 'review') api.renderReview();
+    }
+    return resolved;
+  }
+
   function openSettingsPanel() {
     if (api.prepareLeaveMeasure?.().blocked) return;
     intakeDraft.persistIntakeDraftNow();
@@ -808,6 +868,7 @@ export function createDomShell(ctx) {
     if (wake) wake.checked = isWakeLockPreferred();
     const sun = /** @type {HTMLInputElement|null} */ ($('cfg-sun-mode'));
     if (sun) sun.checked = isSunModeEnabled();
+    syncThemeUi();
     renderStorageMeter();
     const gloss = $('glossary-settings');
     if (gloss) renderGlossary(gloss, { compact: false, locale: session.settings?.locale });
@@ -1317,7 +1378,22 @@ export function createDomShell(ctx) {
     hashRouter.applyCurrentHash();
     api.updateAppChrome?.();
     document.body?.classList.toggle('expert-mode', isExpertModeEnabled());
-    document.body?.classList.toggle('sun-mode', isSunModeEnabled());
+    applyThemeAndSync({ redraw: false });
+    try {
+      const mql =
+        typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+          ? window.matchMedia('(prefers-color-scheme: dark)')
+          : null;
+      if (mql && typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', () => {
+          if (getThemeMode() === 'system' && !isSunModeEnabled()) {
+            applyThemeAndSync({ redraw: true });
+          }
+        });
+      }
+    } catch {
+      /* matchMedia listener opcional */
+    }
     syncOfflineBanner();
     openOnboardingIfNeeded();
     try {
@@ -1790,14 +1866,27 @@ export function createDomShell(ctx) {
       setExpertModeEnabled(on);
       document.body?.classList.toggle('expert-mode', on);
     });
+    $('btn-theme-toggle')?.addEventListener('click', () => {
+      const next = nextThemeMode(getThemeMode());
+      setThemeMode(next);
+      applyThemeAndSync({ redraw: true });
+    });
+    const themeOptionsHost = $('cfg-theme-mode');
+    if (themeOptionsHost && typeof themeOptionsHost.querySelectorAll === 'function') {
+      themeOptionsHost.querySelectorAll('[data-theme-option]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const raw = /** @type {HTMLElement} */ (btn).dataset?.themeOption;
+          if (raw === 'system' || raw === 'light' || raw === 'dark') {
+            setThemeMode(raw);
+            applyThemeAndSync({ redraw: true });
+          }
+        });
+      });
+    }
     $('cfg-sun-mode')?.addEventListener('change', (ev) => {
       const on = Boolean(/** @type {HTMLInputElement} */ (ev.currentTarget).checked);
       setSunModeEnabled(on);
-      document.body?.classList.toggle('sun-mode', on);
-      // Each panel redraws on entry; refresh only the current context.
-      if (getSession().stage === 'intake') renderIntake();
-      else if (getSession().stage === 'guided_measure') api.renderGuidePanel();
-      else if (getSession().stage === 'review') api.renderReview();
+      applyThemeAndSync({ redraw: true });
     });
     $('cfg-wake-lock')?.addEventListener('change', (ev) => {
       const on = Boolean(/** @type {HTMLInputElement} */ (ev.currentTarget).checked);

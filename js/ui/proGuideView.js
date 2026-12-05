@@ -1,6 +1,7 @@
 // @ts-check
 import { drawingLegendHtml } from './drawingLegend.js';
 import { drawingColor } from '../domain/drawingPalette.js';
+import { isLightThemeActive } from '../domain/fieldPrefs.js';
 import { contextHelpHtml } from './contextHelp.js';
 /**
  * View do Modo Profissional (percurso livre/sequencial): prévia da planta
@@ -70,9 +71,7 @@ const OPENING_TYPES = ['door', 'window', 'niche', 'curtain', 'sink', 'counter'];
  * @returns {'dark'|'sun'}
  */
 function currentSvgTheme() {
-  return typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
-    ? 'sun'
-    : 'dark';
+  return isLightThemeActive() ? 'sun' : 'dark';
 }
 
 /**

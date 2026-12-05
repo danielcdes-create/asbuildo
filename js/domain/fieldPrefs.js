@@ -9,8 +9,13 @@ const RESPONSIBLE_NAME_KEY = 'asbuildo_responsible_name_v1';
 const WAKE_LOCK_KEY = 'asbuildo_wake_lock_v1';
 const EXPERT_MODE_SUGGESTED_KEY = 'asbuildo_expert_mode_suggested_v1';
 const SUN_MODE_KEY = 'asbuildo_sun_mode_v1';
+export const THEME_MODE_KEY = 'asbuildo_theme_mode_v1';
 const ONBOARDING_DONE_KEY = 'asbuildo_onboarding_done_v1';
 export const LAST_BACKUP_AT_KEY = 'asbuildo_last_backup_at_v1';
+
+/** @typedef {'system'|'light'|'dark'} ThemeMode */
+/** @type {readonly ThemeMode[]} */
+export const THEME_MODES = Object.freeze(['system', 'light', 'dark']);
 
 /**
  * @param {Storage|null|undefined} store
@@ -146,6 +151,150 @@ export function setSunModeEnabled(on, store) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Normaliza o modo de tema escolhido pelo usuário (`system` | `light` | `dark`).
+ * @param {unknown} raw
+ * @returns {ThemeMode|null}
+ */
+export function normalizeThemeMode(raw) {
+  return raw === 'system' || raw === 'light' || raw === 'dark' ? raw : null;
+}
+
+/**
+ * Lê o modo de tema salvo (`system` | `light` | `dark`).
+ * Compatibilidade legada: quem já tinha `Modo sol` ativo sem preferência explícita de tema
+ * inicia em `'light'`; instalações novas sem preferência mantêm `'dark'` (padrão clássico do app)
+ * até o usuário alternar para `'system'` ou `'light'`.
+ * @param {Storage|null|undefined} [store]
+ * @returns {ThemeMode}
+ */
+export function getThemeMode(store) {
+  try {
+    const s = resolveStore(store);
+    const saved = normalizeThemeMode(s?.getItem(THEME_MODE_KEY));
+    if (saved) return saved;
+    if (s?.getItem(SUN_MODE_KEY) === '1') return 'light';
+    return 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+/**
+ * Persiste o modo de tema (`system` | `light` | `dark`).
+ * Ao escolher explicitamente `dark` ou `system`, desativa `sunMode` para que o
+ * modo sol de alto contraste não continue forçando tela branca por cima da escolha.
+ * @param {ThemeMode} mode
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function setThemeMode(mode, store) {
+  const clean = normalizeThemeMode(mode);
+  if (!clean) return false;
+  try {
+    const s = resolveStore(store);
+    if (!s) return false;
+    s.setItem(THEME_MODE_KEY, clean);
+    if (clean === 'dark' || clean === 'system') {
+      s.removeItem(SUN_MODE_KEY);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Próximo modo no botão rápido de alternância do topo (`system` → `light` → `dark` → `system`).
+ * @param {ThemeMode} current
+ * @returns {ThemeMode}
+ */
+export function nextThemeMode(current) {
+  if (current === 'system') return 'light';
+  if (current === 'light') return 'dark';
+  return 'system';
+}
+
+/**
+ * Detecta se o sistema operacional / navegador prefere tema escuro.
+ * @returns {boolean}
+ */
+export function systemPrefersDark() {
+  try {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Resolve o tema efetivo aplicado à interface e aos desenhos SVG.
+ * @param {{ themeMode?: ThemeMode, sunMode?: boolean, prefersDark?: boolean }} [opts]
+ * @returns {{ themeMode: ThemeMode, sunMode: boolean, effectiveTheme: 'light'|'dark', drawingTheme: 'sun'|'dark', metaThemeColor: string }}
+ */
+export function resolveEffectiveTheme(opts = {}) {
+  const sunMode = typeof opts.sunMode === 'boolean' ? opts.sunMode : isSunModeEnabled();
+  const themeMode = normalizeThemeMode(opts.themeMode) || getThemeMode();
+  const prefersDark =
+    typeof opts.prefersDark === 'boolean' ? opts.prefersDark : systemPrefersDark();
+  /** @type {'light'|'dark'} */
+  let effectiveTheme;
+  if (sunMode) effectiveTheme = 'light';
+  else if (themeMode === 'light') effectiveTheme = 'light';
+  else if (themeMode === 'dark') effectiveTheme = 'dark';
+  else effectiveTheme = prefersDark ? 'dark' : 'light';
+  const metaThemeColor = sunMode ? '#ffffff' : effectiveTheme === 'light' ? '#f8fafc' : '#0f1419';
+  return {
+    themeMode,
+    sunMode,
+    effectiveTheme,
+    drawingTheme: effectiveTheme === 'light' ? 'sun' : 'dark',
+    metaThemeColor,
+  };
+}
+
+/**
+ * Indica se a superfície ativa no DOM é clara (`Claro`, `Sistema` em modo claro ou `Modo sol`).
+ * Usado pelas vistas SVG para escolher a paleta de alto contraste sobre fundo claro (`'sun'`).
+ * @returns {boolean}
+ */
+export function isLightThemeActive() {
+  if (typeof document === 'undefined') return false;
+  return Boolean(
+    document.body?.classList.contains('sun-mode') ||
+    document.documentElement?.classList.contains('sun-mode') ||
+    document.documentElement?.dataset?.theme === 'light'
+  );
+}
+
+/**
+ * Aplica os atributos e classes de tema no documento (`<html>`, `<body>` e `<meta name="theme-color">`).
+ * @param {{ themeMode?: ThemeMode, sunMode?: boolean, prefersDark?: boolean }} [opts]
+ */
+export function applyDocumentTheme(opts = {}) {
+  const resolved = resolveEffectiveTheme(opts);
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    if (root) {
+      root.dataset.theme = resolved.effectiveTheme;
+      root.dataset.themeMode = resolved.themeMode;
+      root.classList.toggle('sun-mode', resolved.sunMode);
+    }
+    if (document.body) {
+      document.body.classList.toggle('sun-mode', resolved.sunMode);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', resolved.metaThemeColor);
+    }
+  }
+  return resolved;
 }
 
 /**

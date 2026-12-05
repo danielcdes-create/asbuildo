@@ -1,5 +1,6 @@
 // @ts-check
 import { drawingLegendHtml } from './drawingLegend.js';
+import { isLightThemeActive } from '../domain/fieldPrefs.js';
 import { infoTipPair } from './infoTips.js';
 import {
   readReviewSectionOpen,
@@ -248,9 +249,7 @@ function escapeHtml(s) {
  * @returns {'dark'|'sun'}
  */
 function currentSvgTheme() {
-  return typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
-    ? 'sun'
-    : 'dark';
+  return isLightThemeActive() ? 'sun' : 'dark';
 }
 
 /**

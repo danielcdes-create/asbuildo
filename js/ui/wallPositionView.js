@@ -1,4 +1,5 @@
 // @ts-check
+import { isLightThemeActive } from '../domain/fieldPrefs.js';
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
 import { infoTipPair } from './infoTips.js';
@@ -144,10 +145,7 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
 }
 /** @param {any} ctx @param {ReturnType<typeof resolveWallPosition>} box @param {number|null} wallHeight */
 function sideViewHtml(ctx, box, wallHeight, typeId, itemId = 'pos') {
-  const theme =
-    typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
-      ? 'sun'
-      : 'dark';
+  const theme = isLightThemeActive() ? 'sun' : 'dark';
   const color = drawingColor(typeId, theme);
   const y = box.base.z ?? box.target.z;
   const z = box.base.y ?? box.target.y;

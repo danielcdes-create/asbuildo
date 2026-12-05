@@ -1,7 +1,9 @@
 package com.asbuildo.app
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -17,6 +19,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 import org.json.JSONObject
@@ -64,9 +67,96 @@ class MainActivity : TauriActivity() {
         completeCreateDocumentRequest(result.resultCode, result.data?.data)
       }
     applyImmersiveFullscreen()
+    applySavedNativeTheme()
     super.onCreate(savedInstanceState)
     applyImmersiveFullscreen()
+    applySavedNativeTheme()
     wireWindowInsets()
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    applySavedNativeTheme()
+  }
+
+  private fun isSystemNightMode(): Boolean {
+    return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+      Configuration.UI_MODE_NIGHT_YES
+  }
+
+  /**
+   * Lê a preferência de tema persistida em SharedPreferences (com fallback de migração única
+   * em kv_store.json para quem atualizou da v2.2.3) para evitar flash escuro → claro na abertura.
+   */
+  fun readSavedThemePreference(): Pair<String, Boolean> {
+    val prefs = getSharedPreferences("asbuildo_ui_prefs", Context.MODE_PRIVATE)
+    var savedMode = prefs.getString("theme_mode", null)
+    var sunMode = prefs.getBoolean("sun_mode", false)
+    if (savedMode == null) {
+      runCatching {
+        val kvFile = File(filesDir, "kv_store.json")
+        if (kvFile.isFile) {
+          val obj = JSONObject(kvFile.readText(Charsets.UTF_8))
+          val kvMode = obj.optString("asbuildo_theme_mode_v1", "")
+          val kvSun = obj.optString("asbuildo_sun_mode_v1", "") == "1"
+          sunMode = kvSun
+          savedMode =
+            when (kvMode) {
+              "system", "light", "dark" -> kvMode
+              else -> if (kvSun) "light" else "dark"
+            }
+          prefs
+            .edit()
+            .putString("theme_mode", savedMode)
+            .putBoolean("sun_mode", sunMode)
+            .apply()
+        }
+      }
+    }
+    val mode =
+      when (savedMode) {
+        "system", "light", "dark" -> savedMode!!
+        else -> if (sunMode) "light" else "dark"
+      }
+    return Pair(mode, sunMode)
+  }
+
+  fun saveAndApplyThemePreference(mode: String?, sunMode: Boolean) {
+    val cleanMode =
+      when (mode) {
+        "system", "light", "dark" -> mode
+        else -> if (sunMode) "light" else "dark"
+      }
+    getSharedPreferences("asbuildo_ui_prefs", Context.MODE_PRIVATE)
+      .edit()
+      .putString("theme_mode", cleanMode)
+      .putBoolean("sun_mode", sunMode)
+      .apply()
+    applyNativeThemeChrome(cleanMode, sunMode)
+  }
+
+  fun applySavedNativeTheme() {
+    val (mode, sunMode) = readSavedThemePreference()
+    applyNativeThemeChrome(mode, sunMode)
+  }
+
+  fun applyNativeThemeChrome(mode: String, sunMode: Boolean) {
+    val effectiveLight =
+      sunMode ||
+        mode == "light" ||
+        (mode == "system" && !isSystemNightMode())
+    val bgHex =
+      when {
+        sunMode -> "#FFFFFF"
+        effectiveLight -> "#F8FAFC"
+        else -> "#0F1419"
+      }
+    val bgColor = Color.parseColor(bgHex)
+    window.decorView.setBackgroundColor(bgColor)
+    appWebView?.setBackgroundColor(bgColor)
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    controller.isAppearanceLightStatusBars = effectiveLight
+    controller.isAppearanceLightNavigationBars = effectiveLight
   }
 
   private val shellBackCallback = object : OnBackPressedCallback(true) {
@@ -334,7 +424,7 @@ class MainActivity : TauriActivity() {
     appWebView = webView
     shellBackCallback.remove()
     onBackPressedDispatcher.addCallback(this, shellBackCallback)
-    webView.setBackgroundColor(Color.parseColor("#0F1419"))
+    applySavedNativeTheme()
     val bridge = AsbuildoAndroidBridge(this, webView)
     bridge.updateSafeInsets(
       latestTopPx,

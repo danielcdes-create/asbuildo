@@ -1346,6 +1346,10 @@ const STATIC_STRINGS = {
   'chrome.saveStatus.error': { 'pt-BR': 'erro ao salvar', 'en-US': 'save error' },
   'chrome.settings': { 'pt-BR': 'Ajustes', 'en-US': 'Settings' },
   'chrome.settingsOpen': { 'pt-BR': 'Abrir ajustes', 'en-US': 'Open settings' },
+  'chrome.themeToggle': {
+    'pt-BR': 'Alternar tema (Escuro, Claro ou Sistema)',
+    'en-US': 'Switch theme (Dark, Light, or System)',
+  },
   'chrome.settingsBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
   'chrome.homeOpen': { 'pt-BR': 'Ver obras e cômodos', 'en-US': 'View properties and rooms' },
   'chrome.homeBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
@@ -1353,6 +1357,10 @@ const STATIC_STRINGS = {
   'chrome.noActiveEnv': { 'pt-BR': 'Sem ambiente', 'en-US': 'No room' },
   'chrome.progressShort': { 'pt-BR': '{done}/{total}', 'en-US': '{done}/{total}' },
   'settings.heading': { 'pt-BR': 'Ajustes', 'en-US': 'Settings' },
+  'settings.themeMode': { 'pt-BR': 'Aparência (tema)', 'en-US': 'Appearance (theme)' },
+  'settings.themeSystem': { 'pt-BR': 'Sistema', 'en-US': 'System' },
+  'settings.themeLight': { 'pt-BR': 'Claro', 'en-US': 'Light' },
+  'settings.themeDark': { 'pt-BR': 'Escuro', 'en-US': 'Dark' },
   'settings.nativeOta.heading': {
     'pt-BR': 'Aplicativo nativo e atualização OTA',
     'en-US': 'Native app & OTA updates',

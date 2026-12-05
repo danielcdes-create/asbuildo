@@ -1897,11 +1897,43 @@ body.expert-mode .step-didactic-extra {
    luz direta de obra. Redefine só os tokens de cor: o resto do CSS já lê
    essas variáveis em toda regra, então o tema muda inteiro sem editar
    nenhuma outra declaração. */
+/* Tema claro (Claro / Sistema em modo claro) e Modo sol (alto contraste + fonte maior).
+   A aplicação usa tokens CSS em todas as regras, então o tema muda integralmente sem flash. */
+html[data-theme='light'] {
+  background: #f8fafc;
+  color-scheme: light;
+  --bg: #f8fafc;
+  --surface: #f1f5f9;
+  --surface2: #e2e8f0;
+  --card: #ffffff;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #0052cc;
+  --accent-fill: #0047b3;
+  --accent-dim: #003d99;
+  --btn-primary-fg: #ffffff;
+  --ok: #0a7a3d;
+  --warn: #8a5200;
+  --danger: #b30000;
+  --status-pending-fg: #334155;
+  --status-pending-bg: rgba(51, 65, 85, 0.12);
+  --status-optional-fg: #0052cc;
+  --state-neutral: var(--status-pending-fg);
+  --state-active: var(--accent-fill);
+  --state-ok: var(--ok);
+  --state-warn: var(--warn);
+  --state-na: #475569;
+  --state-danger: var(--danger);
+}
+
+html.sun-mode,
 html:has(body.sun-mode) {
   background: #ffffff;
   color-scheme: light;
 }
 
+html.sun-mode,
 body.sun-mode {
   --bg: #ffffff;
   --surface: #f4f6f9;
@@ -1926,47 +1958,63 @@ body.sun-mode {
   --state-warn: var(--warn);
   --state-na: #475569;
   --state-danger: var(--danger);
+}
+
+body.sun-mode {
   font-size: 1.15rem;
 }
 
+html[data-theme='light'] .app-topbar,
 body.sun-mode .app-topbar {
-  background: var(--bg);
+  background: var(--card);
 }
 
+html[data-theme='light'] button.secondary,
 body.sun-mode button.secondary {
   color: var(--text);
 }
 
+html[data-theme='light'] button.danger,
 body.sun-mode button.danger {
   background: var(--danger);
   color: #ffffff;
 }
 
+html[data-theme='light'] .alert.error,
 body.sun-mode .alert.error {
   background: rgba(179, 0, 0, 0.08);
   border-color: var(--danger);
   color: #6b0000;
 }
 
+html[data-theme='light'] .alert.success,
 body.sun-mode .alert.success {
   background: rgba(10, 122, 61, 0.09);
   border-color: var(--ok);
   color: #064e27;
 }
 
+html[data-theme='light'] .alert.warn,
 body.sun-mode .alert.warn {
   background: rgba(138, 82, 0, 0.1);
   border-color: var(--warn);
   color: #5c3700;
 }
 
+html[data-theme='light'] .app-topbar-brand-btn,
+html[data-theme='light'] .app-topbar-context,
+html[data-theme='light'] .app-topbar-icon-btn,
 body.sun-mode .app-topbar-brand-btn,
 body.sun-mode .app-topbar-context,
 body.sun-mode .app-topbar-icon-btn {
   color: var(--text);
 }
 
-/* Ghost controls sit on --bg/--surface; keep explicit contrast rules in sun mode. */
+/* Ghost controls sit on --bg/--surface; keep explicit contrast rules in light and sun mode. */
+html[data-theme='light'] button.info-tip-btn:not([aria-expanded='true']),
+html[data-theme='light'] .pro-chip-add,
+html[data-theme='light'] .pro-chip-remove,
+html[data-theme='light'] .pro-item-remove-opening,
 body.sun-mode button.info-tip-btn:not([aria-expanded='true']),
 body.sun-mode .pro-chip-add,
 body.sun-mode .pro-chip-remove,
@@ -1974,13 +2022,49 @@ body.sun-mode .pro-item-remove-opening {
   color: var(--muted);
 }
 
+html[data-theme='light'] button.info-tip-btn[aria-expanded='true'],
 body.sun-mode button.info-tip-btn[aria-expanded='true'] {
   color: var(--btn-primary-fg);
   background: var(--accent-fill);
   border-color: var(--accent-fill);
 }
+
+html[data-theme='light'] .pro-chip-edit,
 body.sun-mode .pro-chip-edit {
   color: var(--accent);
+}
+
+.theme-mode-group {
+  display: grid;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.theme-mode-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.theme-mode-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.theme-mode-btn {
+  margin: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.theme-mode-btn[aria-checked='true'] {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+  border-color: var(--accent-fill);
 }
 
 .step-photo-actions {
@@ -6263,6 +6347,7 @@ input.sr-only[type='text'] {
   border-radius: 3px;
   background: var(--drawing-dark);
 }
+html[data-theme='light'] .drawing-color-legend span,
 .sun-mode .drawing-color-legend span {
   background: var(--drawing-sun);
 }
@@ -6271,6 +6356,7 @@ input.sr-only[type='text'] {
 .drawing-color-legend li span {
   --drawing-chip: var(--drawing-dark);
 }
+html[data-theme='light'] .drawing-color-legend li span,
 body.sun-mode .drawing-color-legend li span {
   --drawing-chip: var(--drawing-sun);
 }
@@ -7075,22 +7161,27 @@ dialog.app-modal::backdrop {
   flex: 1 1 8rem;
 }
 
+html[data-theme='light'] .photo-overlay-editor,
 body.sun-mode .photo-overlay-editor {
   background: var(--bg);
   color: var(--text);
 }
 
+html[data-theme='light'] .po-toolbar button,
 body.sun-mode .po-toolbar button {
   background: var(--surface2);
   color: var(--text);
   border-color: var(--border);
 }
 
+html[data-theme='light'] .po-toolbar button[aria-pressed='true'],
 body.sun-mode .po-toolbar button[aria-pressed='true'] {
   background: var(--accent-fill);
   color: var(--btn-primary-fg);
 }
 
+html[data-theme='light'] .po-status,
+html[data-theme='light'] .po-reference-note,
 body.sun-mode .po-status,
 body.sun-mode .po-reference-note {
   color: var(--muted);
@@ -7276,6 +7367,7 @@ body.sun-mode .po-reference-note {
   font-size: 0.74rem;
 }
 
+html[data-theme='light'] .review-filter-pill:not(.is-active) .review-filter-count,
 body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
   background: rgba(0, 0, 0, 0.08);
 }

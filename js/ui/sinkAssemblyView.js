@@ -1,4 +1,5 @@
 // @ts-check
+import { isLightThemeActive } from '../domain/fieldPrefs.js';
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
 import { infoTipPair } from './infoTips.js';
@@ -135,10 +136,7 @@ export function sinkAssemblyHtml(ctx, opening) {
 }
 
 function sinkReferenceSvg() {
-  const theme =
-    typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
-      ? 'sun'
-      : 'dark';
+  const theme = isLightThemeActive() ? 'sun' : 'dark';
   return `<svg class="sink-reference-svg" viewBox="0 0 380 240" role="img" aria-label="Esquema de identificação, sem escala. X parte da esquerda da pedra; Y parte do piso; Z parte da parede."><g fill="none" stroke="currentColor" stroke-width="2"><path stroke="${drawingColor('floor', theme)}" d="M30 209H360"/><path stroke="${drawingColor('counter', theme)}" d="M55 75H326V86H55Z"/><path stroke="${drawingColor('plumbing', theme)}" d="M151 86V113Q194 136 237 113V86 M196 125V161Q220 177 221 151"/><path stroke="${drawingColor('structure', theme)}" d="M76 87V150L122 87 M303 87V150L256 87 M211 163H236V209H211Z"/><path d="M55 209V180M55 209H106 M51 186L55 180L59 186 M100 205L106 209L100 213"/></g><g fill="currentColor" font-size="12" font-family="system-ui"><text x="55" y="68">Pedra</text><text x="180" y="103">Cuba</text><text x="79" y="167">MF-01</text><text x="280" y="167">MF-02</text><text x="159" y="150">Sifão</text><text x="239" y="191">Shaft</text><text x="43" y="225">0</text><text x="110" y="213">X →</text><text x="35" y="170">Y ↑</text><text x="45" y="23">Frente · olhando pelo interior</text><text x="45" y="42">Z: da parede para a frente da peça</text></g></svg>`;
 }
 

@@ -135,6 +135,30 @@ export async function tauriToggleFullscreen(force) {
 }
 
 /**
+ * Sincroniza o tema escolhido (`system` | `light` | `dark` + `sunMode`) com a camada nativa
+ * (Android SharedPreferences + fundo do WebView/Activity; Windows Tauri background/theme),
+ * eliminando flash inicial escuro/claro na reabertura do app.
+ * @param {'system'|'light'|'dark'} themeMode
+ * @param {boolean} sunMode
+ */
+export function syncNativeThemePreference(themeMode, sunMode) {
+  try {
+    const android = getAndroidBridge();
+    if (android && typeof android.setThemePreference === 'function') {
+      android.setThemePreference(themeMode, Boolean(sunMode));
+    }
+  } catch {
+    /* best-effort no Android */
+  }
+  if (isTauriNativeRuntime() && !isAndroidNativeApk()) {
+    void tauriInvoke('asbuildo_set_window_theme', {
+      mode: themeMode,
+      sunMode: Boolean(sunMode),
+    }).catch(() => {});
+  }
+}
+
+/**
  * @param {string} cmd
  * @param {Record<string, any>} [args]
  * @returns {Promise<any>}

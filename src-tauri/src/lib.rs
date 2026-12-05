@@ -23,7 +23,7 @@ use std::fs;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 #[cfg(not(mobile))]
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{window::Color, Theme, WebviewUrl, WebviewWindowBuilder};
 #[cfg(not(mobile))]
 use uuid::Uuid;
 
@@ -502,6 +502,52 @@ fn asbuildo_toggle_fullscreen(app: AppHandle, force: Option<bool>) -> Result<boo
     }
 }
 
+#[cfg(not(mobile))]
+fn apply_desktop_window_theme(window: &tauri::WebviewWindow, mode: &str, sun_mode: bool) {
+    let target_theme = if sun_mode || mode == "light" {
+        Some(Theme::Light)
+    } else if mode == "dark" {
+        Some(Theme::Dark)
+    } else {
+        None
+    };
+    let _ = window.set_theme(target_theme);
+    let effective_light = if sun_mode || mode == "light" {
+        true
+    } else if mode == "dark" {
+        false
+    } else {
+        matches!(window.theme(), Ok(Theme::Light))
+    };
+    let bg = if sun_mode {
+        Color(255, 255, 255, 255)
+    } else if effective_light {
+        Color(248, 250, 252, 255)
+    } else {
+        Color(15, 20, 25, 255)
+    };
+    let _ = window.set_background_color(Some(bg));
+}
+
+#[tauri::command]
+fn asbuildo_set_window_theme(
+    app: AppHandle,
+    mode: String,
+    sun_mode: bool,
+) -> Result<(), String> {
+    #[cfg(not(mobile))]
+    {
+        if let Some(window) = app.get_webview_window("main") {
+            apply_desktop_window_theme(&window, mode.trim(), sun_mode);
+        }
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (&app, &mode, sun_mode);
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -514,6 +560,21 @@ pub fn run() {
                 NativeLocalStore::new(data_dir)
                     .expect("falha ao inicializar NativeLocalStore do asbuildo-core"),
             );
+            #[cfg(not(mobile))]
+            if let Ok(kv) = store.load_all_kv() {
+                let sun_mode = kv
+                    .get("asbuildo_sun_mode_v1")
+                    .map(|v| v == "1")
+                    .unwrap_or(false);
+                let mode = kv
+                    .get("asbuildo_theme_mode_v1")
+                    .map(String::as_str)
+                    .filter(|m| matches!(*m, "system" | "light" | "dark"))
+                    .unwrap_or(if sun_mode { "light" } else { "dark" });
+                if let Some(window) = app.get_webview_window("main") {
+                    apply_desktop_window_theme(&window, mode, sun_mode);
+                }
+            }
             let http = NativeHttpBridge::new(store.clone())
                 .expect("falha ao inicializar NativeHttpBridge");
             let ble = NativeBleEngine::new();
@@ -552,6 +613,7 @@ pub fn run() {
             asbuildo_ota_check,
             asbuildo_ota_stage_apk,
             asbuildo_toggle_fullscreen,
+            asbuildo_set_window_theme,
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar aplicativo nativo Asbuildo");

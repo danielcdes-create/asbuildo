@@ -1,4 +1,5 @@
 // @ts-check
+import { isLightThemeActive } from '../domain/fieldPrefs.js';
 import { drawingColor } from '../domain/drawingPalette.js';
 import { sharedWallContacts } from '../domain/spatialElements.js';
 import { fitTransform, toSvg, escapeXml, fmtMm } from '../domain/floorPlanView.js';
@@ -113,10 +114,7 @@ export function surfaceContactsSvg(ctx, surface) {
       .join(' ');
   const contacts = ctx.spatial.horizontalContacts.filter((c) => c.surface === surface);
   const label = surface === 'floor' ? 'Piso · contatos no nível 0' : 'Teto alto · contatos';
-  const theme =
-    typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
-      ? 'sun'
-      : 'dark';
+  const theme = isLightThemeActive() ? 'sun' : 'dark';
   const groups = new Map();
   for (const contact of contacts) {
     if (!groups.has(contact.source.key)) groups.set(contact.source.key, []);

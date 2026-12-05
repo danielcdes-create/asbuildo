@@ -3,7 +3,9 @@ import { migrateLegacyMediaStorage } from './app/adapters/legacyMediaAdapter.js'
 import {
   bootstrapTauriNativeRuntime,
   isTauriNativeRuntime,
+  syncNativeThemePreference,
 } from './app/adapters/tauriNativeBridge.js';
+import { applyDocumentTheme } from './domain/fieldPrefs.js';
 /**
  * Asbuildo — composition root (ARCH-01).
  * Intake → medidas guiadas → revisão / export SI.
@@ -32,6 +34,8 @@ async function wire() {
   if (isTauriNativeRuntime()) {
     await bootstrapTauriNativeRuntime();
   }
+  const initialTheme = applyDocumentTheme();
+  syncNativeThemePreference(initialTheme.themeMode, initialTheme.sunMode);
   /** @type {ReturnType<typeof setTimeout> | null} */
   let bootTimer = null;
   try {

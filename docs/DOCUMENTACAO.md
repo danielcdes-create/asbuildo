@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.2.3 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.2.4 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -935,7 +935,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.3 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.4 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -1176,6 +1176,14 @@ asbuildo/
 - **Persistência de `"Manter referência"` e estilos em `3 · Revisar › Alertas`.** `acknowledgeReviewAlert` (`js/domain/measureField.js`) grava assinatura determinística (`alertAcknowledgedSignature` / `alertAcknowledgedAt`) em `MeasureEntry` sem sobrescrever `notes`, convertendo e reconhecendo em clique único também itens oriundos de `recollect` (`acceptSpreadMeasure`), ocultando `#review-alerts` quando zerado, sincronizando 1:1 o KPI `COM ALERTA` (`OK (ref. mantida)`) em `Medidas`, oferecendo *toast* com **Desfazer** e reativando o alerta automaticamente se leituras ou `designMm` forem alterados. O botão `"Descartar leitura"` passa a usar `ghost-danger btn-compact` (e `button.ghost` é definido em `css/styles.css`), removendo o fundo azul primário sólido da ação destrutiva.
 - **Auditoria e recalibração de tolerâncias em todas as famílias de coleta.** O limite prático de alerta de desaprumo (`WALL_PLUMB_LIMIT_MM_PER_M` / `WALL_PLUMB_LIMIT_ABS_MM`) passa de `2 mm/m` / `10 mm` para **`5 mm/m` (`1:200`) e `15 mm` por pano**, preservando nota técnica informativa de compensação/arremate a partir de `> 5 mm` sem abrir falso alerta em paredes residenciais usuais (ex.: `11 mm` em `2,62 m` = `4,2 mm/m`) e corrigindo a mensagem de `audit.js` quando `H` não é informado. Portas residenciais existentes (`door_N_width < 800 mm`) deixam de disparar `out_of_reference` sem `designMm` explícito. Os diagnósticos de afunilamento (`dim_width_taper`), variação de altura (`dim_height_variation`) e planicidade 3×3 (`geo_surface_flatness`) passam a exigir `> 5 mm` (`high >= 10 mm` na malha), e o fechamento retangular de 4 paredes em `perimeter.js` adota `max(15 mm, 3 × base)` por padrão, alinhado ao piso de `15 mm` do modo Profissional e preservando intacta a separação `DG08` (`15 mm` aquisição trena vs. `5 mm` verificação legada).
 - Android `arm64-v8a`, `versionCode 20203` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 60. Seletor de tema Escuro/Claro/Sistema e abertura sem flash na v2.2.4 (05/12/2026)
+
+- **Seletor `Sistema / Claro / Escuro` acessível no topo e em `Ajustes`.** Adicionado modelo de preferência `asbuildo_theme_mode_v1` (`'system' | 'light' | 'dark'`) em `js/domain/fieldPrefs.js`, botão rápido `#btn-theme-toggle` no cabeçalho (com toque `≥ 44×44 px` validado até `320 px`) e grupo segmentado acessível (`#cfg-theme-mode`, `role="radiogroup"`) em `Ajustes › Campo e tela` localizado em PT-BR/EN-US, mantendo `Modo sol` dedicado ao alto contraste + fonte `1.15rem` sob luz direta. O modo `Sistema` reage ao vivo a `prefers-color-scheme`, todas as vistas SVG seguem `isLightThemeActive()` e escolher `Escuro` ou `Sistema` limpa automaticamente eventual `Modo sol` legado.
+- **Eliminação completa do flash escuro → claro no boot (Web/PWA, Android e Windows).** Adicionado bootstrap síncrono pré-pintura `js/themeBoot.js` em `<head>` (externo para CSP `script-src 'self'` e precache PWA), sincronização nativa em `MainActivity.kt` / `AsbuildoAndroidBridge.kt` (`SharedPreferences` + migração automática única de `kv_store.json`, `values/colors.xml` e `values-night/colors.xml`, fundo de janela/`WebView` e barras do sistema) e em `src-tauri/src/lib.rs` (`asbuildo_set_window_theme` + aplicação no `setup` antes do primeiro frame desktop).
+- Android `arm64-v8a`, `versionCode 20204` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 
