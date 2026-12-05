@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Auditoria de sessão + catálogo: integra dados, corrige inconsistências sanáveis.
  * Chamada no hydrate e ao entrar na revisão.
@@ -68,7 +69,10 @@ const OPENING_DIAGONAL_RE = /^(?:pro_)?(door|window|cabinet_run)_(\d+)_diagonal_
  *   d1Mm: number|null,
  *   d2Mm: number|null,
  *   spreadMm: number|null,
+ *   spreadOk?: boolean|null,
  *   squareOk: boolean|null,
+ *   geometryStatus?: string,
+ *   hypothesis?: string,
  *   thresholdMm: number,
  *   d1Id: string,
  *   d2Id: string,
@@ -158,14 +162,14 @@ function titleForOpeningSquare(type, n) {
 /**
  * @typedef {{
  *   findings: AuditFinding[],
- *   session: object,
+ *   session: any,
  *   fixedCount: number,
  * }} AuditResult
  */
 
 /**
  * Normaliza e corrige uma sessão (medidas, scope, faces, aliases).
- * @param {object} session
+ * @param {any} session
  * @param {{ autoFix?: boolean, catalogSteps?: {id:string,kind?:string,defaultFace?:string|null}[] }} [opts]
  * @returns {AuditResult}
  */
@@ -214,7 +218,7 @@ export function auditAndRepairSession(session, opts = {}) {
     safeLegacyWidePhoto = null;
   }
   const rawMediaMeasures = s.measures && typeof s.measures === 'object' ? s.measures : {};
-  /** @type {Record<string, object>} */
+  /** @type {Record<string, any>} */
   const mediaSafeMeasures = {};
   for (const [key, entry] of Object.entries(rawMediaMeasures)) {
     if (!entry || typeof entry !== 'object') continue;
@@ -291,6 +295,7 @@ export function auditAndRepairSession(session, opts = {}) {
   // Migrate measure IDs
   const rawMeasures = s.measures && typeof s.measures === 'object' ? s.measures : {};
   const migration = migrateMeasureIdsDetailed(rawMeasures);
+  /** @type {Record<string, any>} */
   let measures = migration.measures;
   if (migration.changed) {
     fixedCount++;
@@ -314,11 +319,12 @@ export function auditAndRepairSession(session, opts = {}) {
   }
 
   // Repair each measure entry
-  /** @type {Record<string, object>} */
+  /** @type {Record<string, any>} */
   const repaired = {};
   for (const [key, entry] of Object.entries(measures)) {
     if (!entry || typeof entry !== 'object') continue;
-    const id = resolveCanonicalMeasureId(entry.id || key);
+    const id = resolveCanonicalMeasureId(/** @type {any} */ (entry).id || key);
+    /** @type {any} */
     let e = { ...entry, id };
 
     // Coerência status / N/A / recolecta
@@ -607,14 +613,14 @@ export function auditAndRepairSession(session, opts = {}) {
       s = { ...s, slopes: slopeNorm.slopes };
       if (slopeNorm.findings.length) {
         fixedCount += slopeNorm.findings.filter((f) => f.fixed).length;
-        findings.push(...slopeNorm.findings);
+        findings.push(.../** @type {AuditFinding[]} */ (slopeNorm.findings));
       } else if (beforeLen !== slopeNorm.slopes.length) {
         fixedCount++;
       }
     } else {
       for (const f of slopeNorm.findings) {
         if (f.code === 'slope_invalid_removed') {
-          findings.push({ ...f, fixed: false });
+          findings.push(/** @type {AuditFinding} */ ({ ...f, fixed: false }));
         } else if (!Array.isArray(s.slopes)) {
           findings.push({
             code: 'slopes_array',
@@ -708,7 +714,7 @@ export function auditAndRepairSession(session, opts = {}) {
     ...allFocusedProjectSteps(s),
   ];
   for (const id of Object.keys(measures)) {
-    const step = catalog.find((st) => st.id === id);
+    const step = catalog.find((st) => st && st.id === id);
     if (!step && !isCustomMeasureId(id)) {
       findings.push({
         code: 'orphan_measure',
@@ -860,6 +866,7 @@ export function auditAndRepairSession(session, opts = {}) {
   // Catálogo: steps sem módulo
   let unmapped = 0;
   for (const st of catalog) {
+    if (!st) continue;
     if (!STEP_MODULES[st.id] && !inferModuleFromId(st.id)) unmapped++;
   }
   if (unmapped > 0) {
@@ -921,7 +928,7 @@ export function listFloorLevelResults(measures, maxPairs) {
     Number.isFinite(entry.asBuiltMm)
       ? entry.asBuiltMm
       : null;
-  /** @type {object[]} */
+  /** @type {any[]} */
   const out = [];
   for (let n = 1; n <= cap; n++) {
     const h1 = activeVal(measures?.[`floor_level_${n}_h1`]);
@@ -969,7 +976,7 @@ export function listWallPlumbResults(measures, max) {
     Number.isFinite(entry.asBuiltMm)
       ? entry.asBuiltMm
       : null;
-  /** @type {object[]} */
+  /** @type {any[]} */
   const out = [];
   for (let n = 1; n <= cap; n++) {
     const dx = activeVal(measures?.[`wall_plumb_${n}_delta_x`]);

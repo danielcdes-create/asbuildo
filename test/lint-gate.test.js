@@ -3,6 +3,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { ESLint } from 'eslint';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
@@ -58,5 +59,28 @@ describe('lint gate (QA-03)', () => {
     );
     assert.notEqual(r.status, 0, 'esperava erro de tipo na fixture');
     assert.match(`${r.stdout}${r.stderr}`, /error TS/i);
+  });
+
+  it('100% dos módulos ESM em js/**/*.js e sw.js declaram // @ts-check', () => {
+    /** @param {string} dir @returns {string[]} */
+    function walkJs(dir) {
+      /** @type {string[]} */
+      const out = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkJs(full));
+        else if (entry.isFile() && entry.name.endsWith('.js')) out.push(full);
+      }
+      return out;
+    }
+    const files = [...walkJs(join(root, 'js')), join(root, 'sw.js')];
+    const missing = files
+      .filter((f) => {
+        const firstLine = readFileSync(f, 'utf8').split(/\r?\n/, 1)[0]?.trim();
+        return firstLine !== '// @ts-check';
+      })
+      .map((f) => f.slice(root.length + 1));
+    assert.ok(files.length >= 170, `esperava >=170 módulos ESM, encontrou ${files.length}`);
+    assert.deepEqual(missing, [], `arquivos sem // @ts-check: ${missing.join(', ')}`);
   });
 });

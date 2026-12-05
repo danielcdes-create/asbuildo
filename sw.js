@@ -1,10 +1,13 @@
+// @ts-check
 /**
  * Asbuildo — service worker offline-first, versionado pelo conteúdo da build.
  * Nunca cacheia /api/* (proxy xAI).
  */
-importScripts('./sw-precache.js');
+/** @type {any} */
+const sw = self;
+sw.importScripts('./sw-precache.js');
 
-const manifest = self.__ASBUILDO_PRECACHE;
+const manifest = sw.__ASBUILDO_PRECACHE;
 if (
   !manifest ||
   typeof manifest.version !== 'string' ||
@@ -15,8 +18,8 @@ if (
 }
 const CACHE_PREFIX = 'asbuildo-shell-';
 const CACHE = `${CACHE_PREFIX}${manifest.version}`;
-const PRECACHE = manifest.assets.map((asset) => new URL(asset, self.registration.scope).href);
-const INDEX_URL = new URL('./index.html', self.registration.scope).href;
+const PRECACHE = manifest.assets.map((asset) => new URL(asset, sw.registration.scope).href);
+const INDEX_URL = new URL('./index.html', sw.registration.scope).href;
 const INSTALL_CONCURRENCY = 16;
 
 async function fetchVerifiedPrecacheAssets() {
@@ -44,7 +47,7 @@ async function fetchVerifiedPrecacheAssets() {
   return responses;
 }
 
-self.addEventListener('install', (event) => {
+sw.addEventListener('install', (/** @type {any} */ event) => {
   // Legacy manifests use addAll's atomic download. Generated manifests also
   // verify every file before committing, rejecting stale or mixed deploys.
   event.waitUntil(
@@ -66,7 +69,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-self.addEventListener('activate', (event) => {
+sw.addEventListener('activate', (/** @type {any} */ event) => {
   event.waitUntil(
     caches
       .keys()
@@ -77,17 +80,18 @@ self.addEventListener('activate', (event) => {
             .map((key) => caches.delete(key))
         )
       )
-      .then(() => self.clients.claim())
+      .then(() => sw.clients.claim())
   );
 });
 
 const pendingReadiness = new Map();
+/** @type {Promise<boolean> | null} */
 let preparingUpdate = null;
 
 async function prepareAllClientsForUpdate() {
   const clients = (
-    await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  ).filter((client) => client.url.startsWith(self.registration.scope));
+    await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  ).filter((client) => client.url.startsWith(sw.registration.scope));
   const requestId = crypto.randomUUID();
   let complete;
   const ready = new Promise((resolve) => {
@@ -104,8 +108,8 @@ async function prepareAllClientsForUpdate() {
       return false;
     }
     const currentClients = (
-      await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    ).filter((client) => client.url.startsWith(self.registration.scope));
+      await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    ).filter((client) => client.url.startsWith(sw.registration.scope));
     const originalIds = new Set(clients.map((client) => client.id));
     if (
       currentClients.length !== originalIds.size ||
@@ -115,7 +119,7 @@ async function prepareAllClientsForUpdate() {
       return false;
     }
     for (const client of clients) client.postMessage({ type: 'RELOAD_AFTER_UPDATE', requestId });
-    await self.skipWaiting();
+    await sw.skipWaiting();
     return true;
   } finally {
     clearTimeout(timeout);
@@ -123,7 +127,7 @@ async function prepareAllClientsForUpdate() {
   }
 }
 
-self.addEventListener('message', (event) => {
+sw.addEventListener('message', (/** @type {any} */ event) => {
   if (event.data?.type === 'UPDATE_READY') {
     const pending = pendingReadiness.get(event.data.requestId);
     if (!pending || !pending.clients.has(event.source?.id)) return;
@@ -147,13 +151,13 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') {
     // Compatibility for an explicitly managed caller (including deployment
     // probes). The application itself uses the per-client readiness handshake.
-    event.waitUntil(self.skipWaiting());
+    event.waitUntil(sw.skipWaiting());
   }
 });
 
 async function navigationResponse(request) {
   const target = new URL(request.url);
-  const scope = new URL(self.registration.scope);
+  const scope = new URL(sw.registration.scope);
   if (target.pathname !== scope.pathname && target.pathname !== new URL(INDEX_URL).pathname) {
     return staticResponse(request);
   }
@@ -178,7 +182,7 @@ async function staticResponse(request) {
   return fetch(request);
 }
 
-self.addEventListener('fetch', (event) => {
+sw.addEventListener('fetch', (/** @type {any} */ event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
@@ -190,7 +194,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Nunca interceptar API (proxy IA / status) nem pacotes binários OTA
-  const scopePath = new URL(self.registration.scope).pathname.replace(/\/$/, '');
+  const scopePath = new URL(sw.registration.scope).pathname.replace(/\/$/, '');
   if (
     url.pathname === `${scopePath}/api` ||
     url.pathname.startsWith(`${scopePath}/api/`) ||

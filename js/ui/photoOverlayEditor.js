@@ -1,3 +1,4 @@
+// @ts-check
 import { setPhotoLibraryFlag } from '../domain/photoManagement.js';
 import {
   homography,
@@ -52,7 +53,7 @@ export function closePhotoOverlayEditors() {
 }
 
 /** Full-screen field editor. Only the byte-free overlay is saved after each gesture. */
-/** @param {{imageId:string,src:string,originalSrc?:string|null,originalImageId?:string|null,isAi?:boolean,getSession:Function,saveSession:Function,writerId:string,onReplace?:Function,onClose?:Function,onDownload?:((blob:Blob,name:string)=>Promise<any>|any)|null}} options */
+/** @param {{imageId:string,src:string,originalSrc?:string|null,originalImageId?:string|null,isAi?:boolean,getSession:Function,saveSession:Function,writerId:string,onReplace?:Function|null,onClose?:Function,onDownload?:((blob:Blob,name:string)=>Promise<any>|any)|null}} options */
 export async function openPhotoOverlayEditor({
   imageId,
   src,
@@ -81,22 +82,25 @@ export async function openPhotoOverlayEditor({
       'A imagem mudou de resolução. Preserve a original e importe a substituta como nova foto.'
     );
   const originalImage = originalSrc ? new Image() : null;
-  if (originalImage) {
+  if (originalImage && originalSrc) {
     originalImage.src = originalSrc;
     await originalImage.decode();
   }
   let rasterKey = '',
-    displaySrc = src,
-    alignedSrc = null;
+    displaySrc = src;
+  /** @type {string|null} */
+  let alignedSrc = null;
   let alignmentPoints = [];
+  /** @type {any} */
   let failedEdit = null;
   let tool = 'hand',
     pending = [],
     busy = false,
     closed = false,
     zoom = 1,
-    pan = { x: 0, y: 0 },
-    gesture = null;
+    pan = { x: 0, y: 0 };
+  /** @type {any} */
+  let gesture = null;
   const undo = [],
     redo = [],
     pointers = new Map(),
@@ -141,6 +145,7 @@ export async function openPhotoOverlayEditor({
   function say(text) {
     status.textContent = tr(text);
   }
+  /** @param {string} label @param {Function} fn @param {HTMLElement} [parent] */
   function button(label, fn, parent = toolbar) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -156,7 +161,7 @@ export async function openPhotoOverlayEditor({
     try {
       await fn();
     } catch (e) {
-      if (!closed) say(systemError(e.message, loc()));
+      if (!closed) say(systemError(e instanceof Error ? e.message : String(e), loc()));
     }
     render();
   }
@@ -165,6 +170,7 @@ export async function openPhotoOverlayEditor({
     if (s.id !== sessionId) throw new Error('O cômodo mudou. Reabra a foto no cômodo de origem.');
     return s;
   }
+  /** @param {any} next @param {boolean} [track] @param {any} [pointState] */
   async function persist(next, track = true, pointState = null) {
     const before = { overlay: copy(overlay), points: copy(current().surveyPoints || {}) };
     busy = true;
@@ -263,7 +269,7 @@ export async function openPhotoOverlayEditor({
       /* ignore */
     }
     dialog.remove();
-    if (opener?.isConnected) opener.focus?.();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus?.();
     onClose();
   }
   button('Concluir', close, head);
@@ -297,7 +303,7 @@ export async function openPhotoOverlayEditor({
       link.href = url;
       link.download = fileName;
       link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
+      /** @type {any} */ (setTimeout(() => URL.revokeObjectURL(url), 4000))?.unref?.();
     },
     head
   );
@@ -462,7 +468,7 @@ export async function openPhotoOverlayEditor({
     button(
       'Alinhar pelas calibrações',
       async () => {
-        const parent = current().photoOverlays?.[originalImageId];
+        const parent = originalImageId ? current().photoOverlays?.[originalImageId] : null;
         if (
           !parent ||
           parent.calibration?.kind !== 'wall-plane' ||
@@ -564,12 +570,14 @@ export async function openPhotoOverlayEditor({
   );
   adjustHead.append(adjustLabel, makeInfoTipBtn(adjustHelpId, tr('Lente ultra-wide / tons HDR')));
   adjustments.append(adjustSummary, adjustHead, explanation);
-  for (const [name, tone] of [
+  /** @type {Array<[string, { exposure: number, shadows: number, highlights: number }]>} */
+  const tonePresets = [
     ['Tons originais', { exposure: 0, shadows: 0, highlights: 0 }],
     ['Detalhes em sombra', { exposure: 0.2, shadows: 0.6, highlights: 0 }],
     ['Conter realces HDR', { exposure: -0.3, shadows: 0.3, highlights: 0.6 }],
     ['Foto contra luz', { exposure: 0.4, shadows: 0.5, highlights: 0.5 }],
-  ])
+  ];
+  for (const [name, tone] of tonePresets)
     button(name, () => persist({ ...overlay, tone }), adjustments);
   const sliders = {};
   for (const [key, label, min, max, step] of [
@@ -753,6 +761,7 @@ export async function openPhotoOverlayEditor({
     if (['pin', 'text'].includes(tool)) {
       const pixel = toSource(p);
       const next = addOverlayAnnotation(overlay, tool, [pixel], note.value, writerId);
+      /** @type {any} */
       let pointState = null;
       if (tool === 'pin' && calibrationValid()) {
         const observed = observePhotoPoint(current(), overlay, pixel, writerId, {
@@ -760,7 +769,7 @@ export async function openPhotoOverlayEditor({
         });
         pointState = observed.surveyPoints;
         const id = Object.keys(next.annotations).find((id) => !overlay.annotations[id]);
-        next.annotations[id].pointId = observed.pointId;
+        if (id) next.annotations[id].pointId = observed.pointId;
       }
       await persist(next, true, pointState);
       pending = [];
@@ -963,7 +972,7 @@ export async function openPhotoOverlayEditor({
     const mode = originalSrc ? comparison.value : 'croqui';
     stage.classList.toggle('po-side', mode === 'side');
     originalPane.toggleAttribute('hidden', mode !== 'side');
-    if (mode === 'side') {
+    if (mode === 'side' && originalImage) {
       originalPane.setAttribute(
         'viewBox',
         `0 0 ${originalImage.naturalWidth} ${originalImage.naturalHeight}`

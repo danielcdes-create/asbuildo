@@ -570,6 +570,17 @@ export function buildTechnicalDiagnostics(session, steps = null) {
   const sevRank = { high: 0, medium: 1, low: 2, info: 3 };
   findings.sort((a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9));
 
+  // Envelopes físicos e conservadores de projeto (independentes da assinatura de aprovação)
+  const physicalEnvelopes =
+    geo.envelopes && typeof geo.envelopes === 'object'
+      ? {
+          applicable: geo.envelopes.applicable,
+          observedDimensional: geo.envelopes.observedDimensional,
+          reconstructedGeometric: geo.envelopes.reconstructedGeometric,
+          conservativeDesign: geo.envelopes.conservativeDesign,
+        }
+      : geo.envelopes;
+
   const serializeDigest = (completenessObj, readinessStatusVal, findingsList) =>
     JSON.stringify({
       ruleVersion: TECHNICAL_DIAGNOSTICS_RULE_VERSION,
@@ -579,7 +590,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       projectId: project?.id || 'whole',
       completeness: completenessObj,
       readinessStatus: readinessStatusVal,
-      envelopes: geo.envelopes,
+      envelopes: physicalEnvelopes,
       measures: resolvedList.map((m) => [
         m.measurementId,
         m.observations,
@@ -620,7 +631,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     session.aiDiagnostics.inputHash !== inputHash &&
     (session.aiDiagnostics.surveyRevision ?? 1) === (session?.surveyRevision ?? 1)
   ) {
-    const legacySerialize = (compObj, readyStr, resArr, findArr) =>
+    const legacySerialize = (compObj, readyStr, resArr, findArr, envObj = geo.envelopes) =>
       deterministicHashHex(
         JSON.stringify({
           ruleVersion: TECHNICAL_DIAGNOSTICS_RULE_VERSION,
@@ -630,7 +641,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
           projectId: project?.id || 'whole',
           completeness: compObj,
           readinessStatus: readyStr,
-          envelopes: geo.envelopes,
+          envelopes: envObj,
           measures: resArr.map((m) => [
             m.measurementId,
             m.observations,
@@ -648,7 +659,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
         })
       );
     legacyCompatibleHashes.push(
-      legacySerialize(geo.completeness, geo.readiness.status, resolvedList, findings)
+      legacySerialize(geo.completeness, geo.readiness.status, resolvedList, findings, geo.envelopes)
     );
     if (session?.technicalReviewStatus === 'approved_for_declared_purpose') {
       const preSession = {
@@ -668,7 +679,8 @@ export function buildTechnicalDiagnostics(session, steps = null) {
           preDiag.geometricIntelligence.completeness,
           preDiag.geometricIntelligence.readiness.status,
           preResolved,
-          preDiag.findings
+          preDiag.findings,
+          preDiag.geometricIntelligence.envelopes
         )
       );
     }

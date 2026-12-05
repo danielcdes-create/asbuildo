@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `npm run gen:guia-campo-pdf` (`python scripts/gen-guia-campo-pdf.py`).  
-**Atualizado:** 2026-12-04 (`v2.2.0`). A coleta usa o fluxo profissional unificado (percurso de paredes no cômodo ou lista focalizada no alvo). Aquisição e verificação têm critérios separados; dados conflitantes ficam pendentes; atualização do app preserva rascunhos em todas as abas. M02, M03 e M04 históricos preservados.
+**Atualizado:** 2026-12-05 (`v2.2.1`). A coleta usa o fluxo profissional unificado (percurso de paredes no cômodo ou lista focalizada no alvo). Aquisição e verificação têm critérios separados; dados conflitantes ficam pendentes; documentos congelados podem abrir `Nova revisão (v2)` mantendo o histórico da revisão anterior; atualização do app preserva rascunhos em todas as abas. M02, M03 e M04 históricos preservados.
 
 ---
 

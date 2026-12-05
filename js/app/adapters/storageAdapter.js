@@ -125,7 +125,7 @@ export function createStorageAdapter(deps = {}) {
         };
       } catch (cause) {
         return {
-          ok: false,
+          ok: /** @type {false} */ (false),
           error:
             cause instanceof Error
               ? cause.message

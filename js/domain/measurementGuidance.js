@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Versioned teaching catalog. Keys describe the field's geometry and object;
  * repeated instances use the same geometry with their own station or origin.
@@ -276,6 +277,7 @@ export function measurementGuidance(step, face = 'int') {
   if (step.kind !== 'measure') return null;
   const id = resolveCanonicalMeasureId(step.id);
   const [source, object, key] = (step.guidanceKey || '').split('/');
+  /** @type {VisualField|null} */
   let visual = null;
   if (step.sinkFieldKey && step.sinkComponentKind) {
     const local = step.sinkFieldKey;

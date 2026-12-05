@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Controller testável: rascunho do intake (debounce + dirty fields).
  */
@@ -26,6 +27,7 @@ export function createIntakeDraftController(store, deps) {
   /** @type {ReturnType<typeof setTimeout>|null} */
   let intakePersistTimer = null;
 
+  /** @param {string | null} [fieldId] */
   function syncIntakeFormToSession(fieldId = null) {
     const state = store.getState();
     let session = state.session;

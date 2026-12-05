@@ -1,3 +1,4 @@
+// @ts-check
 import { projectSurveyPoints } from '../../domain/surveyPoints.js';
 import { composePhotoOverlayCanvas } from '../../ui/photoOverlayExport.js';
 import { dimensionPresentation } from '../../domain/photoDimensions.js';
@@ -31,7 +32,7 @@ export async function downloadMeasurementBlob(blob, name) {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
+  /** @type {any} */ (setTimeout(() => URL.revokeObjectURL(url), 4000))?.unref?.();
   return { ok: true };
 }
 export async function composeMeasurementPhoto(
@@ -72,6 +73,7 @@ export async function composeMeasurementPhoto(
     const canvas = document.createElement('canvas');
     canvas.width = asset.width;
     const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Contexto 2D indisponível.');
     const fontSize = Math.max(16, Math.max(asset.width, asset.height) * 0.018);
     const caption = `${asset.kind === 'imagine' ? 'Croqui ilustrativo gerado por IA. ' : ''}Cotas provenientes de medições de campo; imagem sem escala. As-built / seguro conforme rótulo. ${new Date().toISOString().slice(0, 10)}. ${omitted ? omitted + ' cota(s) omitida(s).' : ''}`;
     ctx.font = `${fontSize}px sans-serif`;

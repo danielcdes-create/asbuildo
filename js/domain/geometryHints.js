@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Dicas geométricas de campo (D-G2 / D-G3 / D-G5).
  * Só usa asBuiltMm reais — nunca inventa cotas.
@@ -103,6 +104,7 @@ export function deriveRoomExtents(session) {
       wallsByNumber.set(n, { id, mm: m.asBuiltMm });
     }
   }
+  /** @type {number|null} */
   let widthMm = null;
   /** @type {string|undefined} */
   let widthSrc;
@@ -130,6 +132,7 @@ export function deriveRoomExtents(session) {
     }
   }
 
+  /** @type {number|null} */
   let lengthMm = null;
   /** @type {string|undefined} */
   let lengthSrc;
@@ -308,7 +311,11 @@ export function previewFloorPairLevelness(session, pairNOrStepId) {
     };
   }
 
-  const result = computeFloorLevelness(h1, h2, L);
+  const result = computeFloorLevelness(
+    /** @type {number} */ (h1),
+    /** @type {number} */ (h2),
+    /** @type {number} */ (L)
+  );
   const previewLine = result.ok
     ? `Par piso ${pairN}: Δh ${result.deltaHMm} mm · i = ${result.percent}% · ${result.ratioLabel} · θ ≈ ${result.degrees}°`
     : `Par piso ${pairN}: ${result.reason || 'não calculável'}`;

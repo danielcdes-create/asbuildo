@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Arquivo de sessão Asbuildo (.json) + helpers de storage local.
  * Formato versionado, reimportável em qualquer browser com o app.
@@ -56,7 +57,7 @@ export function normalizeDeletedMedia(value) {
 }
 
 /** Aplica somente exclusões explícitas; lista ausente/vazia nunca exclui mídia.
- * @param {object|null|undefined} session
+ * @param {Record<string, any>|null|undefined} session
  * @param {unknown} deletedMedia
  */
 export function applyDeletedMedia(session, deletedMedia) {
@@ -105,7 +106,7 @@ export function applyDeletedMedia(session, deletedMedia) {
  * Monta o payload do arquivo de sessão (o que o usuário baixa/envia).
  * @param {import('./session.js').Session} session
  * @param {{ includePhoto?: boolean, keepPhotoMeta?: boolean }} [opts]
- * @returns {object}
+ * @returns {Record<string, any>}
  */
 export function buildSessionFile(session, opts = {}) {
   // Privacidade por padrão: mídia só entra mediante escolha explícita.
@@ -160,7 +161,7 @@ export function buildSessionFile(session, opts = {}) {
 /**
  * Envelope keepPhotoMeta (ids com dataUrl vazio) ou anexos com id.
  * Lista vazia = bytes omitidos / cota — não é exclusão.
- * @param {object|null|undefined} session
+ * @param {Record<string, any>|null|undefined} session
  */
 export function sessionListsMediaMeta(session) {
   if (!session || typeof session !== 'object') return false;
@@ -184,8 +185,8 @@ export function shouldPruneStoredMedia(rawSession, opts = {}) {
 }
 
 /**
- * @param {object|null|undefined} incoming
- * @param {Map<string, object>} prevById
+ * @param {Record<string, any>|null|undefined} incoming
+ * @param {Map<string, Record<string, any>>} prevById
  */
 function restorePhotoBytes(incoming, prevById, keepPhotoMeta = false) {
   if (!incoming || typeof incoming !== 'object') return null;
@@ -206,14 +207,14 @@ function restorePhotoBytes(incoming, prevById, keepPhotoMeta = false) {
  * @param {unknown} previousList
  */
 function mergePhotoList(incomingList, previousList, keepUnlisted = false, keepPhotoMeta = false) {
-  /** @type {Map<string, object>} */
+  /** @type {Map<string, Record<string, any>>} */
   const prevById = new Map();
   if (Array.isArray(previousList)) {
     for (const p of previousList) {
       if (p && typeof p === 'object' && typeof p.id === 'string' && p.id) prevById.set(p.id, p);
     }
   }
-  /** @type {object[]} */
+  /** @type {Record<string, any>[]} */
   const out = [];
   const incoming = Array.isArray(incomingList) ? incomingList : [];
   const incomingIds = new Set(incoming.map((p) => p?.id).filter(Boolean));
@@ -233,8 +234,8 @@ function mergePhotoList(incomingList, previousList, keepUnlisted = false, keepPh
 }
 
 /**
- * @param {object|null|undefined} incomingMeasures
- * @param {object|null|undefined} previousMeasures
+ * @param {Record<string, any>|null|undefined} incomingMeasures
+ * @param {Record<string, any>|null|undefined} previousMeasures
  * @param {boolean} prune
  */
 function mergeMeasureAttachments(
@@ -246,7 +247,7 @@ function mergeMeasureAttachments(
 ) {
   const inc = incomingMeasures && typeof incomingMeasures === 'object' ? incomingMeasures : {};
   const prev = previousMeasures && typeof previousMeasures === 'object' ? previousMeasures : {};
-  /** @type {Record<string, object>} */
+  /** @type {Record<string, any>} */
   const out = { ...inc };
   if (keepUnlisted) {
     for (const [stepId, entry] of Object.entries(prev)) {
@@ -271,7 +272,7 @@ function mergeMeasureAttachments(
       };
       continue;
     }
-    /** @type {Map<string, object>} */
+    /** @type {Map<string, Record<string, any>>} */
     const prevById = new Map();
     for (const a of prevAtt) {
       if (a && typeof a === 'object' && typeof a.id === 'string' && a.id) prevById.set(a.id, a);
@@ -290,8 +291,8 @@ function mergeMeasureAttachments(
 /**
  * Restaura JPEG já gravado em stubs keepPhotoMeta; sem prune, lista vazia
  * não apaga mídia (cota / auto-sync).
- * @param {object|null|undefined} incoming
- * @param {object|null|undefined} previous
+ * @param {Record<string, any>|null|undefined} incoming
+ * @param {Record<string, any>|null|undefined} previous
  * @param {{ prune?: boolean, merge?: boolean, keepPhotoMeta?: boolean }} [opts]
  */
 export function mergeStoredSessionMedia(incoming, previous, opts = {}) {
@@ -517,13 +518,18 @@ export function parseLibraryBackup(raw) {
  * Valida e hidrata um JSON de arquivo de sessão (ou sessão crua legada).
  * @param {string|object} raw
  * @returns {{ ok: true, session: import('./session.js').Session, meta: object }
- *          | { ok: false, error: string }}
+ *          | { ok: false, error: string, code?: string }}
  */
 export function parseSessionFile(raw) {
   try {
-    return parseSessionFileChecked(raw);
+    return /** @type {any} */ (parseSessionFileChecked(raw));
   } catch (error) {
-    return { ok: false, error: error.message, code: error.code || 'INVALID_SESSION' };
+    const err = /** @type {any} */ (error);
+    return {
+      ok: false,
+      error: err?.message || String(error),
+      code: err?.code || 'INVALID_SESSION',
+    };
   }
 }
 function parseSessionFileChecked(raw) {

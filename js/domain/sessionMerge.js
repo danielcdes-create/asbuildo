@@ -606,6 +606,29 @@ export function mergeSessionBodies(base, other, opts = {}) {
   for (const panel of [...(base.ceilingPanels || []), ...(other.ceilingPanels || [])])
     if (removedPanels.includes(panel.id))
       for (const id of panelMeasureIds(panel)) delete measures[id];
+  const mergedSurveyRevision = Math.max(
+    typeof primaryFields.surveyRevision === 'number' ? primaryFields.surveyRevision : 1,
+    typeof secondaryFields.surveyRevision === 'number' ? secondaryFields.surveyRevision : 1
+  );
+  const mergedDocumentRevisionsMap = new Map();
+  for (const rev of [
+    ...(Array.isArray(secondaryFields.documentRevisions) ? secondaryFields.documentRevisions : []),
+    ...(Array.isArray(primaryFields.documentRevisions) ? primaryFields.documentRevisions : []),
+  ]) {
+    if (rev && typeof rev === 'object') {
+      const key = rev.id || `rev_${rev.surveyRevision ?? mergedDocumentRevisionsMap.size}`;
+      mergedDocumentRevisionsMap.set(key, rev);
+    }
+  }
+  const mergedDocumentRevisions = Array.from(mergedDocumentRevisionsMap.values());
+  const rawFabApproval = Object.prototype.hasOwnProperty.call(primaryFields, 'fabricationApproval')
+    ? primaryFields.fabricationApproval
+    : secondaryFields.fabricationApproval || null;
+  const mergedFabApproval =
+    rawFabApproval && rawFabApproval.surveyRevision === mergedSurveyRevision
+      ? rawFabApproval
+      : null;
+
   const projectState = mergeProjectState(base, other, { ...primaryFields, measures });
   const mergedRaw = {
     ...base,
@@ -683,15 +706,26 @@ export function mergeSessionBodies(base, other, opts = {}) {
       typeof primaryFields.finishedFloorStatus === 'string'
         ? primaryFields.finishedFloorStatus
         : secondaryFields.finishedFloorStatus,
-    surveyRevision:
-      typeof primaryFields.surveyRevision === 'number'
-        ? primaryFields.surveyRevision
-        : secondaryFields.surveyRevision,
+    surveyRevision: mergedSurveyRevision,
+    documentStatus: primaryFields.documentStatus ?? secondaryFields.documentStatus,
+    technicalReviewStatus:
+      primaryFields.technicalReviewStatus ?? secondaryFields.technicalReviewStatus,
+    frozenRevisionId: Object.prototype.hasOwnProperty.call(primaryFields, 'frozenRevisionId')
+      ? primaryFields.frozenRevisionId
+      : (secondaryFields.frozenRevisionId ?? null),
+    frozenIssuedAt: Object.prototype.hasOwnProperty.call(primaryFields, 'frozenIssuedAt')
+      ? primaryFields.frozenIssuedAt
+      : (secondaryFields.frozenIssuedAt ?? null),
+    frozenSnapshot: Object.prototype.hasOwnProperty.call(primaryFields, 'frozenSnapshot')
+      ? primaryFields.frozenSnapshot
+      : (secondaryFields.frozenSnapshot ?? null),
+    previousFrozenRevision:
+      primaryFields.previousFrozenRevision || secondaryFields.previousFrozenRevision || null,
+    documentRevisions: mergedDocumentRevisions,
     completenessStatus: primaryFields.completenessStatus || secondaryFields.completenessStatus,
     surveyedAt: primaryFields.surveyedAt || secondaryFields.surveyedAt,
     aiDiagnostics: primaryFields.aiDiagnostics || secondaryFields.aiDiagnostics || null,
-    fabricationApproval:
-      primaryFields.fabricationApproval || secondaryFields.fabricationApproval || null,
+    fabricationApproval: mergedFabApproval,
     unitWarnings: [...new Set([...(base.unitWarnings || []), ...(other.unitWarnings || [])])],
   };
 

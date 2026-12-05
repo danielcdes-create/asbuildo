@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Tratamento de 3 leituras — as-built real + dimensionamento seguro.
  *
@@ -35,8 +36,8 @@ import { SAMPLE_SPATIAL, spatialNeedsRecollect } from './sampleStrategy.js';
  */
 
 /**
- * @typedef {{ ok: true, needsRecollect: false, suspectSpread: boolean, reason?: string, sampleMode?: 'repeat'|'spatial', variationExpected?: boolean } & TripleStats
- *          | { ok: false, needsRecollect: true, suspectSpread: boolean, reason: string, finalMm: null, asBuiltMm: null, safeMm: null, minMm: number|null, maxMm: number|null, meanMm: number|null, medianMm: number|null, spreadMm: number, readingsMm: number[], usedMedianForOutlier: boolean, toleranceMm: number, outlierGapMm: number, sampleMode?: 'repeat'|'spatial', variationExpected?: boolean }} TripleResult
+ * @typedef {{ ok: true, needsRecollect: false, suspectSpread: boolean, reason?: string, sampleMode?: 'repeat'|'spatial', variationExpected?: boolean, stdDevMm?: number } & TripleStats
+ *          | { ok: false, needsRecollect: true, suspectSpread: boolean, reason: string, finalMm: null, asBuiltMm: null, safeMm: number|null, minMm: number|null, maxMm: number|null, meanMm: number|null, medianMm: number|null, spreadMm: number, stdDevMm?: number, readingsMm: number[], usedMedianForOutlier: boolean, toleranceMm: number, outlierGapMm: number, sampleMode?: 'repeat'|'spatial', variationExpected?: boolean }} TripleResult
  */
 
 /** Spread acima deste valor → alerta de recoleta (possível erro de leitura). */
@@ -127,7 +128,7 @@ export function hasClearOutlier(sorted, outlierGapMm = DEFAULT_OUTLIER_GAP_MM) {
  */
 export function computeSampleStdDev(values) {
   const finite = (Array.isArray(values) ? values : []).filter(
-    (v) => typeof v === 'number' && Number.isFinite(v)
+    /** @returns {v is number} */ (v) => typeof v === 'number' && Number.isFinite(v)
   );
   if (finite.length < 2) return null;
   const mean = finite.reduce((acc, v) => acc + v, 0) / finite.length;

@@ -1,3 +1,4 @@
+// @ts-check
 import { applyDeletedMedia } from './sessionFile.js';
 import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
 import {
@@ -172,13 +173,15 @@ export function reconcileSessionRevision(base, local, remote) {
     inContext(remote)
   );
   const reconciled = hydrateSession(
-    applyDeletedMedia(
-      {
-        ...merged,
-        ...revMerged,
-        ...mergeEvidencePhotos(base, local, remote),
-      },
-      [...(local.mediaTombstones || []), ...(remote.mediaTombstones || [])]
+    /** @type {Partial<import('./session.js').Session>} */ (
+      applyDeletedMedia(
+        {
+          ...merged,
+          ...revMerged,
+          ...mergeEvidencePhotos(base, local, remote),
+        },
+        [...(local.mediaTombstones || []), ...(remote.mediaTombstones || [])]
+      )
     )
   );
   const changed = ['measures', 'measureConflicts', 'datum', 'workCondition', 'proSequence'].some(

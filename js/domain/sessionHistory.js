@@ -1,3 +1,4 @@
+// @ts-check
 import { serializeLocalMedia, restoreLocalMedia } from './localMediaCodec.js';
 /**
  * Snapshots leves de sessão (D-S3 / DATA-04) — histórico local e Central de recuperação.
@@ -130,7 +131,7 @@ export function describeSnapshotReason(reason) {
  * @returns {SnapshotSummary}
  */
 function summarizeSnapshot(snap) {
-  const measures = snap?.session?.measures || {};
+  const measures = /** @type {any} */ (snap?.session)?.measures || {};
   const measureCount =
     typeof snap.measureCount === 'number' ? snap.measureCount : Object.keys(measures).length;
   return {
@@ -298,6 +299,7 @@ export function deleteSessionSnapshot(snapshotId, store) {
   }
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível' };
+  /** @type {[string, string|null][]} */
   const before = [DELETED_SNAPSHOTS_KEY, PENDING_DELETED_SNAPSHOTS_KEY].map((key) => [
     key,
     local.getItem(key),

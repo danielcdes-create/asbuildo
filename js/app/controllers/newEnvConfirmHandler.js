@@ -1,3 +1,4 @@
+// @ts-check
 import { createFieldConfirmGuard } from './fieldConfirmGuard.js';
 
 /**
@@ -36,8 +37,9 @@ export function createNewEnvConfirmHandler(options) {
     const created = options.create(name, options.getCreateOpts?.() || {});
     if (created && created.ok === false) {
       guard.clear();
-      options.onCreateFailed?.(created);
-      return created;
+      const failed = { ...created, ok: /** @type {const} */ (false) };
+      options.onCreateFailed?.(failed);
+      return failed;
     }
     options.onSuccess?.(created || { ok: true });
     // Keep the busyMs window. Do not clear() — that would let a second

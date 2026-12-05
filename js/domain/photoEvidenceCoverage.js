@@ -1,3 +1,4 @@
+// @ts-check
 import { normalizeAttachments } from './session.js';
 import { listWidePhotos } from './sessionPhotos.js';
 import { buildFieldPhotoGuidance } from './fieldPhotoGuidance.js';
@@ -20,7 +21,7 @@ function isCollected(entry) {
  * they never turn an estimate into a measurement or validate geometry.
  * Includes direct step attachments, bound wide photos, reusable evidencePhotoIds/evidenceLinks,
  * and vector overlay annotations bound to measureId (§23).
- * @param {object} session
+ * @param {any} session
  * @param {{id:string,title?:string,how?:string}[]} steps
  */
 export function buildPhotoEvidenceCoverage(session, steps = []) {
@@ -61,6 +62,7 @@ export function buildPhotoEvidenceCoverage(session, steps = []) {
       attachmentCount: photoCount,
       dimensionCount: dimCount,
     });
+    /** @type {'required'|'recommended'|'covered'|null} */
     let state = null;
     let detail = '';
     if (entry.status === 'unmeasured' && photoCount === 0) {

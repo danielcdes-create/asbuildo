@@ -1,3 +1,4 @@
+// @ts-check
 import { uiText } from '../domain/uiSystemText.js';
 
 /** @typedef {NonNullable<ReturnType<typeof import('../domain/measurementGuidance.js').measurementGuidance>>} Guidance */
@@ -345,13 +346,14 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
       )
     );
   } else if (k === 'ceiling-station') {
-    const isCorner = reference?.startsWith('corner_');
-    const isWall = reference?.startsWith('wall_mid_');
-    const isPillar = reference === 'near_pillar';
+    const refStr = reference || '';
+    const isCorner = refStr.startsWith('corner_');
+    const isWall = refStr.startsWith('wall_mid_');
+    const isPillar = refStr === 'near_pillar';
     const region = isCorner
-      ? say('Canto ', 'Corner ') + reference.slice('corner_'.length)
+      ? say('Canto ', 'Corner ') + refStr.slice('corner_'.length)
       : isWall
-        ? say('Meio da parede ', 'Wall midpoint ') + reference.slice('wall_mid_'.length)
+        ? say('Meio da parede ', 'Wall midpoint ') + refStr.slice('wall_mid_'.length)
         : isPillar
           ? say('Junto ao pilar', 'Next to the column')
           : say('Centro do ambiente', 'Room center');
@@ -700,7 +702,7 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
     const recess = k.startsWith('recess-');
     svg = rect(L, C, R - L, F - C, 'guide-envelope');
     if (isRoom) {
-      const x = [null, 88, 180, 270][n] || 180;
+      const x = [null, 88, 180, 270][n ?? 0] || 180;
       const outward = face === 'ext' ? 7 : 0;
       if (outward)
         svg += rect(
@@ -735,7 +737,10 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
           'Enter zero if the panel edge aligns with the start of the wall.'
         );
       } else if (k === 'plan-length' || k === 'plan-length-round' || k === 'recess-length') {
-        const y = k === 'recess-length' ? [null, b - 12, (t + b) / 2, t + 12][n] : (t + b) / 2;
+        const y =
+          k === 'recess-length'
+            ? ([null, b - 12, (t + b) / 2, t + 12][n ?? 0] ?? (t + b) / 2)
+            : (t + b) / 2;
         svg += horizontal(l, r, y);
         instruction = say(
           'Meça entre as extremidades no sentido do comprimento.',

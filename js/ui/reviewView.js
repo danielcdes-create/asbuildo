@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * View do estágio revisão / export (D-P6).
  */
@@ -627,9 +628,9 @@ export function renderReviewStage(ctx) {
         status = 'OK';
         statusKind = 'ok';
         asBuilt =
-          e.pointFunction === 'unidentified'
+          e?.pointFunction === 'unidentified'
             ? uiText('Não identificada', 'Unidentified', s.locale)
-            : e.pointFunction.trim();
+            : (e?.pointFunction || '').trim();
         safe = uiText('Validação semântica', 'Semantic validation', s.locale);
         stats = uiText('Informação qualitativa', 'Qualitative info', s.locale);
       } else if (e?.asBuiltMm != null) {

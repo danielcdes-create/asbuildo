@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Unidades SI e formatação numérica (ABNT / ISO / Inmetro).
  *
@@ -177,7 +178,7 @@ export function normalizeDecimalString(raw, locale = 'pt-BR', unit = 'mm') {
  * Exemplos: "2650", "265,0 cm", "2.65 m", "800mm"
  *
  * @param {unknown} input
- * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale, allowNegative?: boolean }} [opts]
+ * @param {{ defaultUnit?: LinearUnit, unit?: LinearUnit, locale?: AppLocale, allowNegative?: boolean }} [opts]
  * @returns {{
  *   ok: true,
  *   valueInUnit: number,
@@ -300,6 +301,7 @@ export function parseUserLinear(input, opts = {}) {
     };
   }
 
+  /** @type {string|null} */
   let warning = null;
   const unitMismatch = unitFromInput && unit !== defaultUnit;
   if (unitMismatch) {
@@ -331,6 +333,18 @@ export function canonicalInputMm(value) {
   const r = Math.round(value * 10) / 10;
   return Object.is(r, -0) ? 0 : r;
 }
+/**
+ * @returns {{
+ *   ok: false,
+ *   reason: string,
+ *   valueInUnit: null,
+ *   unit: null,
+ *   mm: null,
+ *   unitFromInput: false,
+ *   unitMismatch: false,
+ *   warning: null,
+ * }}
+ */
 function invalidLength() {
   return {
     ok: false,
@@ -490,7 +504,7 @@ export function unitLegend(settings) {
  * @param {unknown} a
  * @param {unknown} b
  * @param {unknown} c
- * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale, allowNegative?: boolean }} settingsLike
+ * @param {{ defaultUnit?: LinearUnit, unit?: LinearUnit, locale?: AppLocale, allowNegative?: boolean }} [settingsLike]
  * @returns {{ ok: true, mm: [number, number, number], warnings: string[] } | { ok: false, reason: string, mm: null, warnings: string[] }}
  */
 export function parseTripleToMm(a, b, c, settingsLike = {}) {

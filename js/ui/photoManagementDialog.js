@@ -1,3 +1,4 @@
+// @ts-check
 import { readAndCompressImageFile } from '../domain/photo.js';
 import { createPhotoOverlay, addOverlayAnnotation } from '../domain/photoOverlay.js';
 import { addAssistedReplacement, deleteOriginalWithChildren } from '../domain/photoManagement.js';
@@ -131,8 +132,9 @@ export function openAssistedReplacement({
   confirm.type = 'button';
   confirm.textContent = tr('Confirmar substituta e preservar original');
   confirm.disabled = true;
-  let selected = null,
-    busy = false,
+  /** @type {any} */
+  let selected = null;
+  let busy = false,
     closed = false,
     generation = 0;
   input.onchange = async () => {

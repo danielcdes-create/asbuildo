@@ -1,3 +1,4 @@
+// @ts-check
 import { drawingLegendHtml } from './drawingLegend.js';
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
@@ -662,7 +663,7 @@ function renderTurnPicker(ctx, wallItemId) {
     ${turnExtrasTip.panel}
     <div class="pro-item-extras">${extras}</div>
     <h5 id="pro-wall-elements" class="pro-picker-sub pro-nav-target" tabindex="-1">Adicionar elemento nesta parede</h5>
-    <ul class="pro-wall-openings">${openingsHere.map((o) => renderOpeningRow(ctx, o, wallForElev, false)).join('')}</ul>
+    <ul class="pro-wall-openings">${openingsHere.map((o) => renderOpeningRow(ctx, /** @type {import('../domain/proSequence.js').ProOpeningItem} */ (o), wallForElev, false)).join('')}</ul>
     <div class="pro-picker-chips pro-element-grid">${openingChips}</div>${technicalPickerHtml(wallItemId)}
     <h5 id="pro-wall-next" class="pro-picker-sub pro-nav-target" tabindex="-1">No fim desta parede, o próximo trecho encontra outro:</h5>
     <div class="pro-picker-chips pro-turn-dir-chips">
@@ -974,33 +975,24 @@ export function renderProGuideView(ctx) {
  * @param {HTMLElement} host
  */
 function wire(ctx, host) {
-  host
-    .querySelectorAll('[data-adopt-front-left]')
-    .forEach((el) =>
-      el.addEventListener('click', () =>
-        ctx.onAdoptFrontLeft?.(
-          el.getAttribute('data-position-item'),
-          el.getAttribute('data-position-detail') || null
-        )
-      )
-    );
-  host
-    .querySelectorAll('[data-start-position]')
-    .forEach((el) =>
-      el.addEventListener('click', () =>
-        ctx.onStartPosition?.(
-          el.getAttribute('data-position-item'),
-          el.getAttribute('data-position-detail') || null
-        )
-      )
-    );
-  host
-    .querySelectorAll('[data-element-size]')
-    .forEach((el) =>
-      el.addEventListener('click', () =>
-        ctx.onMeasureElementSize?.(el.getAttribute('data-element-size'))
-      )
-    );
+  host.querySelectorAll('[data-adopt-front-left]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const item = el.getAttribute('data-position-item');
+      if (item) ctx.onAdoptFrontLeft?.(item, el.getAttribute('data-position-detail') || null);
+    })
+  );
+  host.querySelectorAll('[data-start-position]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const item = el.getAttribute('data-position-item');
+      if (item) ctx.onStartPosition?.(item, el.getAttribute('data-position-detail') || null);
+    })
+  );
+  host.querySelectorAll('[data-element-size]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const sizeId = el.getAttribute('data-element-size');
+      if (sizeId) ctx.onMeasureElementSize?.(sizeId);
+    })
+  );
   /** @param {string|null} id */
   const jumpTo = (id) => {
     const target = id ? ctx.$(id) : null;

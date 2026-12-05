@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * View do Modo Livre (D-P6-lite): lista de todas as medidas ativas,
  * agrupada por seção, sem ordem imposta. Tocar numa linha usa o mesmo
@@ -284,7 +285,6 @@ export function renderFreeGuideList(ctx) {
  * só em pt-BR; ver decisão registrada para os outros painéis gerados por
  * string (relatório ilustrado, planta, anotador de fotos, revisita).
  * @param {FreeGuideListCtx} ctx
- * @param {(s: string) => string} escapeHtml
  * @returns {string}
  */
 function renderFocusedCountsPanel(ctx) {

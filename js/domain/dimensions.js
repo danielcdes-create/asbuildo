@@ -1,3 +1,4 @@
+// @ts-check
 import { sinkAssemblyMeasureRole } from './sinkAssembly.js';
 import { WALL_TECHNICAL_TYPES } from './wallPosition.js';
 /**
@@ -24,11 +25,26 @@ function maxOf(countKey, fallback = 1) {
 }
 
 /**
+ * @typedef {{
+ *   id: string,
+ *   label: string,
+ *   kind: string,
+ *   module: string,
+ *   width: string|null,
+ *   depth: string|null,
+ *   height: string|null,
+ *   length: string|null,
+ *   frontNote: string,
+ *   dimLabels?: Record<string, string>,
+ * }} ElementGroupSpec
+ */
+
+/**
  * Monta grupos L×P×A multi-instância a partir dos tetos do catálogo (F3.a).
- * @returns {Record<string, object>}
+ * @returns {Record<string, ElementGroupSpec>}
  */
 function buildElementGroups() {
-  /** @type {Record<string, object>} */
+  /** @type {Record<string, ElementGroupSpec>} */
   const g = {};
   const maxFridge = maxOf('fridge', 2);
   for (let n = 1; n <= maxFridge; n++) {
@@ -727,8 +743,8 @@ export function getMeasureRole(measureId) {
  * já traduzidos (ex. via `tMeasureLabel()`/`t('measure.axisWord', locale)`
  * de js/domain/i18n.js) — achado médio #9 da auditoria 2026-07-25.
  * @param {string} measureId
- * @param {number|null} mm
- * @param {import('./settings.js').ProjectSettings} settings
+ * @param {number|null|undefined} mm
+ * @param {import('./settings.js').ProjectSettings & { applyPrecision?: boolean, preserveSubMm?: boolean }} settings
  * @param {{ face?: import('./intExt.js').MeasureFace, labelOverride?: string, axisWord?: string }} [opts]
  * @returns {string}
  */
@@ -736,7 +752,7 @@ export function formatLabeledMeasure(measureId, mm, settings, opts = {}) {
   const role = getMeasureRole(measureId);
   const label = typeof opts.labelOverride === 'string' ? opts.labelOverride : role.label;
   const axisWord = typeof opts.axisWord === 'string' ? opts.axisWord : 'eixo';
-  const val = formatLinear(mm, {
+  const val = formatLinear(mm ?? 0, {
     unit: settings.unit,
     locale: settings.locale,
     precisionMm: settings.precisionMm,
@@ -755,7 +771,7 @@ export function formatLabeledMeasure(measureId, mm, settings, opts = {}) {
  * Formata três dimensões com labels e símbolo ×.
  * @param {{ widthMm?: number|null, depthMm?: number|null, heightMm?: number|null, lengthMm?: number|null }} dims
  * @param {import('./settings.js').ProjectSettings} settings
- * @param {{ order?: 'LPA'|'CLA', frontFace?: string }} [opts]
+ * @param {{ order?: 'LPA'|'CLA', frontFace?: string, dimLabels?: Record<string, string> }} [opts]
  * @returns {{ compact: string, labeled: string[], legend: string }}
  */
 export function formatObjectBox(dims, settings, opts = {}) {
@@ -843,7 +859,7 @@ function getConservativeObstacleMm(measures, id) {
  * - toeKickHeightMm = altura do rodapé (sapata / recorte de módulo baixo)
  * - usableDepthReductionMm = espessura/projeção (reduz profundidade útil do móvel)
  * @param {Record<string, { asBuiltMm?: number|null, maxMm?: number|null, notApplicable?: boolean, status?: string }>} measures
- * @param {{ n?: number }} [opts] — trecho 1..3 (default: agrega todos os preenchidos; se n setado, só esse)
+ * @param {{ n?: number }} [opts] trecho 1..3 (default: agrega todos os preenchidos; se n setado, só esse)
  * @returns {{
  *   heightMm: number|null,
  *   projectionMm: number|null,
@@ -914,7 +930,7 @@ export function formatElementGroup(measures, groupId, settings) {
     settings,
     { frontFace: g.frontNote, dimLabels: g.dimLabels }
   );
-  /** @type {Record<string, unknown>} */
+  /** @type {Record<string, any> & { cabinetryHints?: any, derivedLines?: string[] }} */
   const extra = {};
   const bbMatch = String(g.id || groupId).match(/^baseboard(?:_(\d+))?$/);
   if (bbMatch || g.module === 'baseboard') {
@@ -938,11 +954,12 @@ export function formatElementGroup(measures, groupId, settings) {
 /**
  * Lista todos os grupos com ao menos uma dimensão preenchida.
  * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean }>} measures
- * @param {import('./settings.js').ProjectSettings} settings
+ * @param {import('./settings.js').ProjectSettings & { applyPrecision?: boolean, preserveSubMm?: boolean }} settings
  * @param {{
  *   allowedMeasureIds?: Set<string>|string[]|null,
  *   enabledModules?: Set<string>|Record<string, boolean>|null,
  * }} [opts]
+ * @returns {NonNullable<ReturnType<typeof formatElementGroup>>[]}
  */
 export function listFilledElementGroups(measures, settings, opts = {}) {
   const allowed = opts.allowedMeasureIds
@@ -950,6 +967,7 @@ export function listFilledElementGroups(measures, settings, opts = {}) {
       ? opts.allowedMeasureIds
       : new Set(opts.allowedMeasureIds)
     : null;
+  /** @type {Set<string>|null} */
   let modules = null;
   if (opts.enabledModules) {
     if (opts.enabledModules instanceof Set) {
@@ -975,20 +993,25 @@ export function listFilledElementGroups(measures, settings, opts = {}) {
       if (seenGroupIds.has(g.id)) return null;
       if (modules && g.module && !modules.has(g.module)) return null;
       if (allowed) {
-        const dimIds = [g.width, g.depth, g.height, g.length].filter(Boolean);
+        const dimIds = [g.width, g.depth, g.height, g.length].filter(
+          /** @returns {d is string} */ (d) => Boolean(d)
+        );
         if (!dimIds.some((d) => allowed.has(d))) return null;
       }
       const formatted = formatElementGroup(measures, id, settings);
       if (formatted?.id) seenGroupIds.add(formatted.id);
       return formatted;
     })
-    .filter((g) => g && g.labeled.length > 0);
+    .filter(
+      /** @returns {g is NonNullable<ReturnType<typeof formatElementGroup>>} */ (g) =>
+        Boolean(g && g.labeled.length > 0)
+    );
 }
 
 /**
  * Estatísticas de 3 leituras formatadas (média, mín, máx).
- * @param {{ meanMm?: number|null, minMm?: number|null, maxMm?: number|null, asBuiltMm?: number|null, safeMm?: number|null, medianMm?: number|null }} entry
- * @param {import('./settings.js').ProjectSettings} settings
+ * @param {{ meanMm?: number|null, minMm?: number|null, maxMm?: number|null, asBuiltMm?: number|null, safeMm?: number|null, medianMm?: number|null, adoptionMethod?: string|null, uncertaintyStatus?: string|null }} entry
+ * @param {import('./settings.js').ProjectSettings & { applyPrecision?: boolean, preserveSubMm?: boolean }} settings
  * @returns {string}
  */
 export function formatTripleStats(entry, settings) {

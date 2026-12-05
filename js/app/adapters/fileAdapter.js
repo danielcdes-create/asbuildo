@@ -1,3 +1,4 @@
+// @ts-check
 import {
   buildMeasurementPhotoBackup,
   downloadMeasurementBlob,
@@ -46,7 +47,7 @@ export function createFileAdapter(deps = {}) {
      * Backup da biblioteca inteira (F4.1) — mesmo mecanismo de download do
      * arquivo de sessão única.
      * @param {import('../../domain/session.js').Session[]} sessions
-     * @param {{ includeMedia?: boolean }} [opts]
+     * @param {{ includeMedia?: boolean, entriesById?: Record<string, any>, allowPartial?: boolean }} [opts]
      */
     downloadLibraryBackup(sessions, opts = {}) {
       if (
@@ -83,7 +84,7 @@ export function createFileAdapter(deps = {}) {
         doc.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000)?.unref?.();
+        /** @type {any} */ (setTimeout(() => URL.revokeObjectURL(url), 60_000))?.unref?.();
         return { ok: true };
       } catch (e) {
         return {
@@ -124,7 +125,7 @@ export function createFileAdapter(deps = {}) {
         doc.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000)?.unref?.();
+        /** @type {any} */ (setTimeout(() => URL.revokeObjectURL(url), 60_000))?.unref?.();
         return { ok: true };
       } catch (e) {
         return {

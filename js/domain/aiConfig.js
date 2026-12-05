@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Configuração xAI via ambiente (sem secrets no repositório Asbuildo).
  *
@@ -93,7 +94,9 @@ function validHttpsBaseUrl(raw) {
 }
 
 /** @returns {XaiConfig} */
-export function getXaiConfig(env = typeof process !== 'undefined' ? process.env : {}) {
+export function getXaiConfig(
+  env = typeof globalThis.process !== 'undefined' ? /** @type {any} */ (globalThis.process).env : {}
+) {
   const apiKey =
     (env.XAI_API_KEY && String(env.XAI_API_KEY).trim()) ||
     (env.GROK_API_KEY && String(env.GROK_API_KEY).trim()) ||
@@ -102,6 +105,7 @@ export function getXaiConfig(env = typeof process !== 'undefined' ? process.env 
   const allowCustom = String(env.ASBUILDO_ALLOW_CUSTOM_XAI_BASE || '') === '1';
   let baseUrl = PINNED_XAI_BASE_URL;
   let customBaseUrl = false;
+  /** @type {string|null} */
   let configWarning = null;
   if (requestedBase && requestedBase.replace(/\/$/, '') !== PINNED_XAI_BASE_URL) {
     const validCustom = validHttpsBaseUrl(requestedBase);
@@ -168,7 +172,8 @@ export function parseDotEnv(text) {
  * @returns {string[]}
  */
 export function defaultXaiEnvFileCandidates(opts = {}) {
-  const sep = typeof process !== 'undefined' && process.platform === 'win32' ? '\\' : '/';
+  const proc = /** @type {any} */ (globalThis).process;
+  const sep = proc && proc.platform === 'win32' ? '\\' : '/';
   const join = (...parts) =>
     parts
       .filter(Boolean)
@@ -177,8 +182,8 @@ export function defaultXaiEnvFileCandidates(opts = {}) {
   const root = opts.asbuildoRoot || '';
   /** @type {string[]} */
   const out = [];
-  if (typeof process !== 'undefined' && process.env.ASBUILDO_XAI_ENV_FILE) {
-    out.push(process.env.ASBUILDO_XAI_ENV_FILE);
+  if (proc?.env?.ASBUILDO_XAI_ENV_FILE) {
+    out.push(proc.env.ASBUILDO_XAI_ENV_FILE);
   }
   // 1) Independência: .env do próprio Asbuildo
   if (root) {

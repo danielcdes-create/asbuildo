@@ -1,3 +1,4 @@
+// @ts-check
 // @ts-nocheck
 /**
  * Motor unificado de Inteligência Geométrica, Envelopes, Completude Ponderada e
@@ -32,7 +33,6 @@ import {
   CANONICAL_MEASUREMENT_RULE_VERSION,
   evaluateRectangleDiagonalHypothesis,
   evaluateSession,
-  intersectAxisIntervals,
   resolveAllCanonicalMeasurements,
   resolveCanonicalMeasurement,
 } from './validationEngine.js';
@@ -1389,6 +1389,46 @@ export function evaluateFrontCirculation(session, projectOverride = null, params
 // ============================================================================
 
 /**
+ * Tipos de projeto que exigem checkbox explícito e separado de verificação de instalação na UI.
+ * Para projetos sem etapa separada (wall, niche, sink, room), a aprovação técnica formal da
+ * revisão atual sincroniza a verificação de instalação quando não houver bloqueios reais.
+ * @param {object|null|undefined} project
+ */
+function hasSeparateInstallationSignoff(project) {
+  return Boolean(project && ['curtain', 'blind'].includes(project.kind));
+}
+
+/**
+ * Verifica se a sessão possui aprovação formal válida na revisão atual.
+ * @param {object|null|undefined} session
+ */
+function hasValidFabricationApproval(session) {
+  const fabApproval = session?.fabricationApproval;
+  return Boolean(
+    fabApproval &&
+    fabApproval.surveyRevision === (session?.surveyRevision || 1) &&
+    typeof fabApproval.responsible === 'string' &&
+    fabApproval.responsible.trim() &&
+    typeof fabApproval.justification === 'string' &&
+    fabApproval.justification.trim() &&
+    session?.technicalReviewStatus === 'approved_for_declared_purpose'
+  );
+}
+
+/**
+ * Indica se a verificação de instalação está satisfeita para o projeto ativo.
+ * @param {object|null|undefined} session
+ * @param {object|null|undefined} project
+ */
+function isInstallationVerifiedForProject(session, project) {
+  if (project?.installationVerified === true) return true;
+  if (!hasSeparateInstallationSignoff(project) && hasValidFabricationApproval(session)) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Calcula e distingue os 4 conceitos de envelope geométrico (§13):
  * 1. Envelope dimensional observado
  * 2. Envelope geométrico reconstruído (+ maior retângulo inscritível quando determinado)
@@ -1569,7 +1609,7 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
   if (!datum.datumRegistered) {
     installationBlockers.push('Datum físico não registrado');
   }
-  if (project.installationVerified !== true) {
+  if (!isInstallationVerifiedForProject(session, project)) {
     installationBlockers.push('Verificação técnica de instalação não assinada');
   }
 
@@ -1587,7 +1627,6 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
     reconstructedGeometric,
     conservativeDesign,
     validatedForInstallation,
-    intersectAxisIntervals,
   };
 }
 
@@ -1925,7 +1964,11 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
         ? 'APTA TECNICAMENTE (aguardando assinatura)'
         : 'NÃO APTA',
     aptForFabrication: isApt,
-    aptForInstallation: isApt && Boolean(project?.installationVerified),
+    aptForInstallation:
+      isApt &&
+      isInstallationVerifiedForProject(session, project) &&
+      (envelopes.applicable === false ||
+        envelopes.validatedForInstallation?.status === 'validated'),
     surveyType: session?.surveyType || 'preliminary',
     collectionClosedDoesNotImplyAptitude: true,
     blockers,

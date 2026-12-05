@@ -2,7 +2,7 @@
 /**
  * Versão semântica da aplicação exibida no shell (mantida em paridade com package.json).
  */
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.2.1';
 
 /**
  * @param {string} [version]

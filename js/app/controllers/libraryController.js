@@ -1,3 +1,4 @@
+// @ts-check
 import { stablePhotoJson } from '../../domain/photoDimensionMerge.js';
 import { applyDeletedMedia } from '../../domain/sessionFile.js';
 import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
@@ -39,14 +40,14 @@ import { tauriSyncNativeToken } from '../adapters/tauriNativeBridge.js';
 /**
  * @param {import('../store.js').AppStore} store
  * @param {{
- *   storage: ReturnType<import('../adapters/storageAdapter.js').createStorageAdapter>,
- *   files: ReturnType<import('../adapters/fileAdapter.js').createFileAdapter>,
+ *   storage: ReturnType<typeof import('../adapters/storageAdapter.js').createStorageAdapter>,
+ *   files: ReturnType<typeof import('../adapters/fileAdapter.js').createFileAdapter>,
  *   ensureSession: (session: import('../../domain/session.js').Session) => import('../../domain/session.js').Session,
  *   restoreStepIndex: () => void,
- *   confirm?: (msg: string) => boolean,
- *   network?: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
+ *   confirm?: (msg: string) => boolean | Promise<boolean>,
+ *   network?: ReturnType<typeof import('../adapters/networkAdapter.js').createNetworkAdapter>,
  *   sessionStorage?: Storage|null,
- *   customProfiles?: ReturnType<import('../adapters/customProfilesAdapter.js').createCustomProfilesAdapter>,
+ *   customProfiles?: ReturnType<typeof import('../adapters/customProfilesAdapter.js').createCustomProfilesAdapter>,
  *   onlineSyncDelayMs?: number,
  *   setTimeout?: typeof setTimeout,
  *   clearTimeout?: typeof clearTimeout,
@@ -56,6 +57,7 @@ export function createLibraryController(store, deps) {
   const confirmFn = deps.confirm ?? ((msg) => globalThis.confirm(msg));
   const tokenStore = deps.sessionStorage;
   let baseline = globalThis.structuredClone(store.getState().session);
+  /** @type {Promise<void> | null} */
   let mediaRefresh = null;
   store.subscribe((state, previous) => {
     if (state.session.id !== previous.session.id)
@@ -89,7 +91,7 @@ export function createLibraryController(store, deps) {
 
   /**
    * @param {{ online?: boolean }} [opts]
-   * @returns {{ ok: boolean, warning?: string, error?: string, photoStripped?: boolean }}
+   * @returns {{ ok: boolean, skipped?: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: any }}
    */
   function persist(opts = {}) {
     let { session } = store.getState();
@@ -121,7 +123,9 @@ export function createLibraryController(store, deps) {
       store.setState({ lastStorageError: error });
       return { ok: false, error };
     }
-    session = applyDeletedMedia(session, removedMedia);
+    session = /** @type {import('../../domain/session.js').Session} */ (
+      applyDeletedMedia(session, removedMedia)
+    );
     const remote = deps.storage.loadSessionById(session.id);
     if (!remote && deps.storage.readSessionRaw?.(session.id)) {
       const error = 'Carregando fotos atualizadas por outra aba. Aguarde e tente salvar novamente.';
@@ -344,7 +348,7 @@ export function createLibraryController(store, deps) {
         )
       );
       if (confirmed && typeof (/** @type {any} */ (confirmed).then) === 'function') {
-        return /** @type {Promise<boolean>} */ (confirmed).then((ok) =>
+        return /** @type {Promise<boolean>} */ (/** @type {unknown} */ (confirmed)).then((ok) =>
           ok ? finishReindexLibrary(locale) : { ok: false, cancelled: true }
         );
       }
@@ -404,7 +408,9 @@ export function createLibraryController(store, deps) {
     const ensured = deps.ensureSession(r.session);
     baseline = globalThis.structuredClone(ensured);
     store.setState({
-      library: r.library || deps.storage.loadLibrary(),
+      library:
+        /** @type {import('../../domain/sessionLibrary.js').SessionLibrary} */ (r.library) ||
+        deps.storage.loadLibrary(),
       session: ensured,
     });
     deps.restoreStepIndex();
@@ -421,13 +427,11 @@ export function createLibraryController(store, deps) {
     const r = deps.storage.deleteSessionFromLibrary(id);
     if (!r.ok) return r;
     store.setState({ library: r.library });
-    if (r.ok !== false) {
-      markSessionDeleted(id, tokenStore);
-      void getDefaultMeasurementMediaAdapter()
-        .deleteSessionAssets(id)
-        .catch(() => {});
-      void flushDeletedSession(id);
-    }
+    markSessionDeleted(id, tokenStore);
+    void getDefaultMeasurementMediaAdapter()
+      .deleteSessionAssets(id)
+      .catch(() => {});
+    void flushDeletedSession(id);
     if (r.library.activeId) {
       const s = deps.storage.loadSessionById(r.library.activeId);
       if (s) {
@@ -499,7 +503,7 @@ export function createLibraryController(store, deps) {
       error: 'O ambiente mudou durante a importação. Abra o arquivo novamente.',
     });
     const read = await deps.files.readTextFile(file);
-    if (!read.ok) return { ok: false, error: read.error };
+    if (!read.ok || typeof read.text !== 'string') return { ok: false, error: read.error };
     const parsed = deps.files.parseSessionFile(read.text);
     if (!parsed.ok) return { ok: false, error: parsed.error };
     // PRIV-EXIF: reencode/strip antes de gravar (import só validava isSafeImageDataUrl).
@@ -512,7 +516,7 @@ export function createLibraryController(store, deps) {
     try {
       await prepareMeasurementBackupImport(JSON.parse(read.text), targetId);
     } catch (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
     if (changed()) return stale();
     const diff = summarizeImportDiff(session, imported);
@@ -589,6 +593,7 @@ export function createLibraryController(store, deps) {
     const state = store.getState();
     const active = state.session;
     const activeHasContent = sessionHasContent(active);
+    /** @type {any} */
     const saveRes = activeHasContent ? deps.storage.saveSessionToLibrary(active) : { ok: true };
     const lib = deps.storage.loadLibrary();
     /** @type {import('../../domain/session.js').Session[]} */
@@ -696,6 +701,7 @@ export function createLibraryController(store, deps) {
       };
     };
 
+    /** @type {any} */
     const r = deps.files.downloadLibraryBackup(sessions, { ...opts, entriesById });
     if (r && typeof r.then === 'function') return r.then(buildOutcome);
     return buildOutcome(r);
@@ -728,7 +734,7 @@ export function createLibraryController(store, deps) {
     const startWipe = store.getState().wipeEpoch || 0;
     const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const read = await deps.files.readTextFile(file);
-    if (!read.ok) return { ok: false, error: read.error };
+    if (!read.ok || typeof read.text !== 'string') return { ok: false, error: read.error };
     if (isWiped()) return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
     const parsed = deps.files.parseLibraryBackup(read.text);
     if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -754,6 +760,7 @@ export function createLibraryController(store, deps) {
     if (sessionHasContent(state.session)) deps.storage.saveSessionToLibrary(state.session);
     let restored = 0;
     let photoStripped = 0;
+    /** @type {any} */
     let lastSaved = null;
     for (const s of parsed.sessions) {
       if (isWiped())
@@ -789,7 +796,7 @@ export function createLibraryController(store, deps) {
       // Cota estourada: writeSessionBody grava SEM fotos e devolve ok + warning.
       // Sem contar isso, a UI dizia "N de N restaurados" em verde enquanto as
       // fotos sumiam (achado da revisão adversarial 2026-08-05).
-      if (saved.warning || saved.photoStripped) photoStripped += 1;
+      if (saved.warning || /** @type {any} */ (saved).photoStripped) photoStripped += 1;
       // Título renomeado e projeto voltam do arquivo (vivem só no índice).
       const meta = parsed.libraryMeta?.[s.id];
       const newId = saved.session?.id;
@@ -891,7 +898,9 @@ export function createLibraryController(store, deps) {
    */
   async function reconcileRemoteDeletedSession(session, localEntry) {
     const divergent = await hasDivergentLocalEdits(session);
+    /** @type {string | null} */
     let recoveredId = null;
+    /** @type {string | null} */
     let recoveredTitle = null;
     if (divergent) {
       const recovered = await deps.storage.importSessionAsNew(session);
@@ -899,7 +908,7 @@ export function createLibraryController(store, deps) {
         return {
           ok: false,
           error:
-            recovered?.error ||
+            (!recovered?.ok ? recovered?.error : null) ||
             'Cômodo excluído remotamente, mas falhou ao preservar cópia local recuperável.',
         };
       }
@@ -976,7 +985,7 @@ export function createLibraryController(store, deps) {
   /**
    * @returns {Promise<
    *   | { ok: true, syncEnabled: boolean, sessionAuth?: boolean, appVersion?: string, entryCount: number, listenHint: string, lanMode: boolean }
-   *   | { ok: false, error: string, status?: number }
+   *   | { ok: false, error: string, status?: number, authRequired?: boolean }
    * >}
    */
   async function fetchSyncStatus() {
@@ -1047,7 +1056,7 @@ export function createLibraryController(store, deps) {
 
   /**
    * @returns {Promise<
-   *   | { ok: true, library: { entries?: Array<{ id: string, title?: string, projectName?: string }> } }
+   *   | { ok: true, library: { entries?: Array<{ id: string, title?: string, projectId?: string, projectName?: string }> } }
    *   | { ok: false, error: string, status?: number }
    * >}
    */
@@ -1070,7 +1079,7 @@ export function createLibraryController(store, deps) {
 
   /**
    * @param {{ includePhoto?: boolean }} [opts]
-   * @returns {Promise<{ok: boolean, id?: string, status?: number, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
+   * @returns {Promise<{ok: boolean, id?: string, status?: number, code?: string, remotelyDeleted?: boolean, recoveredId?: string | null, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
    */
   async function pushActiveToSync(opts = {}) {
     const startWipe = store.getState().wipeEpoch || 0;
@@ -1335,12 +1344,17 @@ export function createLibraryController(store, deps) {
     if (isWiped()) return { ok: false, cancelled: true };
     const catalog = await syncCatalog(token, startWipe);
     if (isWiped()) return { ok: false, cancelled: true };
+    /** @type {any} */
+    const pushedAny = pushed;
+    /** @type {any} */
+    const pulledAny = pulled;
+    /** @type {any} */
     const phaseFailure = [pushed, pulled, snapshots, catalog].find((r) => !r.ok);
     const mergedMissing = mediaSyncResult({
       missingAssets: [
         ...transferMissing,
-        ...(pushed.missingAssets || []),
-        ...(pulled.missingAssets || []),
+        ...(pushedAny.missingAssets || []),
+        ...(pulledAny.missingAssets || []),
       ],
     });
     if (phaseFailure) {
@@ -1348,8 +1362,8 @@ export function createLibraryController(store, deps) {
         ok: false,
         error: phaseFailure.error,
         status: phaseFailure.status,
-        pushed: pushed.pushed,
-        pulled: pulled.pulled,
+        pushed: pushedAny.pushed,
+        pulled: pulledAny.pulled,
         ...mergedMissing,
       };
     }
@@ -1357,8 +1371,8 @@ export function createLibraryController(store, deps) {
     return {
       ok: true,
       syncEnabled: true,
-      pushed: pushed.pushed,
-      pulled: pulled.pulled,
+      pushed: pushedAny.pushed,
+      pulled: pulledAny.pulled,
       entryCount: latest.ok ? latest.entryCount : status.entryCount,
       ...mergedMissing,
     };
@@ -1577,6 +1591,7 @@ export function createLibraryController(store, deps) {
     const missingAssets = [];
     /** @type {{ error: string, status?: number } | null} */
     let firstFailure = null;
+    if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     for (const entry of missing) {
       try {
         const res = await deps.network.fetchSyncSession(entry.id, {

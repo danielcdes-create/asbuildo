@@ -1,3 +1,4 @@
+// @ts-check
 import {
   getDefaultMeasurementMediaAdapter,
   dataUrlToBlob,
@@ -28,7 +29,11 @@ async function hashOf(blob) {
   return blob ? sha256Bytes(await blob.arrayBuffer()) : '';
 }
 
-/** Stage all bytes before committing references. Existing bytes are immutable and verified. */
+/**
+ * Stage all bytes before committing references. Existing bytes are immutable and verified.
+ * @param {any} value
+ * @param {any} [adapter]
+ */
 export async function prepareLegacyMedia(value, adapter = null) {
   const missing = [];
   if (!adapter && !globalThis.indexedDB) return { missing };
@@ -76,6 +81,7 @@ export async function migrateLegacyMediaStorage(storage = globalThis.localStorag
   for (const key of keys) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const before = storage.getItem(key);
+      if (before == null) break;
       let parsed;
       try {
         parsed = JSON.parse(before);

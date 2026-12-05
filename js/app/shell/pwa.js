@@ -1,3 +1,4 @@
+// @ts-check
 function isTauriNativeRuntime() {
   return Boolean(
     typeof window !== 'undefined' &&
@@ -12,7 +13,7 @@ function isTauriNativeRuntime() {
 
 /**
  * @param {(id: string) => HTMLElement|null} $
- * @param {{ requestTopBanner?: (id: string) => void }} [banners] — coordenador
+ * @param {{ requestTopBanner?: (id: string) => void }} [banners] Coordenador
  *   de banners de topo (1 visível por vez); sem ele, mostra direto (fallback
  *   para testes que instanciam o shell isolado).
  * @param {{ beforeUpdate?: () => boolean | Promise<boolean>, onDeferred?: () => void, pendingMessage?: () => string }} [options]
@@ -184,6 +185,7 @@ export function createPwaShell($, banners, options = {}) {
             return;
           }
           let ready = false;
+          /** @type {{requestId: string, worker: ServiceWorker|null, ready: boolean, release: () => void, timeout: ReturnType<typeof setTimeout>|null}|null} */
           let lease = null;
           try {
             lease = {

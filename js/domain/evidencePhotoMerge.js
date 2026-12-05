@@ -1,3 +1,4 @@
+// @ts-check
 import { isLocalMediaRef } from './localMediaCodec.js';
 import { applyDeletedMedia, normalizeDeletedMedia } from './sessionFile.js';
 
@@ -99,14 +100,16 @@ export function mergeEvidencePhotos(base, local, remote) {
     ...(aliases.has(p.sourceImageId) ? { sourceImageId: aliases.get(p.sourceImageId) } : {}),
   }));
   const first = result.widePhotos[0];
-  const applied = applyDeletedMedia(
-    {
-      ...result,
-      widePhotoDataUrl: first?.dataUrl || null,
-      widePhotoName: first?.fileName || null,
-    },
-    [...(local.mediaTombstones || []), ...(remote.mediaTombstones || [])]
+  const applied = /** @type {Record<string, any>} */ (
+    applyDeletedMedia(
+      {
+        ...result,
+        widePhotoDataUrl: first?.dataUrl || null,
+        widePhotoName: first?.fileName || null,
+      },
+      [...(local.mediaTombstones || []), ...(remote.mediaTombstones || [])]
+    ) || result
   );
   delete applied.measures;
-  return applied;
+  return /** @type {any} */ (applied);
 }

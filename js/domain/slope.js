@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Inclinação (declividade) a partir de dois pé-direitos e distância horizontal L.
  *
@@ -26,6 +27,7 @@ export const HIGH_SLOPE_PERCENT = 1.0;
  *   deltaHMm: number,
  *   percent: number,
  *   ratioX: number|null,
+ *   ratioExact?: number|null,
  *   ratioLabel: string,
  *   degrees: number,
  *   mmPerM: number,
@@ -214,10 +216,10 @@ export function computeMaxSlopeFromPoints(points, lengthBetweenExtremesMm) {
 /**
  * Revalida um slope persistido via computeSlope. Entradas inválidas → null.
  * Nunca publica null mm / undefined % no corpo normalizado.
- * @param {object|null|undefined} raw
+ * @param {Record<string, any>|null|undefined} raw
  * @returns {{
  *   ok: true,
- *   entry: object,
+ *   entry: Record<string, any>,
  * } | {
  *   ok: false,
  *   reason: string,
@@ -267,12 +269,12 @@ export function normalizeSlopeEntry(raw) {
  * Normaliza lista de slopes; descarta inválidos e reporta findings.
  * @param {unknown} slopes
  * @returns {{
- *   slopes: object[],
- *   findings: { code: string, severity: string, message: string, detail?: string, fixed?: boolean }[],
+ *   slopes: Record<string, any>[],
+ *   findings: { code: string, severity: 'info'|'warn'|'error', message: string, detail?: string, fixed?: boolean }[],
  * }}
  */
 export function normalizeSessionSlopes(slopes) {
-  /** @type {{ code: string, severity: string, message: string, detail?: string, fixed?: boolean }[]} */
+  /** @type {{ code: string, severity: 'info'|'warn'|'error', message: string, detail?: string, fixed?: boolean }[]} */
   const findings = [];
   if (!Array.isArray(slopes)) {
     findings.push({
@@ -283,7 +285,7 @@ export function normalizeSessionSlopes(slopes) {
     });
     return { slopes: [], findings };
   }
-  /** @type {object[]} */
+  /** @type {Record<string, any>[]} */
   const out = [];
   for (const raw of slopes) {
     const n = normalizeSlopeEntry(raw);

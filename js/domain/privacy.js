@@ -1,3 +1,4 @@
+// @ts-check
 import { forgetLocalMedia } from './localMediaCodec.js';
 /**
  * Preferências e limpeza de privacidade. Funções sem dependência da UI.
@@ -357,7 +358,7 @@ export async function clearAllAsbuildoData(stores = {}) {
       : typeof globalThis.window !== 'undefined'
         ? /** @type {any} */ (globalThis.window).__ASBUILDO_TAURI_WIPE_ALL__ ||
           /** @type {any} */ (
-            globalThis.window.__TAURI__?.core?.invoke
+            /** @type {any} */ (globalThis.window).__TAURI__?.core?.invoke
               ? () =>
                   /** @type {any} */ (globalThis.window).__TAURI__.core.invoke(
                     'asbuildo_privacy_wipe_all'

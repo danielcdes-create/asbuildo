@@ -1,3 +1,4 @@
+// @ts-check
 /** One user gesture reserves one field before any asynchronous BLE operation. */
 import { createLaserAcquisitionController } from './laserAcquisitionController.js';
 
@@ -16,6 +17,7 @@ export function createLaserRemoteController({
   onStatus,
   onChanged,
 }) {
+  /** @type {any} */
   let active = null;
   let applying = false;
   const router = createLaserAcquisitionController({
@@ -79,10 +81,11 @@ export function createLaserRemoteController({
       }
       const operationId = 'lop_' + globalThis.crypto.randomUUID();
       router.reserve({ ...target, operationId });
+      /** @type {any} */
       const operation = { target, abort: new AbortController(), cancelled: false, timer: null };
       active = operation;
       const timer = setInterval(checkContext, 100);
-      timer?.unref?.();
+      /** @type {any} */ (timer)?.unref?.();
       operation.timer = timer;
       onStatus('Medindo… mantenha a trena imóvel, sem apertar seus botões (cerca de 9 s).');
       onChanged();

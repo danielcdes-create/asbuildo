@@ -567,6 +567,68 @@ export function incrementSurveyRevision(session, opts = {}) {
   };
 }
 
+/**
+ * Reabre um documento congelado/aprovado para um novo ciclo editável (`vN+1`, `documentStatus: 'draft'`),
+ * preservando integralmente o histórico e a rastreabilidade da revisão congelada anterior.
+ * @param {import('./session.js').Session} session
+ * @param {{ snapshot?: object, reason?: string }} [opts]
+ * @returns {import('./session.js').Session}
+ */
+export function reopenSurveyRevision(session, opts = {}) {
+  const current = applySurveyDocument(session);
+  const issuedRev = current.surveyRevision;
+  const prevId = session?.frozenRevisionId || `frozen_${session?.id || 'sess'}_${issuedRev}`;
+  const evaluation = evaluateSession(session);
+  const now = new Date().toISOString();
+  const baseSnapshot =
+    session?.frozenSnapshot && typeof session.frozenSnapshot === 'object'
+      ? session.frozenSnapshot
+      : {};
+  const extraSnapshot = opts.snapshot && typeof opts.snapshot === 'object' ? opts.snapshot : {};
+  const snapshot = {
+    revisionId: prevId,
+    surveyRevision: issuedRev,
+    evaluation: {
+      revisionId: prevId,
+      process: evaluation.process,
+      pendencies: evaluation.pendencies,
+      quantities: evaluation.quantities,
+    },
+    fabricationApproval: session?.fabricationApproval || null,
+    ...baseSnapshot,
+    ...extraSnapshot,
+  };
+  const reason = String(opts.reason || 'reopen_revision').trim() || 'reopen_revision';
+  const prev = {
+    id: prevId,
+    surveyRevision: issuedRev,
+    issuedAt: session?.frozenIssuedAt || session?.fabricationApproval?.approvedAt || now,
+    reopenedAt: now,
+    reason,
+    fabricationApproval: session?.fabricationApproval || null,
+    snapshot,
+  };
+  return {
+    ...session,
+    surveyRevision: issuedRev + 1,
+    surveyedAt: now,
+    documentStatus: 'draft',
+    collectionStatus: 'in_progress',
+    previousFrozenRevision: prev,
+    documentRevisions: [
+      ...(Array.isArray(session?.documentRevisions) ? session.documentRevisions : []),
+      prev,
+    ],
+    frozenRevisionId: null,
+    frozenSnapshot: null,
+    frozenIssuedAt: null,
+    technicalReviewStatus: 'not_done',
+    fabricationApproval: null,
+    evaluationRevisionId: null,
+    lastInvalidation: { reason, at: now },
+  };
+}
+
 const INTERFERENCE_WIDTH_RE = /^(pillar|beam|shaft|ac_unit|panel)_(\d+)_(width|drop|height_npa)$/;
 
 /**
@@ -948,9 +1010,10 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
 
 /**
  * @param {import('./session.js').Session} session
+ * @param {{ technicallyVerified?: boolean, fabricationReady?: boolean }} [opts]
  * @returns {string}
  */
-export function formatSurveyDocumentHeader(session) {
+export function formatSurveyDocumentHeader(session, opts = {}) {
   const doc = applySurveyDocument(session);
   const typeStr = String(doc.surveyType || '');
   const typeLabel =
@@ -995,6 +1058,19 @@ export function formatSurveyDocumentHeader(session) {
     session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
     session?.technicalReviewStatus === 'approved_for_declared_purpose'
   );
+  const hasExplicitStatus =
+    typeof opts?.technicallyVerified === 'boolean' && typeof opts?.fabricationReady === 'boolean';
+  let technicallyVerified = Boolean(opts?.technicallyVerified);
+  let fabricationReady = Boolean(opts?.fabricationReady);
+  if (!hasExplicitStatus) {
+    const ev = evaluateSession(session);
+    technicallyVerified = Boolean(ev?.publication?.verified);
+    fabricationReady = Boolean(ev?.publication?.fabricationReady);
+  }
+  const visitQualifier =
+    technicallyVerified && fabricationReady
+      ? `(visita de origem ${typeLabel}; aptidão liberada mediante revisão técnica aprovada)`
+      : '(não implica verificado nem apto para fabricação)';
   const documentState =
     session?.documentStatus === 'superseded'
       ? 'documento substituído'
@@ -1006,7 +1082,7 @@ export function formatSurveyDocumentHeader(session) {
           : 'documento congelado'
         : 'documento rascunho';
   return [
-    `Levantamento v${doc.surveyRevision} · tipo de visita: ${typeLabel} (não implica verificado nem apto para fabricação)`,
+    `Levantamento v${doc.surveyRevision} · tipo de visita: ${typeLabel} ${visitQualifier}`,
     `Estados: ${collection} · ${documentState} · verificações e revisão técnica independentes do tipo de visita`,
     `Piso: ${floorLabel} · acabados pendentes: ${pending}`,
     `Datum: ${datum}`,

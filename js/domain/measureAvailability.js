@@ -1,3 +1,4 @@
+// @ts-check
 /** Current observations usable by geometry and publication. Historical rows stay in the session. */
 import { computeTripleStats } from './consensus.js';
 
@@ -60,14 +61,14 @@ export function measureEvidenceIssues(entry) {
   return issues;
 }
 
-/** @param {object|null|undefined} session @param {string} id */
+/** @param {Record<string, any>|null|undefined} session @param {string} id */
 export function measureConflictFor(session, id) {
   return (
     Object.values(session?.measureConflicts || {}).find((row) => row?.measureId === id) || null
   );
 }
 
-/** @param {object|null|undefined} entry */
+/** @param {Record<string, any>|null|undefined} entry */
 export function isActiveMeasure(entry) {
   return Boolean(
     entry &&
@@ -80,7 +81,7 @@ export function isActiveMeasure(entry) {
   );
 }
 
-/** @param {object|null|undefined} session @param {string} id */
+/** @param {Record<string, any>|null|undefined} session @param {string} id */
 export function publishableMeasure(session, id) {
   const entry = session?.measures?.[id];
   return isActiveMeasure(entry) && !measureConflictFor(session, id) ? entry : null;

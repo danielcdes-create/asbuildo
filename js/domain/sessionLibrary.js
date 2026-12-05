@@ -1,3 +1,4 @@
+// @ts-check
 import { isLocalMediaRef, serializeLocalMedia } from './localMediaCodec.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
 /**
@@ -137,7 +138,7 @@ export function deriveSessionTitle(session, opts = {}) {
  * `Object.keys(measures).length` sem filtro nenhum, então a mesma sessão
  * podia mostrar números diferentes de "pontos" na Biblioteca vs. na Central
  * de recuperação (achado baixo da auditoria 2026-07-25).
- * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean, status?: string }>|null|undefined} measures
+ * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean, status?: string, measureLater?: boolean }>|null|undefined} measures
  * @returns {number}
  */
 export function countFilledMeasures(measures) {
@@ -361,7 +362,7 @@ export function loadLibrary(store) {
  */
 function saveLibrary(lib, store) {
   const local = resolveStore(store);
-  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  if (!local) return { ok: /** @type {false} */ (false), error: 'localStorage indisponível.' };
   try {
     local.setItem(
       LIBRARY_KEY,
@@ -469,6 +470,7 @@ export function loadSessionById(id, store) {
     });
     if (session.id !== id) return null;
     if (repairedMissingId) {
+      /** @type {import('./audit.js').AuditFinding} */
       const finding = {
         code: 'session_id_repaired_from_slot',
         severity: 'warn',
@@ -557,7 +559,7 @@ export function writeSessionBody(local, key, session) {
   // an actual Storage reader that throws still fails closed.
   const authorityStore = typeof local?.getItem === 'function' ? local : undefined;
   const state = checkSessionDeletionState(authorityStore);
-  if (!state.ok) return { ok: false, error: state.error };
+  if (!state.ok) return { ok: false, error: state.error || 'Armazenamento bloqueado.' };
   if (session?.id && loadDeletedSessionIds(authorityStore).includes(session.id))
     return {
       ok: false,
@@ -637,10 +639,10 @@ export function leanMirrorSession(session) {
  */
 function writeSessionToLibrary(session, store, opts = {}) {
   const local = resolveStore(store);
-  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  if (!local) return { ok: /** @type {false} */ (false), error: 'localStorage indisponível.' };
   if (!session?.id) return { ok: false, error: 'Sessão sem id.' };
   const state = checkSessionDeletionState(local);
-  if (!state.ok) return { ok: false, error: state.error };
+  if (!state.ok) return { ok: false, error: state.error || 'Armazenamento bloqueado.' };
   if (loadDeletedSessionIds(local).includes(session.id))
     return {
       ok: false,
@@ -734,10 +736,10 @@ function writeSessionToLibrary(session, store, opts = {}) {
   };
   const saved = saveLibrary(next, local);
   if (!saved.ok) {
-    for (const [key, value] of [
+    for (const [key, value] of /** @type {[string, string|null][]} */ ([
       [bodyKey, previousBody],
       [STORAGE_KEY, previousMirror],
-    ]) {
+    ])) {
       try {
         if (value === null) local.removeItem(key);
         else local.setItem(key, value);
@@ -745,7 +747,7 @@ function writeSessionToLibrary(session, store, opts = {}) {
         /* Report failure; retain memory and available previous data. */
       }
     }
-    return { ok: false, error: saved.error };
+    return { ok: false, error: saved.error || 'Falha ao salvar biblioteca.' };
   }
 
   /** @type {{ ok: true, library: SessionLibrary, session: import('./session.js').Session, warning?: string }} */
@@ -802,7 +804,7 @@ export function replaceSessionInLibrary(session, store) {
  */
 export function importSessionAsNew(imported, store, opts = {}) {
   const local = resolveStore(store);
-  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  if (!local) return { ok: /** @type {false} */ (false), error: 'localStorage indisponível.' };
   const source = hydrateSession(imported || {});
   const originalId = source.id;
   let id;
@@ -815,6 +817,7 @@ export function importSessionAsNew(imported, store, opts = {}) {
     !local.getItem(sessionStorageKey(opts.id))
   )
     id = opts.id;
+  /** @type {import('./audit.js').AuditFinding} */
   const finding = {
     code: 'session_imported_as_new',
     severity: 'info',
@@ -1014,7 +1017,7 @@ export function renameLibraryEntry(id, title, store) {
  * @param {string|null|undefined} projectId
  * @param {string|null|undefined} projectName
  * @param {Storage|null} [store]
- * @returns {SessionLibrary}
+ * @returns {SessionLibrary & { ok?: boolean, error?: string }}
  */
 export function setLibraryEntryProject(id, projectId, projectName, store) {
   const local = resolveStore(store);
@@ -1073,6 +1076,7 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
   }
   const next = { ...lib, entries, projects };
   const bodyKey = sessionStorageKey(id);
+  /** @type {[string, string|null][]} */
   const before = [bodyKey, LIBRARY_KEY, STORAGE_KEY].map((key) => [key, local.getItem(key)]);
   const body = loadSessionById(id, local);
   try {
@@ -1264,6 +1268,7 @@ export function updateLibraryEntryRoom(id, patch, store) {
   const existingEntry = (lib.entries || []).find((e) => e.id === id);
   if (!existingEntry) return { ok: false, error: 'Cômodo não encontrado.', library: lib };
   const bodyKey = sessionStorageKey(id);
+  /** @type {[string, string|null][]} */
   const before = [bodyKey, LIBRARY_KEY, STORAGE_KEY].map((k) => [k, local.getItem(k)]);
   const body = loadSessionById(id, local);
   if (!body && local.getItem(bodyKey)) {
@@ -1304,6 +1309,7 @@ export function updateLibraryEntryRoom(id, patch, store) {
   }
   const nextLib = { ...lib, activeId: nextActiveId, entries };
   try {
+    /** @type {import('./session.js').Session|null} */
     let updatedSession = null;
     if (body) {
       const nextBody = hydrateSession({
@@ -1488,6 +1494,7 @@ export function deleteSessionFromLibrary(id, store) {
     SYNC_DELETED_SESSIONS_KEY,
     SYNC_PENDING_DELETIONS_KEY,
   ];
+  /** @type {[string, string|null][]} */
   const before = keys.map((key) => [key, local.getItem(key)]);
   try {
     if (!markSessionDeleted(id, local).ok)
@@ -1535,7 +1542,7 @@ export function deleteSessionFromLibrary(id, store) {
  */
 function backupLibraryIndex(lib, store, reason = 'reindex') {
   const local = resolveStore(store);
-  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  if (!local) return { ok: /** @type {false} */ (false), error: 'localStorage indisponível.' };
   try {
     const payload = {
       savedAt: new Date().toISOString(),

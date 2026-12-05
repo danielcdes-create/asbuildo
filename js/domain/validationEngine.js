@@ -1,3 +1,4 @@
+// @ts-check
 // @ts-nocheck
 /**
  * NT-ASB-VALIDACAO-001 — motor de validação e estados de publicação.

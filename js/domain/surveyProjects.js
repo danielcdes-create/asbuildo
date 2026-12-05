@@ -1,3 +1,4 @@
+// @ts-check
 import { surveyProjectText } from './surveyProjectI18n.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import { resolveEffectivePlumbSpanMm } from './plumb.js';
@@ -231,6 +232,7 @@ export function normalizeProjectState(source = {}) {
   const removedSet = new Set(surveyProjectRemovedIds);
   const wholeResetAt = stamp(source.wholeResetAt);
   const wholeResetMs = stampMs(wholeResetAt);
+  /** @param {string} key @param {Record<string, any>|null} [entry] */
   const isRemovedMeasureKey = (key, entry = null) => {
     if (typeof key !== 'string') return false;
     if (key.startsWith('target_')) {
@@ -282,6 +284,7 @@ export function normalizeProjectState(source = {}) {
       });
       continue;
     }
+    /** @type {Record<string, any>} */
     const p = {
       ...initial(),
       id: raw.id,
@@ -342,11 +345,13 @@ export function normalizeProjectState(source = {}) {
     locationKind: source.locationKind === 'work' ? 'work' : 'room',
   };
   if (source.measures && typeof source.measures === 'object') {
-    const migrated = migrateProjectMeasureMap(source.measures, acceptedIds);
+    const migrated = migrateProjectMeasureMap(source.measures, acceptedIds) || {};
     state.measures =
       removedSet.size || wholeResetMs > 0
         ? Object.fromEntries(
-            Object.entries(migrated).filter(([k, v]) => !isRemovedMeasureKey(k, v))
+            Object.entries(migrated).filter(
+              ([k, v]) => !isRemovedMeasureKey(k, /** @type {Record<string, any>} */ (v))
+            )
           )
         : migrated;
   }
@@ -533,6 +538,7 @@ export function applySuggestedIntervention(session, patch = {}, opts = {}) {
 export function updateSurveyProject(session, patch) {
   const state = normalizeProjectState(session);
   const p = state.surveyProjects.find((row) => row.id === state.activeProjectId);
+  if (!p) return session;
   // Identity and kind are immutable: changing an objective creates a new project.
   const updatedAt = nextStamp(p.updatedAt);
   const next = { ...p, ...patch, id: p.id, kind: p.kind, updatedAt };
@@ -730,7 +736,7 @@ export function archiveSurveyProject(session, id) {
         activeProjectId: 'whole',
         surveyProjects: state.surveyProjects.map((p) => (p.id === id ? archived : p)),
       }),
-      currentStepId: whole.currentStepId || null,
+      currentStepId: whole?.currentStepId || null,
       guideViewMode: 'pro',
       stage: 'intake',
     };
@@ -751,7 +757,7 @@ export function archiveSurveyProject(session, id) {
 export function beginSurveyProject(session, kind, name = '') {
   if (kind === 'room') {
     const whole = normalizeProjectState(session).surveyProjects.find((p) => p.id === 'whole');
-    if (whole.status !== 'not_started') return selectSurveyProject(session, 'whole');
+    if (whole && whole.status !== 'not_started') return selectSurveyProject(session, 'whole');
   }
   return addSurveyProject(session, {
     name: clean(name) || PROJECT_KINDS[kind],
@@ -980,7 +986,7 @@ export function deleteSurveyProject(session, id) {
     }),
     ...(wasActive
       ? {
-          currentStepId: whole.currentStepId || null,
+          currentStepId: whole?.currentStepId || null,
           guideViewMode: 'pro',
           stage: 'intake',
         }
@@ -992,6 +998,11 @@ export function deleteSurveyProject(session, id) {
  * Duplica um projeto focado distinguindo explicitamente a cópia apenas de
  * configurações/escopo (`includeMeasures: false`, padrão) da cópia de medições.
  * @param {object} session
+ * @param {string} id
+ * @param {{ name?: string, includeMeasures?: boolean }} [opts]
+ */
+/**
+ * @param {any} session
  * @param {string} id
  * @param {{ name?: string, includeMeasures?: boolean }} [opts]
  */
@@ -1343,6 +1354,11 @@ function stationDescriptor(key, measure) {
   return { axis, mm };
 }
 
+/**
+ * @param {any} session
+ * @param {any} [project]
+ * @returns {import('./guide.js').GuideStep[]|null}
+ */
 export function projectSteps(session, project = null) {
   const p = project || activeSurveyProject(session);
   if (!p || p.kind === 'room') return project ? [] : null;
@@ -1571,10 +1587,10 @@ export function projectSteps(session, project = null) {
       ]);
     }
   }
-  for (const [family, n, label] of [
+  for (const [family, n, label] of /** @type {const} */ ([
     ['opening', p.openingCount, 'Porta/janela'],
     ['obstacle', p.obstacleCount, 'Obstáculo'],
-  ]) {
+  ])) {
     for (let i = 1; i <= n; i++) {
       const title = `${label} ${i}`;
       add(
@@ -1625,7 +1641,7 @@ export function projectSteps(session, project = null) {
         : `Projeto: ${p.name}. Origem: piso acabado e limite esquerdo do trecho, visto de frente.`,
       toolTip:
         'Use trena ou laser no mesmo referencial. Fotografia é evidência; não substitui leituras de campo. Coordenadas da imagem não viram milímetros.',
-      unit: /^electrical_(?:\d+_)?function$/.test(key) ? '' : 'mm',
+      unit: /** @type {'mm'|''} */ (/^electrical_(?:\d+_)?function$/.test(key) ? '' : 'mm'),
       station: stationDescriptor(key, measure),
       required,
       countsInProgress: row ? row.countsInProgress !== false : required,
@@ -1650,7 +1666,7 @@ export function allFocusedProjectSteps(session) {
   const state = normalizeProjectState(session);
   return state.surveyProjects
     .filter((row) => row.kind !== 'room')
-    .flatMap((row) => projectSteps(session, row));
+    .flatMap((row) => projectSteps(session, row) || []);
 }
 
 function activeFiniteProjectMm(measures, project, field) {
@@ -1661,7 +1677,7 @@ function activeFiniteProjectMm(measures, project, field) {
 
 /**
  * Elementos posicionados em X/Y do projeto focado ativo (apenas milímetros reais confirmados).
- * @param {object} session
+ * @param {any} session
  */
 export function listFocusedProjectFrontElements(session) {
   const p = activeSurveyProject(session);
@@ -1749,7 +1765,7 @@ export function listFocusedProjectFrontElements(session) {
     session?.datum?.originNote?.trim() ||
     session?.datum?.originPhotoId ||
     session?.datum?.levelMarkMm != null ||
-    p.datum?.originDescription?.trim()
+    /** @type {any} */ (p).datum?.originDescription?.trim()
   );
   const fidelityMode = d1Mm != null && d2Mm != null && datumRegistered ? 'scale' : 'schematic';
 

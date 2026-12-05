@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Controller testável: navegação e gravação de medidas no guia.
  */
@@ -110,14 +111,15 @@ export function createGuideMeasuresController(store, deps) {
     const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
     const notes = notesEl?.value?.trim() || '';
     let session = state.session;
-    if (isCustomMeasureId(step.id) && $('custom-label')?.value?.trim()) {
+    const customLabelEl = /** @type {HTMLInputElement|null} */ ($('custom-label'));
+    if (isCustomMeasureId(step.id) && customLabelEl?.value?.trim()) {
       session = {
         ...session,
         measures: {
           ...session.measures,
           [step.id]: {
             ...(session.measures[step.id] || {}),
-            customLabel: $('custom-label').value.trim(),
+            customLabel: customLabelEl.value.trim(),
           },
         },
       };
@@ -158,7 +160,9 @@ export function createGuideMeasuresController(store, deps) {
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
       return { ok: false, reason: 'stale_context' };
-    const customLabel = isCustomMeasureId(step.id) ? $('custom-label')?.value || '' : undefined;
+    const customLabel = isCustomMeasureId(step.id)
+      ? /** @type {HTMLInputElement|null} */ ($('custom-label'))?.value || ''
+      : undefined;
     if (isCustomMeasureId(step.id) && !String(customLabel || '').trim()) {
       return { ok: false, reason: 'missing_custom_label' };
     }
@@ -189,12 +193,19 @@ export function createGuideMeasuresController(store, deps) {
       }
       return {
         ok: true,
-        pointFunction: recorded.entry.pointFunction,
+        pointFunction: recorded.entry?.pointFunction,
         entry: recorded.session.measures[step.id],
         stepId: step.id,
         warnings: [],
       };
     }
+    /** @param {HTMLElement|null|undefined} el */
+    const isOwnedExtra = (el) =>
+      Boolean(
+        el &&
+        (!el.dataset?.measureId || el.dataset.measureId === step.id) &&
+        (!el.dataset?.sessionId || el.dataset.sessionId === state.session.id)
+      );
     const stationEl = /** @type {HTMLInputElement|null} */ ($('station-mm'));
     const plumbBaseHEl = /** @type {HTMLInputElement|null} */ ($('plumb-base-height'));
     const plumbPosXEl = /** @type {HTMLInputElement|null} */ ($('plumb-position-x'));
@@ -202,7 +213,7 @@ export function createGuideMeasuresController(store, deps) {
     const stationPatch = {};
     /** @type {string[]} */
     const stationWarnings = [];
-    if (stationEl) {
+    if (stationEl && isOwnedExtra(stationEl)) {
       const rawStation = stationEl.value.trim();
       if (!rawStation) {
         stationPatch.stationMm = null;
@@ -215,7 +226,7 @@ export function createGuideMeasuresController(store, deps) {
           );
       }
     }
-    if (plumbBaseHEl) {
+    if (plumbBaseHEl && isOwnedExtra(plumbBaseHEl)) {
       const rawH = plumbBaseHEl.value.trim();
       if (!rawH) stationPatch.plumbBaseHeightMm = null;
       else {
@@ -224,7 +235,7 @@ export function createGuideMeasuresController(store, deps) {
         else stationWarnings.push('A altura efetiva do prumo deve ser positiva.');
       }
     }
-    if (plumbPosXEl) {
+    if (plumbPosXEl && isOwnedExtra(plumbPosXEl)) {
       const rawX = plumbPosXEl.value.trim();
       if (!rawX) stationPatch.plumbPositionXMm = null;
       else {
@@ -375,6 +386,7 @@ export function createGuideMeasuresController(store, deps) {
     const idx = all.findIndex((s) => s.id === stepId);
     const auxStep = idx < 0 ? resolveAuxiliaryGuideStep(stepId) : null;
     if (idx < 0 && !auxStep) return { ok: false };
+    /** @type {import('../../domain/session.js').Session} */
     const session = {
       ...setCurrentStepId(state.session, stepId),
       stage: 'guided_measure',

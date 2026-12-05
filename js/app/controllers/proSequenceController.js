@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Controller testável: orquestração do Modo Profissional (adicionar parede/
  * abertura, encadear os campos recém-criados, escolher ângulo de giro,
@@ -176,7 +177,7 @@ export function createProSequenceController(store, deps) {
           it.endOffsetMeasureId === confirmedStepId ||
           openingMeasureQueue(it).includes(confirmedStepId))
     );
-    if (openingItem) {
+    if (openingItem && openingItem.kind === 'opening') {
       store.setState({
         proActiveCreationQueue: null,
         proPendingAction: { kind: 'turn', wallItemId: openingItem.hostWallId },
@@ -203,7 +204,7 @@ export function createProSequenceController(store, deps) {
   }
 
   /** Editar uma cota mantém o retorno na parede à qual ela pertence.
-   * @param {string} measureId
+   * @param {string} itemId
    */
   function onResumeElement(itemId) {
     const session = getSession();

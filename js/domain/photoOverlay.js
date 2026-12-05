@@ -1,3 +1,4 @@
+// @ts-check
 import {
   homography,
   project,
@@ -257,8 +258,8 @@ export function addOverlayAnnotation(overlay, kind, points, text, writerId, opts
 /**
  * Resolve o rótulo dinâmico de uma anotação vetorial vinculada a uma medição (§22).
  * Nunca infere milímetros a partir de pixels; atualiza automaticamente conforme a medição canônica.
- * @param {object|null|undefined} session
- * @param {object|null|undefined} annotation
+ * @param {Record<string, any>|null|undefined} session
+ * @param {Record<string, any>|null|undefined} annotation
  */
 export function resolveOverlayAnnotationLabel(session, annotation) {
   if (!annotation || annotation.deleted) return '';
@@ -284,7 +285,7 @@ export function resolveOverlayAnnotationLabel(session, annotation) {
 
 /**
  * Identifica se uma imagem-base pertence aos croquis ilustrativos derivados por IA (§22.3).
- * @param {object|null|undefined} session
+ * @param {Record<string, any>|null|undefined} session
  * @param {string|null|undefined} imageId
  */
 export function isIllustrativeAiSketchImage(session, imageId) {

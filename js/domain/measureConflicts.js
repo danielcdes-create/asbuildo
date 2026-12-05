@@ -1,3 +1,4 @@
+// @ts-check
 /** Three-way merge of complete measure revisions. Never mixes individual reading slots. */
 import { emptyMeasureEntry } from './sessionMeasures.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
@@ -45,12 +46,12 @@ export function normalizeMeasureConflicts(raw = {}, measures = {}) {
           },
         ];
       })
-      .filter(
-        ([, c]) =>
-          !c.variants.every((v) =>
-            (measures[c.measureId]?.syncResolvedRevisionIds || []).includes(revision(v))
-          )
-      )
+      .filter((entry) => {
+        const c = /** @type {any} */ (entry[1]);
+        return !c.variants.every((v) =>
+          (measures[c.measureId]?.syncResolvedRevisionIds || []).includes(revision(v))
+        );
+      })
   );
 }
 export function mergeMeasureRevisions(base, local, remote) {

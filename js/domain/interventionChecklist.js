@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * NT-ASB-LEV-001 — checklist adaptativo de parede e nicho.
  * Nomes da nota, no que já existe:
@@ -104,7 +105,9 @@ export function normalizeIntervention(raw) {
 }
 
 export function mergeIntervention(prev, patch = {}) {
-  const base = normalizeIntervention(prev) || normalizeIntervention({});
+  const base = /** @type {NonNullable<ReturnType<typeof normalizeIntervention>>} */ (
+    normalizeIntervention(prev) || normalizeIntervention({})
+  );
   const nextRaw = {
     ...base,
     ...patch,
@@ -117,7 +120,9 @@ export function mergeIntervention(prev, patch = {}) {
     staleAt: base.staleAt,
     referenceFrameId: base.referenceFrameId,
   };
-  let next = normalizeIntervention(nextRaw);
+  let next = /** @type {NonNullable<ReturnType<typeof normalizeIntervention>>} */ (
+    normalizeIntervention(nextRaw) || base
+  );
   const methodChanged =
     Object.prototype.hasOwnProperty.call(patch, 'installMethod') &&
     base.installMethod !== 'unknown' &&
@@ -423,7 +428,7 @@ function checkStale(project, key, measures) {
 
 /**
  * @param {{ kind?: string, id?: string, intervention?: object }|null|undefined} project
- * @param {Record<string, { updatedAt?: string }>|null} [measures]
+ * @param {Record<string, any>|null} [measures]
  */
 export function evaluateIntervention(project, measures = null) {
   const adaptive = project?.kind === 'wall' || project?.kind === 'niche';
@@ -438,7 +443,9 @@ export function evaluateIntervention(project, measures = null) {
       staleChecks: [],
     };
   }
-  const ctx = normalizeIntervention(project.intervention) || normalizeIntervention({});
+  const ctx = /** @type {NonNullable<ReturnType<typeof normalizeIntervention>>} */ (
+    normalizeIntervention(project.intervention) || normalizeIntervention({})
+  );
   const parts = relevantComponents(ctx);
   const sides = meetingState(parts, (c) => [c.edges.left, c.edges.right]);
   const top = meetingState(parts, (c) => [c.edges.top]);
@@ -455,10 +462,10 @@ export function evaluateIntervention(project, measures = null) {
     );
   }
 
-  for (const [axis, count] of [
+  for (const [axis, count] of /** @type {const} */ ([
     ['width', 3],
     ['height', 3],
-  ]) {
+  ])) {
     const state = axis === 'width' ? sides : top;
     for (let i = 1; i <= count; i++) decisions[`${axis}_${i}`] = bandDecision(state, i, axis);
   }
@@ -665,11 +672,12 @@ export function evaluateIntervention(project, measures = null) {
   };
 }
 
-/** @param {object} project @param {Record<string, import('./session.js').MeasureEntry>|null} [measures] */
+/** @param {Record<string, any>|null|undefined} project @param {Record<string, any>|null} [measures] */
 export function stageReadiness(project, measures = null) {
   return evaluateIntervention(project, measures);
 }
 
+/** @param {Record<string, any>|null|undefined} project @param {Record<string, any>|null} [measures] @param {{ fabricationApproved?: boolean }} [opts] */
 export function interventionReportLines(project, measures = null, opts = {}) {
   const ready = stageReadiness(project, measures);
   if (!ready.adaptive) return [];
@@ -697,7 +705,7 @@ export function legacyDepthReuse(project, field) {
 
 /**
  * Marca back_depth_* sem sentido físico. Não altera milímetros nem duplica ids.
- * @param {object} session
+ * @param {Record<string, any>} session
  */
 export function classifyLegacyDepths(session) {
   if (!session || typeof session !== 'object') return session;
@@ -870,7 +878,7 @@ export function presetToIntervention(presetId) {
 /**
  * Controles do Escopo → contexto da intervenção.
  * A coluna até o encontro superior tem topo próprio no teto; o painel conserva o topo escolhido.
- * @param {object} controls
+ * @param {Record<string, any>} [controls]
  */
 export function scopeControlsToIntervention(controls = {}) {
   const role = oneOf(controls.role, ROLES, 'panel');
@@ -922,7 +930,7 @@ export function separateReferenceFrame(session) {
  * - conditional (Condicional)
  * - optional (Opcional)
  * - not_applicable (Não aplicável)
- * @param {object|null|undefined} step
+ * @param {Record<string, any>|null|undefined} step
  */
 export function resolveApplicabilityClass(step) {
   if (isAlwaysOptionalRefinementId(step?.id)) {
@@ -983,8 +991,8 @@ export function resolveApplicabilityClass(step) {
  * Avalia equivalência rastreável entre métodos de superfície (§17.5):
  * Quando >= 3 pontos da malha 3×3 (`flatness_1..9`) foram coletados com validade,
  * a irregularidade superficial pode reaproveitar a observação sem duplicar coleta.
- * @param {object|null|undefined} project
- * @param {Record<string, object>|null|undefined} measures
+ * @param {Record<string, any>|null|undefined} project
+ * @param {Record<string, any>|null|undefined} measures
  */
 export function evaluateSurfaceObservationReuse(project, measures) {
   if (!project?.id || !measures) return { canReuse: false, sourceIds: [], peakToPeakMm: null };
@@ -1011,7 +1019,7 @@ export function evaluateSurfaceObservationReuse(project, measures) {
 
 /**
  * Classificação canônica em níveis de coleta (+ estados condicionais).
- * @param {object|null|undefined} step
+ * @param {Record<string, any>|null|undefined} step
  * @returns {'required'|'recommended'|'optional'|'bonus'|'confirm'|'not_applicable'}
  */
 export function stepCollectionTier(step) {
@@ -1062,9 +1070,9 @@ export function collectionCountsAsDone(step, state) {
 /**
  * Pronto para a completude de ofício.
  * `measureReady` é o veredito da medida sozinha; stale e N/A crítico prevalecem.
- * @param {object|null|undefined} step
- * @param {object|null|undefined} measure
- * @param {boolean} measureReady
+ * @param {Record<string, any>|null|undefined} step
+ * @param {Record<string, any>|null|undefined} measure
+ * @param {boolean} [measureReady]
  */
 export function collectionItemReady(step, measure, measureReady = false) {
   if (step?.dispensed) return true;
@@ -1123,6 +1131,7 @@ export function sampledWidthEnvelope(input) {
   return { ok: true, minObservedMm, envelopeMm };
 }
 
+/** @param {{ obstacleMm?: any, closedProjectionMm?: any, openProjectionMm?: any }} [opts] */
 export function circulationClearance({ obstacleMm, closedProjectionMm, openProjectionMm } = {}) {
   if (![obstacleMm, closedProjectionMm, openProjectionMm].every((n) => Number.isFinite(n))) {
     return { ok: false, closedMm: null, openMm: null, countedProjectionTwice: false };
@@ -1135,6 +1144,7 @@ export function circulationClearance({ obstacleMm, closedProjectionMm, openProje
   };
 }
 
+/** @param {{ aMm?: any, bMm?: any }} [opts] */
 export function diagonalSquareVerdict({ aMm, bMm } = {}) {
   const equal = Number.isFinite(aMm) && Number.isFinite(bMm) && aMm === bMm;
   return {
@@ -1155,6 +1165,7 @@ export function zSpanVerdict(zValues) {
   };
 }
 
+/** @param {{ zTopMm?: any, zBottomMm?: any, verticalMm?: any, reference?: any }} [opts] */
 export function plumbVerdict({ zTopMm, zBottomMm, verticalMm, reference } = {}) {
   if (
     !Number.isFinite(verticalMm) ||
@@ -1199,6 +1210,7 @@ export function toleranceVerdict(valueMm, criterionMm) {
   };
 }
 
+/** @param {{ currentMm?: any, floorRiseMm?: any, ceilingDropMm?: any }} [opts] */
 export function predictedOpeningHeight({ currentMm, floorRiseMm, ceilingDropMm } = {}) {
   const current = Number.isFinite(currentMm) ? currentMm : null;
   if (![currentMm, floorRiseMm, ceilingDropMm].every((n) => Number.isFinite(n))) {
@@ -1231,6 +1243,7 @@ export function deviationRecordStatus(value) {
   return 'recorded';
 }
 
+/** @param {Record<string, any>} [facts] */
 export function exportInterventionChecks(facts = {}) {
   const f = facts && typeof facts === 'object' ? facts : {};
   return {
@@ -1244,7 +1257,7 @@ export function exportInterventionChecks(facts = {}) {
     material: materialLoadVerdict(f.material),
     tolerance: toleranceVerdict(f.observedMm, f.toleranceCriterionMm),
     futureHeight: predictedOpeningHeight(f.futureHeight || {}),
-    image: imageUvToMm(f.image),
+    image: imageUvToMm(),
     swing: swingCollisionVerdict(),
     deviation: {
       missing: deviationRecordStatus(null),

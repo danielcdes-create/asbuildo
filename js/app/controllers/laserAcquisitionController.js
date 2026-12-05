@@ -1,9 +1,11 @@
+// @ts-check
 /** Logical single-acquisition router, independent of the physical command recipe. */
 export function createLaserAcquisitionController({
   getContext,
   applyReading,
   now = () => Date.now(),
 }) {
+  /** @type {any} */
   let reservation = null;
   const completed = new Set();
   let quarantine = false;

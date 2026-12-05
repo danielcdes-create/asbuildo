@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Compressão de foto ampla para caber no localStorage.
  * Redimensiona e reencode JPEG no canvas (remove EXIF/GPS).
@@ -185,10 +186,11 @@ export function stripImageMetadataFromDataUrl(dataUrl) {
   const comma = String(dataUrl).indexOf(',');
   if (comma < 0) return { dataUrl: String(dataUrl), stripped: false };
   const b64 = String(dataUrl).slice(comma + 1);
+  const NodeBuffer = /** @type {any} */ (globalThis).Buffer;
   let raw;
   try {
-    if (typeof Buffer !== 'undefined') {
-      raw = new Uint8Array(Buffer.from(b64, 'base64'));
+    if (typeof NodeBuffer !== 'undefined') {
+      raw = new Uint8Array(NodeBuffer.from(b64, 'base64'));
     } else if (typeof atob === 'function') {
       const bin = atob(b64);
       raw = new Uint8Array(bin.length);
@@ -202,15 +204,15 @@ export function stripImageMetadataFromDataUrl(dataUrl) {
   const { bytes, stripped } = stripFn(raw);
   if (!stripped) return { dataUrl: String(dataUrl), stripped: false };
   let outB64;
-  if (typeof Buffer !== 'undefined') {
-    outB64 = Buffer.from(bytes).toString('base64');
+  if (typeof NodeBuffer !== 'undefined') {
+    outB64 = NodeBuffer.from(bytes).toString('base64');
   } else {
     let s = '';
     for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     outB64 = btoa(s);
   }
   return {
-    dataUrl: `data:${inspected.mime};base64,${outB64}`,
+    dataUrl: `data:${inspected.ok ? inspected.mime : 'image/jpeg'};base64,${outB64}`,
     stripped: true,
   };
 }

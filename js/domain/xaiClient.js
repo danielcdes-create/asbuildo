@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Cliente HTTP xAI (chat + images/edits) com fetch injetável.
  * Não embute API key — usa getXaiConfig / options.
@@ -30,7 +31,7 @@ import { stripImageMetadataFromDataUrl } from './photo.js';
 export { SCOPE_ANALYSIS_SCHEMA_VERSION, PINNED_XAI_CHAT_MODEL, PINNED_XAI_IMAGE_MODEL };
 
 /**
- * @typedef {{ fetchImpl?: typeof fetch, config?: import('./aiConfig.js').XaiConfig }} ClientOpts
+ * @typedef {{ fetchImpl?: typeof fetch, config?: import('./aiConfig.js').XaiConfig, timeoutMs?: number }} ClientOpts
  */
 
 /**
@@ -137,7 +138,7 @@ export async function xaiPostJson(path, body, opts = {}) {
   const timeoutMs = Math.max(1000, Number(opts.timeoutMs) || 120_000);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  timer.unref?.();
+  /** @type {any} */ (timer).unref?.();
   let res;
   try {
     res = await f(url, {
@@ -289,7 +290,13 @@ export async function analyzeLineDrawingsForScope(imageDataUrls, opts = {}) {
 
   /** @type {Array<{ type: 'input_text', text: string } | { type: 'input_image', image_url: string }>} */
   const content = [
-    { type: 'input_text', text: buildAnalysisUserPrompt({ imageCount: urls.length, profileHint }) },
+    {
+      type: 'input_text',
+      text: buildAnalysisUserPrompt({
+        imageCount: urls.length,
+        profileHint: profileHint || undefined,
+      }),
+    },
   ];
   for (const u of urls) {
     content.push({
@@ -386,7 +393,7 @@ export async function runPhotoScopePipeline(photoDataUrls, opts = {}) {
     };
   }
 
-  /** @type {{ sourceIndex: number, dataUrl: string|null, url: string|null }[]} */
+  /** @type {{ sourceIndex: number, dataUrl: string|null, url: string|null, error?: string }[]} */
   const clarified = [];
   if (opts.skipImagine) {
     for (let i = 0; i < inputs.length; i++) {
@@ -445,7 +452,7 @@ export async function clarifyMeasurementPhotoToLineDrawing(dataUrl, opts = {}) {
   const timeoutMs = Math.max(1000, Number(opts.timeoutMs) || 120_000);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  timer.unref?.();
+  /** @type {any} */ (timer).unref?.();
   let response;
   try {
     response = await resolveFetch(opts)(`${allowedBaseUrl(cfg)}/images/edits`, {

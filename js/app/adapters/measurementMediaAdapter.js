@@ -1,3 +1,4 @@
+// @ts-check
 /** IndexedDB is the only persistent store of new raster bytes. No base64 fallback. */
 import { inspectImageDataUrl } from '../../domain/mediaPolicy.js';
 import { isPhotoId, MAX_MEASUREMENT_IMAGE_BYTES } from '../../domain/measurementPhotos.js';
@@ -60,7 +61,9 @@ export async function inspectMeasurementBlob(blob) {
     URL.revokeObjectURL(url);
   }
 }
+/** @type {ReturnType<typeof createMeasurementMediaAdapter> | null} */
 let sharedDefaultAdapter = null;
+/** @type {IDBFactory | undefined} */
 let sharedDefaultIndexedDB = undefined;
 
 export function getDefaultMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) {

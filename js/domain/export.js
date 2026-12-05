@@ -1,3 +1,4 @@
+// @ts-check
 import { stripEmbeddedMedia } from './sessionFile.js';
 import { drawingLegendListHtml } from './drawingPalette.js';
 import {
@@ -121,14 +122,16 @@ import { isIllustrativeAiSketchImage } from './photoOverlay.js';
  * Confirmação e coluna Seguro. O mínimo legado permanece `safeMm`.
  * Ocupação (`obstacle_extent`) mostra o máximo observado ao lado, e desvio
  * geométrico (`geometric_deviation`) mostra a maior magnitude observada (§5.2).
- * @param {object|null|undefined} entry
+ * @param {Record<string, any>|null|undefined} entry
  * @param {string} measureId
  * @param {object} [settings]
  * @param {string} [locale]
  */
 export function formatSafeReadingLine(entry, measureId, settings = {}, locale = 'pt-BR') {
-  const role = entry?.geometricRole || geometricRoleForMeasureId(measureId);
-  const cons = conservativeReferenceMm(entry, role);
+  const role = /** @type {import('./validationEngine.js').GeometricRole} */ (
+    entry?.geometricRole || geometricRoleForMeasureId(measureId)
+  );
+  const cons = conservativeReferenceMm(/** @type {any} */ (entry), role);
   const legacy = formatLinear(entry?.safeMm, { ...settings, applyPrecision: false });
   const legacyLabel = t('guide.final.safe', locale);
   if (cons.kind === 'max_observed' && cons.valueMm != null) {
@@ -143,6 +146,19 @@ export function formatSafeReadingLine(entry, measureId, settings = {}, locale = 
   return `${legacyLabel} ${legacy}`;
 }
 
+/**
+ * Normaliza o glifo grego Δ (U+0394 / U+2206) no HTML do relatório PDF para evitar
+ * renderização em branco (`( )`) em motores de PDF/fontes sem cobertura grega.
+ * Não altera data URLs base64 (somente ASCII).
+ * @param {string} html
+ * @returns {string}
+ */
+function sanitizePdfDeltaGlyphs(html) {
+  return String(html || '')
+    .replace(/[\u0394\u2206]\s*([XYZzhH])\b/g, 'Delta $1')
+    .replace(/[\u0394\u2206]/g, 'Delta');
+}
+
 export function instrumentLabel(instrument, locale) {
   if (instrument === 'd9') return t('report.instrument.d9', locale);
   if (instrument === 'tape') return t('report.instrument.tape', locale);
@@ -151,7 +167,7 @@ export function instrumentLabel(instrument, locale) {
 
 /**
  * @param {import('./session.js').Session} session
- * @returns {import('./settings.js').ProjectSettings}
+ * @returns {import('./session.js').Session}
  */
 function publicationSession(session) {
   session = withPublicationMeasures(session);
@@ -165,7 +181,7 @@ function publicationSession(session) {
           m.minMm ?? Infinity,
           m.asBuiltMm ?? Infinity,
           ...[m.reading1, m.reading2, m.reading3].filter(
-            (v) => typeof v === 'number' && Number.isFinite(v)
+            /** @returns {v is number} */ (v) => typeof v === 'number' && Number.isFinite(v)
           )
         ),
       };
@@ -364,7 +380,11 @@ function reportCollectionSummary(session, steps) {
         item.required !== false &&
         !['technical_review', 'openingWallRun'].includes(item.id)
       ) {
-        pendingTitles.set(item.stepId || item.id, pendingTitles.get(item.stepId) || item.title);
+        const pendingKey = item.stepId || item.id;
+        pendingTitles.set(
+          pendingKey,
+          (item.stepId ? pendingTitles.get(item.stepId) : null) || item.title
+        );
       }
     }
   }
@@ -410,11 +430,13 @@ export function exportHumanReport(session, steps) {
   const lines = collection.text ? [collection.text, ''] : [];
   const verificationTitles = new Map((steps || []).map((step) => [step.id, step.title]));
   const verificationNotes = evaluation.pendencies.map((p) => {
-    const title = p.inputIds.length === 1 ? verificationTitles.get(p.inputIds[0]) : null;
+    const firstId = p.inputIds[0];
+    const title = p.inputIds.length === 1 && firstId ? verificationTitles.get(firstId) : null;
     return title ? `${title} — ${p.message}` : p.message;
   });
   const advisoryNotes = (evaluation.advisories || []).map((a) => {
-    const title = a.inputIds.length === 1 ? verificationTitles.get(a.inputIds[0]) : null;
+    const firstId = a.inputIds[0];
+    const title = a.inputIds.length === 1 && firstId ? verificationTitles.get(firstId) : null;
     return title ? `${title} — ${a.message}` : a.message;
   });
   lines.push(
@@ -434,7 +456,10 @@ export function exportHumanReport(session, steps) {
     `${t('report.session', loc)}: ${session.id}`,
     `${t('report.date', loc)}: ${formatReportDateDisplay(session.createdAt, loc)}`,
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
-    formatSurveyDocumentHeader(rawSession),
+    formatSurveyDocumentHeader(rawSession, {
+      technicallyVerified: Boolean(evaluation.publication.verified),
+      fabricationReady: Boolean(evaluation.publication.fabricationReady),
+    }),
     ...(() => {
       const blocks = [];
       const niche = formatNicheReport(session);
@@ -523,7 +548,7 @@ export function exportHumanReport(session, steps) {
     }
     if (m.needsRecollect || m.status === 'recollect') {
       const band =
-        m.minMm != null
+        m.minMm != null && m.maxMm != null
           ? ` ${t('report.interval', loc)} ${formatLinear(m.minMm, s)} – ${formatLinear(m.maxMm, s)}`
           : '';
       const recolLabel =
@@ -531,7 +556,9 @@ export function exportHumanReport(session, steps) {
           ? resolved.consolidatedStatus.labelPtBr
           : t('report.recollect', loc);
       lines.push(`- ${title}: ${recolLabel}${band}`);
-      const geoRole = m.geometricRole || geometricRoleForMeasureId(step.id);
+      const geoRole = /** @type {import('./validationEngine.js').GeometricRole} */ (
+        m.geometricRole || geometricRoleForMeasureId(step.id)
+      );
       const cons = conservativeReferenceMm(m, geoRole);
       if (cons.kind === 'max_observed') {
         lines.push(
@@ -563,7 +590,9 @@ export function exportHumanReport(session, steps) {
       }
       lines.push(`  ${formatTripleStats(m, { ...s, preserveSubMm: true })}`);
       {
-        const geoRole = m.geometricRole || geometricRoleForMeasureId(step.id);
+        const geoRole = /** @type {import('./validationEngine.js').GeometricRole} */ (
+          m.geometricRole || geometricRoleForMeasureId(step.id)
+        );
         const cons = conservativeReferenceMm(m, geoRole);
         if (cons.kind === 'max_observed') {
           lines.push(
@@ -654,6 +683,8 @@ export function exportHumanReport(session, steps) {
             lengthMm: sl.lengthMm,
             deltaHMm: sl.deltaHMm,
             percent: sl.percent,
+            mmPerM: sl.mmPerM ?? Math.round((sl.deltaHMm / sl.lengthMm) * 10000) / 10,
+            ratioX: sl.ratioX ?? null,
             ratioLabel: sl.ratioLabel,
             degrees: sl.degrees,
             whichHigher: sl.whichHigher,
@@ -1356,7 +1387,9 @@ export function exportCadBimJson(session, steps) {
       geometric_role: m.geometricRole || geometricRoleForMeasureId(step.id),
       conservative_reference: conservativeReferenceMm(
         m,
-        m.geometricRole || geometricRoleForMeasureId(step.id)
+        /** @type {import('./validationEngine.js').GeometricRole} */ (
+          m.geometricRole || geometricRoleForMeasureId(step.id)
+        )
       ),
       uncertainty_status: m.uncertaintyStatus || 'not_evaluated',
       ...collectionFields,
@@ -1528,6 +1561,20 @@ export function exportCadBimJson(session, steps) {
       ),
       derivation: evaluation.derivation,
       rules: evaluation.rules,
+      ...(session.previousFrozenRevision
+        ? { previous_frozen_revision_id: session.previousFrozenRevision.id || null }
+        : {}),
+      ...(Array.isArray(session.documentRevisions) && session.documentRevisions.length
+        ? {
+            document_revisions: session.documentRevisions.map((rev) => ({
+              id: rev?.id || null,
+              survey_revision: rev?.surveyRevision ?? null,
+              issued_at: rev?.issuedAt || null,
+              reopened_at: rev?.reopenedAt || null,
+              reason: rev?.reason || null,
+            })),
+          }
+        : {}),
     },
     ...(() => {
       const diag = buildTechnicalDiagnostics(rawSession, steps);
@@ -2151,7 +2198,15 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
             <li><strong>Sessão:</strong> ${escapeHtml(session.id)} · <strong>Revisão:</strong> v${escapeHtml(String(session.surveyRevision ?? 1))}</li>
             <li><strong>Data:</strong> ${escapeHtml(formatReportDateDisplay(session.createdAt, s.locale))}</li>
             <li><strong>Responsável técnico:</strong> ${escapeHtml(session.surveyorName || 'Não informado')}</li>
-            <li><strong>Finalidade / Documento:</strong> ${escapeHtml(formatSurveyDocumentHeader(session).replace(/\n/g, ' · '))}</li>
+            <li><strong>Finalidade / Documento:</strong> ${escapeHtml(
+              formatSurveyDocumentHeader(rawSession, {
+                technicallyVerified: Boolean(
+                  rawSession.technicalVerification?.status === 'verified' ||
+                  rawSession.technicalReviewStatus === 'approved_for_declared_purpose'
+                ),
+                fabricationReady: fabApproved,
+              }).replace(/\n/g, ' · ')
+            )}</li>
             <li><strong>Tipologia / Perfil:</strong> ${escapeHtml(projectCtx.objective)} · ${escapeHtml(tProfileLabel(scope.profileId, scope.profileId, s.locale))}</li>
           </ul>
         </div>
@@ -2403,7 +2458,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
               { face: m.face }
             )
           );
-      if (delta.comparable) {
+      if (delta.comparable && delta.deltaMm != null) {
         deltaCell = escapeHtml((delta.deltaMm > 0 ? '+' : '') + formatObserved(delta.deltaMm));
         if (delta.exceedsTolerance) rowClass = ' class="warn"';
       }
@@ -2438,11 +2493,11 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const measuresHtml = `
     <div class="section">
       <h2>Medidas</h2>
-      <p class="muted">Projeto indica a cota nominal informada. O desvio (Δ) corresponde à medida coletada menos a cota de projeto, quando ambas são comparáveis.</p>
+      <p class="muted">Projeto indica a cota nominal informada. O desvio (Delta) corresponde à medida coletada menos a cota de projeto, quando ambas são comparáveis.</p>
       <p class="muted">${escapeHtml(roundingPolicySummary(s))}</p>
       <table>
         <thead>
-          <tr><th>Item</th><th>Projeto</th><th>Valor representativo</th><th>Δ</th><th>Referência conservadora</th><th>Variação</th><th>Coleta</th><th>Status</th></tr>
+          <tr><th>Item</th><th>Projeto</th><th>Valor representativo</th><th>Delta</th><th>Referência conservadora</th><th>Variação</th><th>Coleta</th><th>Status</th></tr>
         </thead>
         <tbody>
           ${measureRows.join('\n          ') || '<tr><td colspan="8">(nenhuma medida)</td></tr>'}
@@ -2550,6 +2605,8 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
               lengthMm: sl.lengthMm,
               deltaHMm: sl.deltaHMm,
               percent: sl.percent,
+              mmPerM: sl.mmPerM ?? Math.round((sl.deltaHMm / sl.lengthMm) * 10000) / 10,
+              ratioX: sl.ratioX ?? null,
               ratioLabel: sl.ratioLabel,
               degrees: sl.degrees,
               whichHigher: sl.whichHigher,
@@ -2788,7 +2845,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     <div class="disclaimer">Relatório gerado localmente pelo Asbuildo em ${escapeHtml(generatedAt)} · Motor canônico nt-2026.11 · Não constitui certificação ABNT formal · Convenção: perímetro anti-horário, alturas do NPA.</div>
   `;
 
-  return `<!doctype html>
+  return sanitizePdfDeltaGlyphs(`<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -2800,7 +2857,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   @media print { .no-print { display: none; } }
   * { box-sizing: border-box; }
   body {
-    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
+    font-family: system-ui, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
     color: #1a1a1a;
     line-height: 1.4;
     margin: 0 auto;
@@ -2875,7 +2932,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   ${signatureHtml}
   ${footerHtml}
 </body>
-</html>`;
+</html>`);
 }
 
 /**

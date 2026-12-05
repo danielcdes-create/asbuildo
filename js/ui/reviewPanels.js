@@ -1,3 +1,4 @@
+// @ts-check
 import { drawingLegendHtml } from './drawingLegend.js';
 import { infoTipPair } from './infoTips.js';
 import {
@@ -83,6 +84,9 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
   const envs = geo.envelopes;
 
   const isApproved = readiness.aptForFabrication && Boolean(readiness.approvalTrace);
+  const isFrozenDoc =
+    session.documentStatus === 'frozen' || Boolean(session.frozenRevisionId) || isApproved;
+  const nextRevision = (Number(session.surveyRevision) || 1) + 1;
   const nonApprovalBlockers = readiness.blockers.filter(
     (b) => b.code !== 'technical_review_approval_missing'
   );
@@ -114,14 +118,19 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
     })
     .join('');
 
+  const reopenControl = isFrozenDoc
+    ? `<div style="margin-top:0.5rem"><button type="button" class="secondary btn-compact" data-action="reopen-survey-revision">${esc(uiText(`Nova revisão (v${nextRevision})`, `New revision (v${nextRevision})`, loc))}</button></div>`
+    : '';
   const approveControls = canSignOffNow
-    ? `<div style="margin-top:0.5rem"><button type="button" class="primary btn-compact" data-action="approve-fabrication">${esc(uiText('Registrar aprovação formal para fabricação', 'Record formal fabrication approval', loc))}</button></div>`
+    ? `<div style="margin-top:0.5rem"><button type="button" class="primary btn-compact" data-action="approve-fabrication">${esc(uiText('Registrar aprovação formal para fabricação', 'Record formal fabrication approval', loc))}</button></div>${reopenControl}`
     : isApproved
-      ? `<p style="margin:0.35rem 0 0;font-size:0.84rem"><strong>${esc(uiText('Aprovação formal:', 'Formal sign-off:', loc))}</strong> ${esc(readiness.approvalTrace?.responsible || session.surveyorName || 'Responsável')} · rev. v${esc(String(readiness.approvalTrace?.surveyRevision || 1))}</p>`
-      : '';
+      ? `<p style="margin:0.35rem 0 0;font-size:0.84rem"><strong>${esc(uiText('Aprovação formal:', 'Formal sign-off:', loc))}</strong> ${esc(readiness.approvalTrace?.responsible || session.surveyorName || 'Responsável')} · rev. v${esc(String(readiness.approvalTrace?.surveyRevision || 1))}</p>${reopenControl}`
+      : reopenControl;
 
   const obsDim = envs.observedDimensional;
-  const usableRect = envs.reconstructedGeometric?.largestUsableRectangle;
+  const usableRect = /** @type {{ widthMm: number, heightMm: number }|null|undefined} */ (
+    envs.reconstructedGeometric?.largestUsableRectangle
+  );
   const fmtPct = (/** @type {number} */ v) =>
     loc === 'en-US' ? `${v}%` : `${String(v).replace('.', ',')}%`;
   const envGridHtml =
@@ -465,7 +474,7 @@ export function renderProElevationsPanel(el, session) {
       heightMm,
       {
         theme,
-        elements: listFocusedProjectFrontElements(session),
+        elements: /** @type {any} */ (listFocusedProjectFrontElements(session)),
       }
     )}</div>${flatnessCard}</div>`;
     return;

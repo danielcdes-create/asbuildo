@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Catálogo completo de etapas as-built (biblioteca).
  * O que aparece na sessão depende do SurveyScope (perfil + módulos),
@@ -14,7 +15,7 @@
  *   why: string,
  *   how: string,
  *   toolTip: string,
- *   unit: 'mm'|null,
+ *   unit: 'mm'|''|null,
  *   required: boolean,
  *   image?: string|null,
  *   guidanceKey?: string,
@@ -35,6 +36,8 @@
  *   blocksNa?: boolean,
  *   progressGroup?: string|null,
  *   reason?: string,
+ *   module?: string,
+ *   station?: { axis: string, mm?: number|null }|null,
  * }} GuideStep
  */
 

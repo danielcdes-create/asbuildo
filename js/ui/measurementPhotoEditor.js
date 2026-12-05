@@ -1,3 +1,4 @@
+// @ts-check
 import { measurementPhotoText } from '../domain/i18n.js';
 import { confirmDialog } from './appModal.js';
 import { openPhotoOverlayEditor } from './photoOverlayEditor.js';
@@ -47,23 +48,30 @@ export async function openMeasurementPhotoEditor({
   let session = getSession(),
     photo = session.measurementPhotos[photoId];
   if (!photo || photo.deleted) throw new Error('Foto removida.');
-  let baseId = photo.activeBaseId,
-    selected = null,
-    url = null,
-    closed = false,
+  let baseId = photo.activeBaseId;
+  /** @type {string|null} */
+  let selected = null;
+  /** @type {string|null} */
+  let url = null;
+  let closed = false,
     busy = false,
     generating = false,
-    dragMode = 'auto',
-    picking = null,
-    selectorTouched = false,
+    dragMode = 'auto';
+  /** @type {any} */
+  let picking = null;
+  let selectorTouched = false,
     imageAvailable = false,
-    loadSequence = 0,
-    gesture = null;
+    loadSequence = 0;
+  /** @type {any} */
+  let gesture = null;
   const undo = [],
     redo = [];
-  let view = null,
-    viewportGesture = null,
-    childOverlayEditor = null;
+  /** @type {string|null} */
+  let view = null;
+  /** @type {any} */
+  let viewportGesture = null;
+  /** @type {{ close: (invalidated?: boolean) => void, refresh: () => void }|null} */
+  let childOverlayEditor = null;
   const pointers = new Map();
   function startViewportGesture() {
     gesture = null;
@@ -172,6 +180,12 @@ export async function openMeasurementPhotoEditor({
     if (latest.id !== sessionId) throw new Error('Abra novamente o cômodo de origem.');
     return latest;
   }
+  /**
+   * @param {any} next
+   * @param {any} [before]
+   * @param {string | null} [afterId]
+   * @param {boolean} [track]
+   */
   async function commit(next, before = null, afterId = null, track = true) {
     {
       await controller.save(next);
@@ -371,13 +385,13 @@ export async function openMeasurementPhotoEditor({
     });
   button('Baixar imagem cotada', async () =>
     offerDownload(
-      await onCompose(current(), photoId, controller.media, { baseId }),
+      await onCompose?.(current(), photoId, controller.media, { baseId }),
       'foto_cotada.png'
     )
   );
   button('Baixar JPEG cotado', async () =>
     offerDownload(
-      await onCompose(current(), photoId, controller.media, {
+      await onCompose?.(current(), photoId, controller.media, {
         format: 'image/jpeg',
         baseId,
       }),
@@ -386,7 +400,7 @@ export async function openMeasurementPhotoEditor({
   );
   button('Exportar somente cotas válidas', async () =>
     offerDownload(
-      await onCompose(current(), photoId, controller.media, {
+      await onCompose?.(current(), photoId, controller.media, {
         validOnly: true,
         baseId,
       }),
@@ -395,7 +409,7 @@ export async function openMeasurementPhotoEditor({
   );
   button('Backup editável completo', async () =>
     offerDownload(
-      new Blob([JSON.stringify(await onBuildBackup(current(), controller.media))], {
+      new Blob([JSON.stringify(await onBuildBackup?.(current(), controller.media))], {
         type: 'application/json',
       }),
       'sessao_com_fotos.json'
@@ -530,6 +544,7 @@ export async function openMeasurementPhotoEditor({
   button(
     'Posicionar nesta imagem',
     async () => {
+      if (!selected) return;
       const d = current().photoDimensions[selected];
       await commit(
         setDimensionPlacement(
@@ -590,7 +605,7 @@ export async function openMeasurementPhotoEditor({
   const quick = document.createElement('div');
   quick.className = 'measurement-photo-toolbar measurement-photo-quick';
   for (const node of [...toolbar.children]) {
-    const label = node.dataset.actionLabel;
+    const label = /** @type {HTMLElement} */ (node).dataset?.actionLabel || '';
     if (['Confirmar posição', 'Concluir edição', 'Excluir cota', 'Duplicar'].includes(label))
       quick.append(node);
     else if (label === 'Adicionar cota' || label === 'Trocar vínculo') chooser.append(node);
@@ -705,11 +720,12 @@ export async function openMeasurementPhotoEditor({
           'Marcar 2 pontos',
         ].includes(label)
       )
-        enabled =
+        enabled = Boolean(
           imageAvailable &&
           !!positioned &&
           (label !== 'Confirmar posição' ||
-            (presentation?.binding.ok && !placement.confirmed && !picking));
+            (presentation?.binding.ok && !placement.confirmed && !picking))
+        );
       else if (['Excluir cota', 'Duplicar'].includes(label)) enabled = !!dimension;
       else if (label === 'Posicionar nesta imagem')
         enabled = imageAvailable && !!dimension && !placement;
@@ -953,13 +969,18 @@ export async function openMeasurementPhotoEditor({
       text.textContent = state.binding.ok ? state.binding.label : tr('Medida indisponível');
       group.append(text);
       if (selected === d.id)
-        for (const [handle, point] of [
+        for (const [handle, point] of /** @type {Array<[string, { x: number, y: number }]>} */ ([
           ['a', g.a],
           ['b', g.b],
           ...(dragMode === 'offset'
-            ? [['offset', { x: (g.start.x + g.end.x) / 2, y: (g.start.y + g.end.y) / 2 }]]
+            ? [
+                /** @type {[string, { x: number, y: number }]} */ ([
+                  'offset',
+                  { x: (g.start.x + g.end.x) / 2, y: (g.start.y + g.end.y) / 2 },
+                ]),
+              ]
             : []),
-        ]) {
+        ])) {
           const circle = svgNode('circle', {
             cx: point.x,
             cy: point.y,
@@ -1098,6 +1119,7 @@ export async function openMeasurementPhotoEditor({
       return;
     }
     selected = group.getAttribute('data-dimension');
+    if (!selected) return;
     const d = current().photoDimensions[selected],
       asset = current().measurementPhotoAssets[baseId];
     const p = d.placementsByBaseId[baseId];
@@ -1128,6 +1150,7 @@ export async function openMeasurementPhotoEditor({
     const asset = current().measurementPhotoAssets[baseId],
       p = clientToPhotoPoint(svg, event.clientX, event.clientY, asset.width, asset.height),
       original = gesture.before.placementsByBaseId[baseId];
+    if (!p || !gesture.start) return;
     const next = copy(original),
       du = p.u - gesture.start.u,
       dv = p.v - gesture.start.v;
@@ -1231,6 +1254,7 @@ export async function openMeasurementPhotoEditor({
     const dx = delta[0] * (event.shiftKey ? 10 : 1),
       dy = delta[1] * (event.shiftKey ? 10 : 1);
     const geometry = linearDimensionGeometry(p, asset.width, asset.height);
+    if (!geometry) return;
     if (handle === 'offset')
       p.offsetN +=
         (dx * geometry.normal.x + dy * geometry.normal.y) / Math.max(asset.width, asset.height);

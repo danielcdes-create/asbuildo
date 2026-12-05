@@ -1,3 +1,4 @@
+// @ts-check
 /** Numeric labels always resolve against the current validated measure, never pixels. */
 import { resolveCanonicalMeasureId, allowsSignedMeasure } from './measureIds.js';
 import { getMeasureSteps } from './guide.js';
@@ -133,6 +134,12 @@ export function dimensionPresentation(session, dimension, baseId) {
           : 'Posicionar',
   };
 }
+/**
+ * @param {any} session
+ * @param {any} binding
+ * @param {string | null} [photoId]
+ * @param {string | null} [baseId]
+ */
 export function initialDimensionPlacement(session, binding, photoId = null, baseId = null) {
   const resolved = resolveDimensionBinding(session, binding);
   let v = 0.5;
@@ -250,11 +257,12 @@ export function dimensionMeasureGroups(session, photo) {
     owner
       ? measureIdsOfItem(owner)
       : ownerProject
-        ? projectSteps(session, ownerProject).map((s) => s.id)
+        ? (projectSteps(session, ownerProject) || []).map((s) => s.id)
         : [photo.ownerStepId].filter(Boolean)
   );
   const wall =
     photo.relatedWallId || owner?.hostWallId || (owner?.kind === 'wall' ? owner.id : null);
+  /** @type {[any[], any[], any[]]} */
   const groups = [[], [], []];
   for (const step of dimensionMeasureCatalog(session)) {
     const item = items.find((item) => measureIdsOfItem(item).includes(step.id));

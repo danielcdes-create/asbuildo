@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Ignore the second click of a double-click (detail > 1) and any confirm
  * that lands before the next step is on screen and a short human-scale
@@ -28,7 +29,9 @@ export function createFieldConfirmGuard(options = {}) {
   const getButton = options.getButton;
   const getButtons = options.getButtons;
   const busyMs =
-    Number.isFinite(options.busyMs) && options.busyMs >= 0 ? options.busyMs : FIELD_CONFIRM_BUSY_MS;
+    typeof options.busyMs === 'number' && Number.isFinite(options.busyMs) && options.busyMs >= 0
+      ? options.busyMs
+      : FIELD_CONFIRM_BUSY_MS;
   let busyUntil = 0;
   let stepShown = true;
   let timer = 0;

@@ -1,3 +1,4 @@
+// @ts-check
 import { sessionForPhotoSync } from '../../domain/photoManagement.js';
 import { hasMeasurementData } from '../../domain/measurementPhotos.js';
 import { getDefaultMeasurementMediaAdapter } from './measurementMediaAdapter.js';
@@ -46,7 +47,7 @@ export function createNetworkAdapter(deps = {}) {
     }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    timer?.unref?.();
+    /** @type {any} */ (timer)?.unref?.();
     try {
       return await rawFetch(url, { ...init, signal: ctrl.signal });
     } finally {
@@ -55,7 +56,7 @@ export function createNetworkAdapter(deps = {}) {
   }
 
   /**
-   * @param {string} token
+   * @param {string | undefined} [token]
    * @returns {Record<string, string>}
    */
   function syncHeaders(token) {
@@ -366,7 +367,7 @@ export function createNetworkAdapter(deps = {}) {
 
     /**
      * @param {string} id
-     * @param {object} body
+     * @param {Record<string, any>} body
      * @param {{ token: string, includePhoto?: boolean }} opts
      * @returns {Promise<Response>}
      */
@@ -413,8 +414,9 @@ export function createNetworkAdapter(deps = {}) {
             ),
           opts.token
         );
-      let response = await send(body),
-        reconciledSession = null;
+      let response = await send(body);
+      /** @type {any} */
+      let reconciledSession = null;
       if (response.status === 409) {
         const failure = await readJsonSafe(response.clone());
         if (failure.code === 'VERSION_CONFLICT') {
@@ -556,7 +558,7 @@ export function createNetworkAdapter(deps = {}) {
 
     /**
      * @param {string} id
-     * @param {object} body
+     * @param {Record<string, any>} body
      * @param {{ token: string }} opts
      * @returns {Promise<Response>}
      */

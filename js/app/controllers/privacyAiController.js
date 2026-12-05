@@ -1,3 +1,4 @@
+// @ts-check
 import { sessionForPhotoSync } from '../../domain/photoManagement.js';
 import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 /**
@@ -45,10 +46,10 @@ export const AI_PIPELINE_MAX_PAYLOAD_BYTES = 4_700_000;
 /**
  * @param {import('../store.js').AppStore} store
  * @param {{
- *   network: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
+ *   network: ReturnType<typeof import('../adapters/networkAdapter.js').createNetworkAdapter>,
  *   persist: () => { ok: boolean, error?: string },
- *   storage?: ReturnType<import('../adapters/storageAdapter.js').createStorageAdapter>,
- *   confirm?: (msg: string) => boolean,
+ *   storage?: ReturnType<typeof import('../adapters/storageAdapter.js').createStorageAdapter>,
+ *   confirm?: (msg: string) => boolean | Promise<boolean>,
  *   localStorage?: Storage,
  *   navigator?: Navigator,
  * }} deps
@@ -121,7 +122,7 @@ export function createPrivacyAiController(store, deps) {
     if (hasAiPhotoConsent(ls)) return { ok: true, granted: true };
     const accepted = opts.confirmed === true ? true : confirmFn(t('ai.consent.dialog', locale()));
     if (accepted && typeof (/** @type {any} */ (accepted).then) === 'function') {
-      return /** @type {Promise<boolean>} */ (accepted).then((ok) =>
+      return /** @type {Promise<boolean>} */ (/** @type {unknown} */ (accepted)).then((ok) =>
         ok ? finishGrantAiPhotoConsent() : { ok: false, granted: false, reason: 'denied' }
       );
     }
@@ -425,7 +426,9 @@ export function createPrivacyAiController(store, deps) {
     if (!state.lastAiSuggestedScope && !state.lastAiAnalysis) return null;
     const pendingScope =
       state.lastAiSuggestedScope ||
-      mergeAnalysisIntoScope(state.session.surveyScope, state.lastAiAnalysis);
+      (state.lastAiAnalysis
+        ? mergeAnalysisIntoScope(state.session.surveyScope, state.lastAiAnalysis)
+        : state.session.surveyScope);
     const pendingDiff = diffSurveyScopes(state.session.surveyScope, pendingScope);
     return t('ai.apply.confirm', locale(), {
       diff: pendingDiff.lines.join('\n'),

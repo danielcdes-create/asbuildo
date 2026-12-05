@@ -1,3 +1,4 @@
+// @ts-check
 import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from '../domain/coordinateAxes.js';
 import { WALL_FRONT_HELP } from '../domain/wallFrame.js';
 import { SINK_REFERENCE_HELP } from '../domain/sinkAssembly.js';
@@ -303,6 +304,7 @@ export function renderHelpContent(host, locale = 'pt-BR') {
   const clear = host.querySelector('#help-search-clear');
   const status = host.querySelector('#help-search-status');
   const topics = [...host.querySelectorAll('.help-topic')];
+  /** @type {boolean[]|null} */
   let beforeSearch = null;
   const update = () => {
     const words = searchable(input.value).trim().split(/\s+/).filter(Boolean);

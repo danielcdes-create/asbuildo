@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Composition root interno: store + adapters + controllers.
  */

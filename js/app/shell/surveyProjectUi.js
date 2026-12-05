@@ -1,3 +1,4 @@
+// @ts-check
 import { surveyProjectText } from '../../domain/surveyProjectI18n.js';
 import { confirmDialog } from '../../ui/appModal.js';
 import {
@@ -102,6 +103,12 @@ export function createSurveyProjectUi(api) {
     });
   }
 
+  /**
+   * @param {any} next
+   * @param {string} [focus]
+   * @param {boolean} [redraw]
+   * @param {any} [persistOpts]
+   */
   function commit(next, focus, redraw = true, persistOpts = undefined) {
     if (api.prepareLeaveMeasure?.().blocked) return false;
     const draft = api.intakeDraft.persistIntakeDraftNow();
@@ -161,6 +168,11 @@ export function createSurveyProjectUi(api) {
       esc,
     });
 
+    /**
+     * @param {any} changes
+     * @param {string} [focus]
+     * @param {any} [persistOpts]
+     */
     const patch = (changes, focus, persistOpts = undefined) => {
       if (!commit(updateSurveyProject(getSession(), changes), focus, false, persistOpts)) return;
       const cur = getSession();
@@ -236,7 +248,9 @@ export function createSurveyProjectUi(api) {
               : completeSurveyProject;
           if (commit(change(session, id))) api.renderIntake();
         } catch (error) {
-          $('survey-project-message').textContent = tr(error.message);
+          $('survey-project-message').textContent = tr(
+            error instanceof Error ? error.message : String(error)
+          );
         }
       })
     );
@@ -247,7 +261,7 @@ export function createSurveyProjectUi(api) {
             return;
           api.renderIntake();
         } catch (e) {
-          $('survey-project-message').textContent = e.message;
+          $('survey-project-message').textContent = e instanceof Error ? e.message : String(e);
         }
       });
     });
@@ -258,7 +272,7 @@ export function createSurveyProjectUi(api) {
             return;
           api.renderIntake();
         } catch (e) {
-          $('survey-project-message').textContent = e.message;
+          $('survey-project-message').textContent = e instanceof Error ? e.message : String(e);
         }
       });
     });
@@ -394,6 +408,7 @@ export function createSurveyProjectUi(api) {
     }
     const datumOriginEl = /** @type {HTMLInputElement|null} */ ($('survey-project-datum-origin'));
     if (datumOriginEl) {
+      /** @type {ReturnType<typeof setTimeout> | null} */
       let datumTimer = null;
       const flushDatum = () => {
         if (!datumTimer) return;
@@ -503,7 +518,7 @@ export function createSurveyProjectUi(api) {
           api.renderIntake();
           $('survey-project-name')?.focus();
         } catch (e) {
-          $('survey-project-message').textContent = e.message;
+          $('survey-project-message').textContent = e instanceof Error ? e.message : String(e);
         }
       };
     }
@@ -514,7 +529,7 @@ export function createSurveyProjectUi(api) {
         api.renderIntake();
         $('survey-project-select')?.focus();
       } catch (e) {
-        $('survey-project-message').textContent = e.message;
+        $('survey-project-message').textContent = e instanceof Error ? e.message : String(e);
       }
     });
     const kind = $('location-kind');

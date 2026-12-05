@@ -1,3 +1,4 @@
+// @ts-check
 import { GUIDE_STEPS } from '../domain/guide.js';
 import { drawingLegendHtml } from './drawingLegend.js';
 import { contextHelpHtml } from './contextHelp.js';
@@ -79,7 +80,7 @@ export function updateGuideProgress($, progress) {
     ? pendingText
     : formatGuideProgress(
         { measured, total, na, recollect, extraDone, projectObjective, profileId },
-        locale
+        locale || undefined
       );
 
   const pl = $('progress-label');
@@ -118,7 +119,7 @@ export function updateGuideProgress($, progress) {
  * @property {(mm: number|null|undefined) => string} displayReadingInWorkUnit
  * @property {() => import('../domain/guide.js').GuideStep[]} steps
  * @property {() => import('../domain/guide.js').GuideStep[]} measureSteps
- * @property {() => { done: number, total: number }} measureProgress
+ * @property {() => { done: number, total: number, measured?: number, na?: number, recollect?: number, extraDone?: number, projectObjective?: string | null }} measureProgress
  * @property {() => void} ensureSettings
  * @property {() => void} ensureScope
  * @property {() => void} persist
@@ -132,13 +133,13 @@ export function updateGuideProgress($, progress) {
  * @property {(session: import('../domain/session.js').Session, id: string|null|undefined) => import('../domain/session.js').Session} setCurrentStepId
  * @property {(session: import('../domain/session.js').Session) => boolean} canContinueSurvey
  * @property {(step: { id: string, title?: string }, entry: import('../domain/session.js').MeasureEntry|null|undefined) => string} displayMeasureTitle
- * @property {() => void} [renderGuideStep] — re-render após navegação por atalho (preferível a globalThis)
+ * @property {() => void} [renderGuideStep] re-render após navegação por atalho (preferível a globalThis)
  * @property {() => { blocked: boolean }} [prepareLeaveMeasure]
- * @property {boolean} [hideStepNav] — Modo Livre/Profissional: etapa aberta pela lista/sequência já tem sua própria navegação
- * @property {{ itemLabel: string, index: number, total: number } | null} [proFieldPosition] — Modo Profissional: posição do campo dentro do item (parede/abertura), substitui "ponto N de M" que não existe nesse modo
- * @property {string|null} [proNextFieldTitle] — próxima medida na fila ativa
+ * @property {boolean} [hideStepNav] Modo Livre/Profissional: etapa aberta pela lista/sequência já tem sua própria navegação
+ * @property {{ itemLabel: string, index: number, total: number } | null} [proFieldPosition] Modo Profissional: posição do campo dentro do item (parede/abertura), substitui "ponto N de M" que não existe nesse modo
+ * @property {string|null} [proNextFieldTitle] próxima medida na fila ativa
  * @property {(measureId:string, reference:string, anchor:'min'|'center'|'max') => void} [onPositionReferenceChange]
- * @property {boolean} [proActiveChain] — Modo Profissional: true quando o campo faz parte de uma fila de criação em andamento (vs. edição avulsa via "Editar" na timeline)
+ * @property {boolean} [proActiveChain] Modo Profissional: true quando o campo faz parte de uma fila de criação em andamento (vs. edição avulsa via "Editar" na timeline)
  * @property {(instrument: string|null|undefined) => number} [spreadToleranceMm]
  */
 
@@ -278,8 +279,8 @@ export function renderGuideStage(ctx) {
     const rawReference = specialized ? null : measurementReference(stepRaw);
     const duplicatesHow =
       Boolean(rawReference) &&
-      !rawReference.details &&
-      String(rawReference.text || '').trim() === String(stepRaw.how || '').trim();
+      !rawReference?.details &&
+      String(rawReference?.text || '').trim() === String(stepRaw.how || '').trim();
     const reference = duplicatesHow ? null : rawReference;
     referenceEl.classList.toggle('hidden', !reference);
     if (!reference) referenceEl.setAttribute('hidden', '');
@@ -740,6 +741,10 @@ export function renderGuideStage(ctx) {
     if (extras) {
       extras.classList.add('hidden');
       extras.innerHTML = '';
+      if (extras.dataset) {
+        extras.dataset.measureId = '';
+        extras.dataset.sessionId = '';
+      }
     }
     $('final-box')?.classList.add('hidden');
     $('btn-accept-spread')?.classList.add('hidden');
@@ -770,7 +775,7 @@ export function renderGuideStage(ctx) {
 
   const prevBtn = /** @type {HTMLButtonElement|null} */ ($('btn-prev'));
   if (prevBtn) prevBtn.disabled = Boolean(auxRaw) || stepIndex === 0;
-  const nextBtn = $('btn-next');
+  const nextBtn = /** @type {HTMLButtonElement|null} */ ($('btn-next'));
   // "Ir à revisão" é destino (aba 3), não o rótulo de "próximo" — botão separado.
   if (nextBtn) {
     nextBtn.textContent = t('guide.nextStep', s.locale);
@@ -846,13 +851,6 @@ export function renderGuideStage(ctx) {
   return { session, stepIndex };
 }
 
-/**
- * Campos de ofício no card da medida (parede anfitriã, swing, prumo, plano).
- * @param {(id: string) => HTMLElement|null} $
- * @param {import('../domain/session.js').Session} session
- * @param {{ id: string }} step
- * @param {import('../domain/session.js').MeasureEntry|undefined} existing
- */
 function escapeAttr(s) {
   return String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -862,17 +860,26 @@ function escapeAttr(s) {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * Campos de ofício no card da medida (parede anfitriã, swing, prumo, plano).
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string, station?: { axis: string, mm?: number|null }|null }} step
+ * @param {import('../domain/session.js').MeasureEntry|undefined} existing
+ */
 export function renderMeasureTradeExtras($, session, step, existing) {
   const host = $('measure-trade-extras');
   if (!host) return;
   const id = step?.id || '';
+  const sessionId = session?.id || '';
+  const ownerAttrs = ` data-measure-id="${escapeAttr(id)}" data-session-id="${escapeAttr(sessionId)}"`;
   const walls = listWallHostOptions(session);
   /** @type {string[]} */
   const bits = [];
   if (/^(door|window|pillar|beam|shaft|ac_unit)_\d+_/.test(id) && walls.length) {
     const cur = existing?.hostWallId || '';
     bits.push(
-      `<label for="host-wall-id">Parede anfitriã</label><select id="host-wall-id"><option value="">Não definida</option>${walls
+      `<label for="host-wall-id">Parede anfitriã</label><select id="host-wall-id"${ownerAttrs}><option value="">Não definida</option>${walls
         .map(
           (w) =>
             `<option value="${escapeAttr(w.id)}"${w.id === cur ? ' selected' : ''}>${escapeAttr(w.label)}</option>`
@@ -888,7 +895,7 @@ export function renderMeasureTradeExtras($, session, step, existing) {
         ? ''
         : `<p>Área varrida pela folha: ${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(sweep.areaMm2)} mm².</p>`;
     bits.push(`<label for="door-swing">Sentido de abertura</label>
-      <select id="door-swing">
+      <select id="door-swing"${ownerAttrs}>
         <option value="">Não definido</option>
         <option value="in"${cur === 'in' ? ' selected' : ''}>Abre para dentro</option>
         <option value="out"${cur === 'out' ? ' selected' : ''}>Abre para fora</option>
@@ -909,21 +916,21 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       locale: session.settings?.locale,
     });
     bits.push(`<label for="plumb-direction">Sentido físico do desaprumo (no topo)</label>
-      <select id="plumb-direction">
+      <select id="plumb-direction"${ownerAttrs}>
         <option value="">Não definido</option>
         <option value="in"${cur === 'in' ? ' selected' : ''}>Dentro do cômodo (avanço +Z)</option>
         <option value="out"${cur === 'out' ? ' selected' : ''}>Fora do cômodo (recuo −Z)</option>
         <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
       </select>
       <label for="plumb-base-height">Comprimento vertical efetivo do prumo (${escapeAttr(unit)}) · opcional</label>
-      <input id="plumb-base-height" type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1800 (deixe vazio se mediu na altura total)" value="${escapeAttr(baseHShown)}" />
+      <input id="plumb-base-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1800 (deixe vazio se mediu na altura total)" value="${escapeAttr(baseHShown)}" />
       <label for="plumb-position-x">Estação horizontal X do prumo (${escapeAttr(unit)}) · opcional</label>
-      <input id="plumb-position-x" type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1200 (distância da borda esquerda)" value="${escapeAttr(posXShown)}" />`);
+      <input id="plumb-position-x"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1200 (distância da borda esquerda)" value="${escapeAttr(posXShown)}" />`);
   }
   if (plumbMeasureCollectsMinPosition(id)) {
     const cur = existing?.minPosition || '';
     bits.push(`<label for="plumb-min-position">Posição do desvio</label>
-      <select id="plumb-min-position">
+      <select id="plumb-min-position"${ownerAttrs}>
         <option value="">Não definida</option>
         <option value="bottom"${cur === 'bottom' ? ' selected' : ''}>Baixo</option>
         <option value="mid"${cur === 'mid' ? ' selected' : ''}>Meio</option>
@@ -953,8 +960,15 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       unit: session.settings?.unit,
       locale: session.settings?.locale,
     });
+    const heightStationHint = /(?:^|::|_)height_1$/.test(id)
+      ? '<p class="help-rule station-context-hint">Estação vinculada: <strong>altura esquerda</strong> (próximo à borda esquerda).</p>'
+      : /(?:^|::|_)height_2$/.test(id)
+        ? '<p class="help-rule station-context-hint">Estação vinculada: <strong>altura centro</strong> (região central do trecho).</p>'
+        : /(?:^|::|_)height_3$/.test(id)
+          ? '<p class="help-rule station-context-hint">Estação vinculada: <strong>altura direita</strong> (próximo à borda direita).</p>'
+          : '';
     bits.push(
-      `<div class="label-with-info"><label for="station-mm">${escapeAttr(label)}</label>${stationTip.btn}</div>${stationTip.panel}<input id="station-mm" type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(shown)}" />`
+      `<div class="label-with-info"><label for="station-mm">${escapeAttr(label)}</label>${stationTip.btn}</div>${stationTip.panel}<input id="station-mm"${ownerAttrs} data-station-axis="${escapeAttr(step.station.axis)}" type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(shown)}" />${heightStationHint}`
     );
   }
   if (/(?:^|::|_)electrical_(?:\d+_)?function$/.test(id)) {
@@ -988,7 +1002,7 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {
     const cur = existing?.planeKind || '';
     bits.push(`<label for="plane-kind">Tipo de plano</label>
-      <select id="plane-kind">
+      <select id="plane-kind"${ownerAttrs}>
         <option value="">Não definido</option>
         <option value="masonry"${cur === 'masonry' ? ' selected' : ''}>Alvenaria</option>
         <option value="drywall"${cur === 'drywall' ? ' selected' : ''}>Drywall</option>
@@ -999,9 +1013,17 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   if (!bits.length) {
     host.classList.add('hidden');
     host.innerHTML = '';
+    if (host.dataset) {
+      host.dataset.measureId = '';
+      host.dataset.sessionId = '';
+    }
     return;
   }
   host.classList.remove('hidden');
+  if (host.dataset) {
+    host.dataset.measureId = id;
+    host.dataset.sessionId = sessionId;
+  }
   host.innerHTML = bits.join('');
   if (typeof host.querySelectorAll === 'function') {
     host.querySelectorAll('[data-point-fn-preset]').forEach((btn) => {
@@ -1046,7 +1068,7 @@ function renderSetupDatumFields($, session, step) {
 /**
  * Atualiza painel de spread/valor registrado a partir das leituras do form.
  * @param {(id: string) => HTMLElement|null} $
- * @param {{ r1?: string|null, r2?: string|null, r3?: string|null, settings: object, toleranceMm?: number, fmt: (mm: number|null|undefined) => string, locale?: string|null, allowNegative?:boolean, sampleMode?: 'repeat'|'spatial' }} opts
+ * @param {{ r1?: string|null, r2?: string|null, r3?: string|null, settings: Record<string, any>, toleranceMm?: number, fmt: (mm: number|null|undefined) => string, locale?: string|null, allowNegative?:boolean, sampleMode?: 'repeat'|'spatial' }} opts
  */
 export function renderLiveMeasurePreview($, opts) {
   const loc = opts.locale || opts.settings?.locale || 'pt-BR';
@@ -1155,7 +1177,7 @@ export function renderLiveMeasurePreview($, opts) {
  * @param {string} stepId
  * @param {(mm: number) => string} fmt
  * @param {(s: string) => string} escapeHtml
- * @param {{ unit?: string, locale?: string }} [workUnit]
+ * @param {{ unit?: import('../domain/units.js').LinearUnit, locale?: import('../domain/units.js').AppLocale }} [workUnit]
  */
 function renderSuggestLPanel(el, session, stepId, fmt, escapeHtml, workUnit = {}) {
   if (!el) return;

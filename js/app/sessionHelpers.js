@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Helpers de sessão/escopo partilhados pelos controllers (sem DOM).
  */
@@ -66,13 +67,7 @@ export function ensureScope(session) {
 }
 
 /**
- * Funil único das etapas ativas. O percurso Profissional substitui a fatia
- * posicional do catálogo quando já existe parede na sequência. Sem percurso,
- * pontos do catálogo que já têm leitura continuam na lista — nada é
- * sintetizado. O restante (fotos, segurança, MEP, acabamentos, pilar,
- * extras) permanece. Projeto focado usa só os campos daquele alvo.
  * @param {import('../domain/session.js').Session} session
- * @param {{ measureOnly?: boolean }} [opts]
  */
 function sessionHasProWall(session) {
   return (
@@ -81,6 +76,15 @@ function sessionHasProWall(session) {
   );
 }
 
+/**
+ * Funil único das etapas ativas. O percurso Profissional substitui a fatia
+ * posicional do catálogo quando já existe parede na sequência. Sem percurso,
+ * pontos do catálogo que já têm leitura continuam na lista — nada é
+ * sintetizado. O restante (fotos, segurança, MEP, acabamentos, pilar,
+ * extras) permanece. Projeto focado usa só os campos daquele alvo.
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ measureOnly?: boolean }} [opts]
+ */
 function resolveStepsForSession(session, opts = {}) {
   const focused = projectSteps(session);
   if (focused) return /** @type {import('../domain/guide.js').GuideStep[]} */ (focused);
@@ -119,11 +123,12 @@ export function measureStepsForSession(session) {
 
 /**
  * @param {import('../domain/session.js').Session} session
- * @param {import('../domain/units.js').FormatLinearOptions} [overrides]
+ * @param {number|null|undefined} mm
+ * @param {Parameters<typeof formatLinear>[1]} [overrides]
  */
 export function fmtSession(session, mm, overrides = {}) {
   const s = ensureSettings(session);
-  return formatLinear(mm, {
+  return formatLinear(/** @type {any} */ (mm), {
     unit: s.settings.unit,
     locale: s.settings.locale,
     precisionMm: s.settings.precisionMm,

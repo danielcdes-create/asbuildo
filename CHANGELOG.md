@@ -4,6 +4,19 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.1] - 2026-12-05
+
+### Fixed
+- **Glifo `Δ` em branco no relatório PDF:** substituído `(Δ)` por `(Delta)` na introdução da seção `Medidas`, `<th>Δ</th>` por `<th>Delta</th>` nos cabeçalhos de tabela e adicionada sanitização `sanitizePdfDeltaGlyphs()` cobrindo qualquer `Δ` (`U+0394`/`U+2206`, incluindo `ΔX`/`ΔY`) em `buildIllustratedReportHtml()`, com pilha de fontes Unicode reforçada (`Noto Sans`, `Liberation Sans`, `DejaVu Sans`).
+- **Alinhamento de `aptForInstallation` e `validatedForInstallation` pós-aprovação:** para tipologias sem etapa independente de assinatura de instalação (`wall`, `niche`, `sink`, `room`), a aprovação formal de fabricação sincroniza `envelopes.validatedForInstallation` (`status: "validated"`, dimensões do envelope validado e `blockers: []`) e `readiness.aptForInstallation: true`, preservando bloqueios físicos reais (como datum ausente) e o controle explícito de `installationVerified` em `curtain`/`blind`.
+- **Reabertura via `"Nova revisão (vN+1)"` em documentos `frozen`:** exposta na aba `3 · Revisar` a ação explícita `"Nova revisão (v2)"` (e no botão de revisão documental) quando `validation.process.document === "frozen"`, abrindo um ciclo editável (`surveyRevision + 1`, `document: "draft"`) com arquivamento/rastreabilidade da revisão congelada anterior em `previousFrozenRevision` e `documentRevisions` (e exportação em `cad-bim.json`). Também exposto o campo `ceiling` na aba `1 · Escopo` para projetos focados junto a `datum.originNote` e `notes`.
+- **Binding isolado de `station_mm` nas alturas (`height_1`, `height_2`, `height_3`):** carimbados `data-measure-id` e `data-session-id` em `#measure-trade-extras` e inputs extras, com roteamento explícito em `onTradeExtraChangeDom(ev)` e flush de `#station-mm` no autosave, impedindo vazamento da estação da borda esquerda para `height_2` deixando `height_1` nulo.
+- **Cabeçalho `tipo de visita: preliminar` em sessões aprovadas:** no PDF e TXT, quando `technicallyVerified === true && fabricationReady === true`, o texto passa a exibir `(visita de origem preliminar; aptidão liberada mediante revisão técnica aprovada)`, eliminando contradição direta com o selo `APROVADA PARA FABRICAÇÃO`.
+- **Estabilidade de reabertura e merge multi-aba:** removida função residual `intersectAxisIntervals` do retorno de `evaluateGeometricEnvelopes` (que causava `DataCloneError` ao clonar snapshots com `structuredClone`) e corrigido `sessionMerge.js` para não ressuscitar `fabricationApproval` antigo de `v1` ao mesclar uma revisão `v2` reaberta (`fabricationApproval: null`), preservando `aiDiagnostics` pós-aprovação ao isolar `validatedForInstallation` do digest físico em `technicalDiagnostics.js`.
+
+### Changed
+- **Cobertura `// @ts-check` em 100% do grafo ESM (`177/177` arquivos):** concluída a migração estrita em todos os 65 arquivos remanescentes de `js/app/`, `js/ui/`, `js/domain/` e `sw.js`, com `npm run typecheck` (`jsconfig.check.json`) passando com `0` erros e guarda permanente em `test/lint-gate.test.js`.
+
 ## [2.2.0] - 2026-12-04
 
 ### Security

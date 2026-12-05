@@ -368,12 +368,16 @@ export function renderSurveyProjectPanelHtml(params) {
             : ''
         }
         ${
-          ['curtain', 'blind'].includes(p.kind)
+          steps
             ? `<div class="label-with-info"><label for="survey-project-ceiling">${tr('Forro e cortineiro')}</label>${ceilingHelp.btn}</div>
           ${ceilingHelp.panel}
-          <select id="survey-project-ceiling">${options(CEILING_KINDS, p.ceiling)}</select>
+          <select id="survey-project-ceiling">${options(CEILING_KINDS, p.ceiling)}</select>${
+            ['curtain', 'blind'].includes(p.kind)
+              ? `
           <label for="survey-project-mounting">${tr('Instalação prevista')}</label>
           <select id="survey-project-mounting">${options({ unknown: tr('A definir'), inside: tr('Dentro do vão'), outside: tr('Fora do vão / parede'), ceiling: tr('No teto / cortineiro') }, p.mounting)}</select>`
+              : ''
+          }`
             : ''
         }
         ${renderInterventionPanelHtml(p, tr, esc, session.measures)}

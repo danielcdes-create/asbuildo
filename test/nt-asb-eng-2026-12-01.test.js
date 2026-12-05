@@ -878,7 +878,7 @@ describe('NT-ASB-ENG-2026-12-03 — Consistência Transversal do Pacote Aprovado
     assert.match(dxf, /\$DWGCODEPAGE\n3\nANSI_1252/);
   });
 
-  it('#6 — Tipografia PDF "(Δ) corresponde", "<span class=\\"nowrap\\">(coord.)</span>" e descrição honesta de fotos sem amarração vs vinculadas', () => {
+  it('#6 — Tipografia PDF "(Delta) corresponde", "<span class=\\"nowrap\\">(coord.)</span>" e descrição honesta de fotos sem amarração vs vinculadas', () => {
     const { approvedSession, steps } = buildApprovedPackageSession();
     // Garante que apenas foto ampla sem stepId está presente (como na sessão real)
     const unboundSession = {
@@ -900,8 +900,10 @@ describe('NT-ASB-ENG-2026-12-03 — Consistência Transversal do Pacote Aprovado
 
     assert.match(
       htmlUnbound,
-      /O desvio \(Δ\) corresponde à medida coletada menos a cota de projeto/
+      /O desvio \(Delta\) corresponde à medida coletada menos a cota de projeto/
     );
+    assert.doesNotMatch(htmlUnbound, /O desvio \(\s*\)/);
+    assert.doesNotMatch(htmlUnbound, /[\u0394\u2206]/);
     assert.doesNotMatch(htmlUnbound, /Δ\s*é a medida coletada/);
     assert.match(htmlUnbound, /510 mm <span class="nowrap">\(coord\.\)<\/span>/);
     assert.doesNotMatch(htmlUnbound, /\(coord\)\./);

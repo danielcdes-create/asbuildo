@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.2.0 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.2.1 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -903,7 +903,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 |------|----------|
 | **D-S5** — Backend / sync multi-dispositivo | **Consolidado** — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). `asbuildo-server` Rust + Atlas `asbuildo` DDL 7 ACID + Tailscale Serve / **⚙ Ajustes → Sincronização** |
 | **Aplicativos Nativos Tauri v2** | **Consolidado** — Windows `.exe` (WinRT BLE nativo) e Android `.apk` (`BluetoothGatt` BLE nativo, Full Screen imersivo, OTA SHA-256) |
-| **Split arquitetural `session.js` / `domShell.js` / `js/ui/`** | **Consolidado** — `101 módulos` em `js/domain/`, `36 arquivos` em `js/ui/`, `112 arquivos` `@ts-check` |
+| **Split arquitetural `session.js` / `domShell.js` / `js/ui/`** | **Consolidado** — `101 módulos` em `js/domain/`, `36 arquivos` em `js/ui/`, `177 arquivos` `@ts-check` (100% do grafo ESM) |
 | **Validação leitor de tela / móvel (gates)** | **Consolidado** — checklist humano complementar: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
 
 ### Explicitamente fora de escopo (não planejar como bug)
@@ -935,7 +935,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.0 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.1 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -1149,6 +1149,16 @@ asbuildo/
 - **Preservação de fotos em conflitos `409` e fila durável de IA (`AUDIT-01`, `AUDIT-02`, `AUDIT-05`, `AUDIT-06`, `AUDIT-08`, `AUDIT-12`).** Em `putSyncSession`, conflitos `409 VERSION_CONFLICT` passam a buscar `?includePhoto=1` sob `withSessionCookieRefresh` com `mediaSyncMode: 'merge'` no retry, eliminando poda acidental de fotos remotas e preservando `syncBases`. No cliente, `measurementPhotoController.resumePending()` respeita estados terminais (`failed`) sem loops de re-upload e bloqueia fotos `syncExcluded`; no servidor, `POST /api/ai/measurement-photo-jobs` opera sob `media_upload_gate` e limite de fila pendente (`mem_limit: 192m`), reconcilia jobs pré-restart (`sending`, `ready` e `queued` sem deadlock `409`), grava `.result` atomicamente e remove metadados EXIF/tEXt antes do upload à xAI. `reviewUi.js`, `xaiClient.js` e `xai.rs` alinham anonimização de `workName` sem consentimento prévio de fotos, `loadSyncToken()`, Regra `(5)` (`pending_approval`), fronteira anti-*prompt-injection*, tratamento de `refusal` e truncamento pós-parse.
 - **Integridade MongoDB Atlas, paridade Disk/NTFS e guardas de estado/mobile (`AUDIT-07`, `AUDIT-09`, `AUDIT-10`, `AUDIT-13`..`AUDIT-21`).** Corrigido o fallback de exclusão em `projects` de `"rooms.id"` para `"rooms.sessionId"` com índice dedicado (`projects_room_sessionId`), criados `snapshots_active_saved` e TTL `guard_updatedAt_ttl` em `sessionMutationGuards`, limitada a coleção `catalog` (`<= 200` perfis / `256 KiB`), bloqueada colisão case-insensitive NTFS em disco, removidos rasters de snapshots em disco e corrigidas 3 fatias UTF-8 em Rust. Nos apps nativos e na UI: `android:allowBackup="false"`, regra ProGuard para `AsbuildoAndroidBridge`, hidratação `camelCase` de `syncToken`, geração monotônica `wipe_generation` em `NativeLocalStore` + `wipeEpoch` em Sync/timers, teto de `32 MiB` em `NativeHttpBridge`, CSP no relatório HTML e em `tauri.conf.json`, contraste WCAG AA no Modo Sol (`var(--warn)` / `var(--danger)`), alvos táteis `>= 44px`, `aria-labelledby` em `promptDialog`, GitHub Actions pinadas por SHA e nova suíte documental (`LICENSE`, `CHANGELOG.md`, `docs/architecture.md`, `docs/runbook.md`, `docs/adr/0001..0004`, `docs/audit/2026-12-04.md`).
 - Android `arm64-v8a`, `versionCode 20200` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 57. Correções de PDF/instalação/revisão `v2`, binding de `station_mm` e 100% `@ts-check` na v2.2.1 (05/12/2026)
+
+- **Glifo `Δ` no relatório PDF e cabeçalho `tipo de visita: preliminar`.** Em `js/domain/export.js`, `(Δ)` e `<th>Δ</th>` passam a ser emitidos como `(Delta)` e `<th>Delta</th>` com sanitização defensiva `sanitizePdfDeltaGlyphs()` (substituindo `U+0394`/`U+2206`, incluindo `ΔX`/`ΔY`) e fallback tipográfico reforçado (`Noto Sans`, `Liberation Sans`, `DejaVu Sans`), eliminando lacunas `( )` na renderização/extração PDF. Em `js/domain/surveyDocument.js`, `formatSurveyDocumentHeader()` adapta o rótulo de `tipo de visita: preliminar` para `(visita de origem preliminar; aptidão liberada mediante revisão técnica aprovada)` quando `technicallyVerified === true && fabricationReady === true`.
+- **Coerência pós-aprovação de `validatedForInstallation` e `aptForInstallation`.** Em `js/domain/geometricIntelligence.js`, tipologias sem controle separado de assinatura de instalação (`wall`, `niche`, `sink`, `room`) passam a sincronizar `envelopes.validatedForInstallation` (`status: "validated"`, dimensões validadas e `blockers: []`) e `readiness.aptForInstallation: true` junto à aprovação formal de fabricação, preservando bloqueios físicos reais (como datum ausente) e o checklist explícito de `installationVerified` em `curtain`/`blind`. Em `js/domain/technicalDiagnostics.js`, o digest de síntese de IA isola o estado de assinatura de `validatedForInstallation` (mantendo fallback legado) para não invalidar `ai_synthesis` após a aprovação.
+- **Reabertura de documentos `frozen` via `"Nova revisão (v2)"` e binding isolado de `station_mm`.** Adicionada `reopenSurveyRevision()` em `js/domain/surveyDocument.js` e o controle `"Nova revisão (vN+1)"` na aba `3 · Revisar` (`reviewPanels.js` / `reviewUi.js`), abrindo novo ciclo editável (`surveyRevision + 1`, `document: "draft"`) com preservação do histórico congelado em `previousFrozenRevision` / `documentRevisions` (também exportado em `cad-bim.json`). Corrigidos `DataCloneError` causado por função residual (`intersectAxisIntervals`) no retorno de `evaluateGeometricEnvelopes()` e a ressurreição de `fabricationApproval` antigo em `js/domain/sessionMerge.js`. Na aba `1 · Escopo`, o seletor `ceiling` fica acessível em todos os projetos focados junto a `datum.originNote` e `notes`; na aba `2 · Medir`, `#measure-trade-extras` e `#station-mm` recebem carimbo `data-measure-id`/`data-session-id` e flush dedicado no autosave, impedindo vazamento de estação entre `height_1`, `height_2` e `height_3`.
+- **Cobertura estrita de `// @ts-check` em 100% do grafo ESM (`177/177` arquivos).** Concluída a anotação e validação estrita (`tsc -p jsconfig.check.json --noEmit`) nos 65 arquivos restantes de `js/app/`, `js/ui/`, `js/domain/` e `sw.js`, passando com `0` erros e travada por regressão automática em `test/lint-gate.test.js`.
+- Android `arm64-v8a`, `versionCode 20201` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

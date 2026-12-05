@@ -50,6 +50,7 @@ import {
 import {
   buildTradeCompleteness,
   incrementSurveyRevision,
+  reopenSurveyRevision,
   listInterferences,
 } from '../../domain/surveyDocument.js';
 import { pushSessionSnapshot } from '../../domain/sessionHistory.js';
@@ -286,6 +287,17 @@ export function createReviewUi(api) {
         }
       });
     });
+    const revBtn = $('btn-survey-revision');
+    if (revBtn) {
+      const isFrozenDoc = session.documentStatus === 'frozen' || Boolean(session.frozenRevisionId);
+      const nextRev = (Number(session.surveyRevision) || 1) + 1;
+      const revSpan = revBtn.querySelector('span');
+      const label = isFrozenDoc
+        ? uiText(`Nova revisão (v${nextRev})`, `New revision (v${nextRev})`, loc())
+        : t('review.newRevision', loc());
+      if (revSpan) revSpan.textContent = label;
+      else revBtn.textContent = label;
+    }
     const warn = $('surveyor-warning');
     if (warn) {
       const name = String(getSession().surveyorName || '').trim();
@@ -336,12 +348,41 @@ export function createReviewUi(api) {
     if (empty) empty.classList.toggle('hidden', rows.length > 0);
   }
 
-  function onSurveyRevisionDom() {
+  function onReopenSurveyRevisionDom() {
     const session = getSession();
     const steps = measureStepsForSession(session);
     const snapshot = {
       reportText: exportHumanReport(session, steps),
-      json: exportCadBimJson(session, steps),
+      json: JSON.parse(JSON.stringify(exportCadBimJson(session, steps))),
+    };
+    const nextRev = Number(session.surveyRevision || 1) + 1;
+    pushSessionSnapshot(session, {
+      reason: 'reopen_survey_revision',
+      description: `Antes da revisão v${nextRev}`,
+    });
+    store.setState({
+      session: reopenSurveyRevision(session, { snapshot, reason: 'manual_reopen_revision' }),
+    });
+    if (api.persist()?.ok === false) {
+      store.setState({ session });
+      api.showStorageFailedMsg?.();
+      return;
+    }
+    renderReview();
+    api.renderScopeControls?.();
+    api.updateAppChrome?.();
+  }
+
+  function onSurveyRevisionDom() {
+    const session = getSession();
+    if (session.documentStatus === 'frozen' || Boolean(session.frozenRevisionId)) {
+      onReopenSurveyRevisionDom();
+      return;
+    }
+    const steps = measureStepsForSession(session);
+    const snapshot = {
+      reportText: exportHumanReport(session, steps),
+      json: JSON.parse(JSON.stringify(exportCadBimJson(session, steps))),
     };
     pushSessionSnapshot(session, {
       reason: 'survey_revision',
@@ -349,7 +390,11 @@ export function createReviewUi(api) {
     });
     store.setState({ session: incrementSurveyRevision(session, { snapshot }) });
     api.persist();
-    renderTradeCompleteness();
+    if (typeof api.refreshStorageQuotaBanners === 'function') {
+      renderReview();
+    } else {
+      renderTradeCompleteness();
+    }
     api.updateAppChrome?.();
   }
 
@@ -1201,6 +1246,10 @@ export function createReviewUi(api) {
         }
         renderReview();
       });
+      const reopenBtn = diagPanel.querySelector('[data-action="reopen-survey-revision"]');
+      reopenBtn?.addEventListener('click', () => {
+        onReopenSurveyRevisionDom();
+      });
       const aiBtn = /** @type {HTMLButtonElement|null} */ (
         diagPanel.querySelector('[data-action="synthesize-ai-diagnostics"]')
       );
@@ -1398,13 +1447,13 @@ export function createReviewUi(api) {
       ensureSettings: () => ensureSettings(session),
       ensureScope: () => ensureScope(session),
       measureSteps: () => measureStepsForSession(getSession()),
-      refreshStorageQuotaBanners: () => api.refreshStorageQuotaBanners(),
+      refreshStorageQuotaBanners: () => api.refreshStorageQuotaBanners?.(),
       renderMissingChecklist,
       renderAuditPanel,
       renderSlopeUi,
       renderPlanningZones,
       buildExportText,
-      renderSessionPhotoStrips: () => api.renderSessionPhotoStrips(),
+      renderSessionPhotoStrips: () => api.renderSessionPhotoStrips?.(),
       displayMeasureTitle: titleFor,
       openGuideAtStepId: (id) => openGuideAtStepId(id),
       keepAlertReference,

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Avisos informativos da sessão: toque oculta e não volta até recarregar.
  */
@@ -49,7 +50,8 @@ export function wireSessionNotices(root = document) {
     hide(el);
   });
   root.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const key = /** @type {KeyboardEvent} */ (ev).key;
+    if (key !== 'Enter' && key !== ' ') return;
     const el = /** @type {HTMLElement} */ (ev.target)?.closest?.('[data-session-dismiss]');
     if (!el) return;
     ev.preventDefault();

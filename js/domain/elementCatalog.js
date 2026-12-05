@@ -1,3 +1,4 @@
+// @ts-check
 import { DIAGONAL_REFERENCE } from './coordinateAxes.js';
 /**
  * Catálogo de elementos dirigido por dados (F2 — PLANO-EVOLUCAO-PLANEJAMENTO.md).
@@ -2817,14 +2818,16 @@ for (const spec of ELEMENT_TYPE_SPECS) {
  * `module` nem `image` (resoluções 32/33 do brief F2 — quem adiciona essas
  * chaves é guide.js/profiles.js, depois de ligar este catálogo).
  * @param {ElementTypeSpec} typeSpec
- * @param {import('./elementCatalog.js').ElementComponentSpec} component
  * @param {ElementDimSpec} dim
  * @param {number} n
+ * @param {string} id
+ * @returns {import('./guide.js').GuideStep}
  */
 function buildDimStep(typeSpec, dim, n, id) {
+  /** @type {import('./guide.js').GuideStep} */
   const step = {
     id,
-    section: dim.sectionOverride || typeSpec.defaultSection,
+    section: dim.sectionOverride || typeSpec.defaultSection || '',
     kind: dim.kind,
     title: dim.title(n),
     why: dim.why(n),
@@ -2840,15 +2843,17 @@ function buildDimStep(typeSpec, dim, n, id) {
 /**
  * Gera as etapas (GuideStep-shaped) de um dos 13 tipos canônicos.
  * @param {string} typeId
- * @returns {object[]}
+ * @returns {import('./guide.js').GuideStep[]}
  */
 export function buildStepsForType(typeId) {
   const spec = SPECS_BY_TYPE_ID[typeId];
   if (!spec) return [];
 
+  /** @type {import('./guide.js').GuideStep[]} */
   const out = [];
   for (const fixed of spec.fixedSteps) {
-    if (fixed.position === 'before') out.push({ ...fixed.step });
+    if (fixed.position === 'before')
+      out.push(/** @type {import('./guide.js').GuideStep} */ ({ ...fixed.step }));
   }
 
   if (spec.components.length > 1) {
@@ -2872,7 +2877,8 @@ export function buildStepsForType(typeId) {
   }
 
   for (const fixed of spec.fixedSteps) {
-    if (fixed.position === 'after') out.push({ ...fixed.step });
+    if (fixed.position === 'after')
+      out.push(/** @type {import('./guide.js').GuideStep} */ ({ ...fixed.step }));
   }
 
   return out;
@@ -2908,9 +2914,10 @@ export function buildDimStepsForInstance(typeId, n, idFor, opts = {}) {
 /**
  * Concatenação de buildStepsForType() para os 13 tipos, na ordem canônica
  * (não é a ordem usada em guide.js's GUIDE_STEPS — ver brief F2 resolução 31).
- * @returns {object[]}
+ * @returns {import('./guide.js').GuideStep[]}
  */
 function buildAllElementSteps() {
+  /** @type {import('./guide.js').GuideStep[]} */
   const out = [];
   for (const spec of ELEMENT_TYPE_SPECS) {
     out.push(...buildStepsForType(spec.typeId));
@@ -2921,10 +2928,10 @@ function buildAllElementSteps() {
 /**
  * Papéis dimensionais (dimensions.js MEASURE_ROLES) de todo dim "measure"
  * gerado pelos 13 tipos. Pula dims "note" (ex.: curtain_N_notes) e fixedSteps.
- * @returns {Record<string, { role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }>}
+ * @returns {Record<string, { role: string, label: string, axis: 'X'|'Y'|'Z'|null, fromNPA: boolean, group?: string }>}
  */
 export function buildMeasureRoles() {
-  /** @type {Record<string, { role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }>} */
+  /** @type {Record<string, { role: string, label: string, axis: 'X'|'Y'|'Z'|null, fromNPA: boolean, group?: string }>} */
   const roles = {};
   for (const spec of ELEMENT_TYPE_SPECS) {
     for (const component of spec.components) {
@@ -2932,9 +2939,10 @@ export function buildMeasureRoles() {
         for (const dim of component.dims) {
           if (dim.kind !== 'measure') continue;
           const id = `${component.componentId}_${n}_${dim.dimKey}`;
+          /** @type {{ role: string, label: string, axis: 'X'|'Y'|'Z'|null, fromNPA: boolean, group?: string }} */
           const entry = {
-            role: dim.measureRole,
-            label: dim.measureLabel(n),
+            role: dim.measureRole || '',
+            label: dim.measureLabel ? dim.measureLabel(n) : id,
             axis: dim.measureAxis ?? null,
             fromNPA: Boolean(dim.measureFromNPA),
           };

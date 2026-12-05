@@ -1,3 +1,4 @@
+// @ts-check
 import {
   getDefaultMeasurementMediaAdapter,
   dataUrlToBlob,
@@ -26,7 +27,7 @@ export function measurementPhotoWriterId() {
   try {
     const key = 'asbuildo_photo_writer_v1',
       saved = globalThis.localStorage?.getItem(key);
-    if (isPhotoId(saved)) return saved;
+    if (typeof saved === 'string' && isPhotoId(saved)) return saved;
     const id = newPhotoId('device');
     globalThis.localStorage?.setItem(key, id);
     return id;

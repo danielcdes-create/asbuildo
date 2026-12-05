@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Field collection for an existing sink assembly. All dimensions are actual
  * readings, never cabinet design values. This module deliberately has no
@@ -633,7 +634,7 @@ export function normalizeSinkAssembly(raw, openingId) {
         normalized.components.some((c) => c.id === id)
       )
         continue;
-      if (!typeOf(kind).multiple && normalized.components.some((c) => c.kind === kind)) continue;
+      if (!typeOf(kind)?.multiple && normalized.components.some((c) => c.kind === kind)) continue;
       normalized.components.push({ id, kind, ordinal: item.ordinal });
     }
     const maxUsed = Math.max(
@@ -673,8 +674,9 @@ export function configureSinkComponent(assembly, kind, presence) {
 }
 
 export function addSinkComponent(assembly, kind) {
-  if (!typeOf(kind)) return assembly;
-  if (!typeOf(kind).multiple && assembly.components.some((c) => c.kind === kind)) return assembly;
+  const kindDef = typeOf(kind);
+  if (!kindDef) return assembly;
+  if (!kindDef.multiple && assembly.components.some((c) => c.kind === kind)) return assembly;
   const ordinal = assembly.nextOrdinal[kind] || 1;
   return {
     ...assembly,
@@ -721,25 +723,29 @@ function activeComponents(opening) {
 export function sinkAssemblySteps(opening) {
   return activeComponents(opening).flatMap((component) => {
     const type = typeOf(component.kind);
-    return type.fields.map((field) => ({
-      id: `${opening.id}_sink_${component.id}_${field.key}`,
-      section: `Pia · ${type.label}`,
-      kind: field.kind,
-      title: `${labelOf(component)} · ${field.label}`,
-      why: type.description,
-      how: `${field.how}${field.kind === 'measure' ? ' Faça 3 leituras no mesmo ponto. Se não conseguir medir, registre NÃO MEDIDO, motivo e foto/ponto que comprove a restrição.' : ''}`,
-      toolTip:
-        field.kind === 'measure'
-          ? 'Use trena, laser ou instrumento adequado ao trecho. Registre apenas leitura real; foto e valor de projeto não substituem medição.'
-          : 'Anote observações verificadas e vincule evidência identificável.',
-      unit: field.kind === 'measure' ? 'mm' : null,
-      required: true,
-      sinkComponentId: component.id,
-      sinkComponentKind: component.kind,
-      sinkFieldKey: field.key,
-      sinkRole: field.role,
-      measurementReference: SINK_REFERENCE_HELP,
-    }));
+    if (!type) return [];
+    return type.fields.map(
+      (field) =>
+        /** @type {import('./guide.js').GuideStep} */ ({
+          id: `${opening.id}_sink_${component.id}_${field.key}`,
+          section: `Pia · ${type.label}`,
+          kind: /** @type {import('./guide.js').StepKind} */ (field.kind),
+          title: `${labelOf(component)} · ${field.label}`,
+          why: type.description,
+          how: `${field.how}${field.kind === 'measure' ? ' Faça 3 leituras no mesmo ponto. Se não conseguir medir, registre NÃO MEDIDO, motivo e foto/ponto que comprove a restrição.' : ''}`,
+          toolTip:
+            field.kind === 'measure'
+              ? 'Use trena, laser ou instrumento adequado ao trecho. Registre apenas leitura real; foto e valor de projeto não substituem medição.'
+              : 'Anote observações verificadas e vincule evidência identificável.',
+          unit: field.kind === 'measure' ? 'mm' : null,
+          required: true,
+          sinkComponentId: component.id,
+          sinkComponentKind: component.kind,
+          sinkFieldKey: field.key,
+          sinkRole: field.role,
+          measurementReference: SINK_REFERENCE_HELP,
+        })
+    );
   });
 }
 
@@ -1011,7 +1017,7 @@ export function sinkAssemblySummary(session, opening) {
       : 3;
   const geometry = geometryFindings(groups, opening?.id || '', tolerance);
   issues.push(...geometry.issues);
-  const brackets = groups.find((g) => g.kind === 'bracket').components;
+  const brackets = groups.find((g) => g.kind === 'bracket')?.components || [];
   for (let i = 1; i < brackets.length; i++) {
     const previous = brackets[i - 1];
     const current = brackets[i];

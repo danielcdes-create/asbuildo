@@ -1,3 +1,4 @@
+// @ts-check
 /** Professional collection of one existing wall project, using its own measure IDs. */
 import {
   activeSurveyProject,
@@ -202,7 +203,7 @@ export function focusedProWallHtml(ctx) {
               'Dimensões e pontos (X;Y) medidos neste projeto.',
               'Measured dimensions and (X;Y) points of this project.'
             ),
-            elements: frontElements,
+            elements: /** @type {any} */ (frontElements),
           }
         )
       : `<p class="help-rule">${copy('Meça largura e altura deste trecho para mostrar a vista frontal.', 'Measure this wall width and height to display its front view.')}</p>`;
@@ -236,28 +237,31 @@ export function renderFocusedProWallView(ctx) {
     });
   });
   if (typeof ctx.onApplyPreset === 'function') {
+    const onApplyPreset = ctx.onApplyPreset;
     host.querySelectorAll('[data-focused-wall-preset]').forEach((el) => {
       el.addEventListener('click', () => {
         const presetId = el.getAttribute('data-focused-wall-preset');
-        if (presetId) ctx.onApplyPreset(presetId);
+        if (presetId) onApplyPreset(presetId);
       });
     });
   }
   if (typeof ctx.onAdjustCount === 'function') {
+    const onAdjustCount = ctx.onAdjustCount;
     host.querySelectorAll('[data-focused-wall-count]').forEach((el) => {
       el.addEventListener('click', () => {
         const family = /** @type {'electrical'|'obstacle'|'opening'|null} */ (
           el.getAttribute('data-focused-wall-count')
         );
         const delta = Number(el.getAttribute('data-focused-wall-delta')) || 0;
-        if (family && delta) ctx.onAdjustCount(family, delta);
+        if (family && delta) onAdjustCount(family, delta);
       });
     });
   }
   if (typeof ctx.onOpenScope === 'function') {
+    const onOpenScope = ctx.onOpenScope;
     host
       .querySelector('[data-focused-wall-open-scope]')
-      ?.addEventListener('click', () => ctx.onOpenScope());
+      ?.addEventListener('click', () => onOpenScope());
   }
   host.querySelector('[data-focused-wall-review]')?.addEventListener('click', ctx.onReview);
 }

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Ajuda clicável “i” (extraído de app.js — D-P6).
  */
@@ -169,7 +170,9 @@ export function wireInfoTips(root = document) {
       const wrap = btn.closest(
         '.heading-with-info, .label-with-info, .module-qty-head, .module-check, .module-check-panels'
       );
-      panel = wrap?.querySelector?.('.info-tip-panel') || btn.nextElementSibling;
+      panel = /** @type {HTMLElement|null} */ (
+        wrap?.querySelector?.('.info-tip-panel') || btn.nextElementSibling
+      );
       if (panel && !panel.classList?.contains('info-tip-panel')) panel = null;
     }
     if (!panel) return;

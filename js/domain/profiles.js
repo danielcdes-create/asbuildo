@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Escopo: perfil + módulos + quantidades (todo elemento contável 1..N).
  * Convenção de percurso documentada no guia (anti-horário desde a entrada, NPA↑).
@@ -1194,11 +1195,12 @@ export function mergeCustomProfile(builtin, custom) {
       : typeof b.description === 'string' && b.description.trim()
         ? b.description.trim()
         : `Perfil personalizado: ${label}`;
+  const baseRec = /** @type {Record<string, any>} */ (b);
   const updatedAt =
     typeof c.updatedAt === 'string' && c.updatedAt.trim()
       ? c.updatedAt.trim()
-      : typeof b.updatedAt === 'string'
-        ? b.updatedAt
+      : typeof baseRec.updatedAt === 'string'
+        ? baseRec.updatedAt
         : new Date().toISOString();
   /** @type {CustomProfileDef} */
   const out = { id, label, description, modules, updatedAt };

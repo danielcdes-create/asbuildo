@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Parser da análise IA + merge no SurveyScope (omite grupos ausentes).
  * Funções puras — testáveis sem rede.
@@ -198,14 +199,14 @@ export function normalizeScopeAnalysis(raw) {
     confidence: Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)) : 0.5,
     elements,
     omitModules: [...new Set(omitModules)],
-    suggestedProfileId,
+    suggestedProfileId: typeof suggestedProfileId === 'string' ? suggestedProfileId : null,
   };
 }
 
 /**
  * Parse texto do chat de análise.
  * @param {string} text
- * @returns {ScopeAnalysis}
+ * @returns {ScopeAnalysis & { source: 'ai', accepted: boolean }}
  */
 export function parseAnalysisResponse(text) {
   return {
