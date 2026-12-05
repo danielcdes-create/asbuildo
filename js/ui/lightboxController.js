@@ -24,6 +24,8 @@ let onAnnotate = null;
 let onRemove = null;
 /** @type {((blob: Blob, name: string) => Promise<any> | any)|null} */
 let onDownload = null;
+/** @type {((index: number, item: LightboxItem) => void)|null} */
+let onIndexChange = null;
 /** @type {Array<{ el: Element, inert: boolean, ariaHidden: string|null, tabIndex: string|null }>} */
 let backgroundState = [];
 let savedBodyOverflow = '';
@@ -104,6 +106,7 @@ function lightboxStep(delta) {
   if (lightboxItems.length < 2) return;
   lightboxIndex = (lightboxIndex + delta + lightboxItems.length) % lightboxItems.length;
   refreshLightboxView();
+  onIndexChange?.(lightboxIndex, lightboxItems[lightboxIndex]);
 }
 
 /**
@@ -114,6 +117,7 @@ function lightboxStep(delta) {
  *   onAnnotate?: (index: number, item: { src: string, caption: string, id?: string }) => void,
  *   onRemove?: (index: number, item: { src: string, caption: string, id?: string }) => void,
  *   onDownload?: (blob: Blob, name: string) => unknown,
+ *   onIndexChange?: (index: number, item: LightboxItem) => void,
  * }} [opts]
  */
 export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {}) {
@@ -130,12 +134,15 @@ export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {
   onAnnotate = typeof opts?.onAnnotate === 'function' ? opts.onAnnotate : null;
   onRemove = typeof opts?.onRemove === 'function' ? opts.onRemove : null;
   onDownload = typeof opts?.onDownload === 'function' ? opts.onDownload : null;
+  onIndexChange = typeof opts?.onIndexChange === 'function' ? opts.onIndexChange : null;
 
   const els = getLightboxElements();
   if (!els.box) return;
+  document.getElementById('photo-lightbox-bind-wrap')?.classList.add('hidden');
   els.box.hidden = false;
   els.box.classList.remove('hidden');
   refreshLightboxView();
+  onIndexChange?.(lightboxIndex, lightboxItems[lightboxIndex]);
   if (!alreadyOpen) {
     lockBackground(document);
     try {
@@ -159,6 +166,8 @@ export function closePhotoLightbox() {
   onAnnotate = null;
   onRemove = null;
   onDownload = null;
+  onIndexChange = null;
+  document.getElementById('photo-lightbox-bind-wrap')?.classList.add('hidden');
   unlockBackground();
   if (wasLocked) {
     try {

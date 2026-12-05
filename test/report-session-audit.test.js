@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { buildIllustratedReportHtml } from '../js/domain/export.js';
+import { buildIllustratedReportHtml, formatReportDateDisplay } from '../js/domain/export.js';
 import {
   createSession,
   hydrateSession,
@@ -256,13 +256,13 @@ describe('§7 regressão — mapeamentos que não devem mudar', () => {
     const tableRow = html.match(/<tr class="warn">[\s\S]*?OK \(spread aceito\)<\/td><\/tr>/);
     assert.ok(tableRow);
     assert.match(tableRow[0], />—</);
-    const d = new Date(s.createdAt);
-    const pad = (n) => String(n).padStart(2, '0');
-    const expectedDatePt = `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+    const expectedDatePt = formatReportDateDisplay(s.createdAt, 'pt-BR');
     assert.match(
       html,
-      new RegExp(`Data:</strong> ${expectedDatePt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
+      new RegExp(
+        `Início da coleta:</strong> ${expectedDatePt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+      )
     );
-    assert.match(html, /Relatório gerado localmente pelo Asbuildo em /);
+    assert.match(html, /Relatório gerado localmente pelo Asbuildo · Emissão da revisão em /);
   });
 });

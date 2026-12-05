@@ -32,7 +32,7 @@ export async function downloadMeasurementBlob(blob, name) {
   document.body.append(a);
   a.click();
   a.remove();
-  /** @type {any} */ (setTimeout(() => URL.revokeObjectURL(url), 4000))?.unref?.();
+  /** @type {any} */ (setTimeout(() => URL.revokeObjectURL(url), 60_000))?.unref?.();
   return { ok: true };
 }
 export async function composeMeasurementPhoto(

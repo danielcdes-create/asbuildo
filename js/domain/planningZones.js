@@ -1256,7 +1256,10 @@ export function computeZoneFit(session, zone, opts = {}) {
     const m = measures[oid];
     const oidLabel =
       (typeof m?.customLabel === 'string' && m.customLabel.trim()) || humanizeZoneRefId(oid);
-    const val = measureSafeMm(m) ?? (typeof m?.asBuiltMm === 'number' ? m.asBuiltMm : null);
+    const obsNums = [m?.maxMm, m?.reading1, m?.reading2, m?.reading3, m?.asBuiltMm].filter(
+      /** @returns {v is number} */ (v) => typeof v === 'number' && Number.isFinite(v)
+    );
+    const val = obsNums.length ? Math.max(...obsNums) : measureSafeMm(m);
     if (val == null) {
       warnings.push({
         code: 'obstacle_no_data',

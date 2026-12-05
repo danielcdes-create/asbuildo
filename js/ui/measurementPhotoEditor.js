@@ -12,7 +12,7 @@ import {
   dimensionPresentation,
 } from '../domain/photoDimensions.js';
 import { resolveMeasureConflict } from '../domain/measureConflicts.js';
-import { newPhotoId } from '../domain/measurementPhotos.js';
+import { newPhotoId, reassignMeasurementPhotoStep } from '../domain/measurementPhotos.js';
 import { nextPhotoVersion, resolvePhotoEntityConflict } from '../domain/photoDimensionMerge.js';
 import { linearDimensionGeometry, clientToPhotoPoint } from '../domain/photoDimensionGeometry.js';
 
@@ -611,10 +611,30 @@ export async function openMeasurementPhotoEditor({
     else if (label === 'Adicionar cota' || label === 'Trocar vínculo') chooser.append(node);
     else if (!['Fechar', 'Desfazer', 'Refazer'].includes(label)) extras.append(node);
   }
+  const ownerStepSelect = document.createElement('select');
+  ownerStepSelect.setAttribute('aria-label', tr('Etapa vinculada'));
+  ownerStepSelect.addEventListener(
+    'change',
+    () =>
+      void perform(async () => {
+        const targetStepId = ownerStepSelect.value;
+        if (!targetStepId) return;
+        const optLabel = ownerStepSelect.selectedOptions?.[0]?.textContent?.trim() || targetStepId;
+        const next = reassignMeasurementPhotoStep(current(), photoId, targetStepId, {
+          caption: optLabel,
+          writerId: controller.writerId,
+        });
+        await commit(next, null, null, false);
+        status.textContent = tr('Etapa vinculada da foto atualizada.');
+      })
+  );
+  const ownerStepLabel = document.createElement('label');
+  ownerStepLabel.textContent = tr('Etapa vinculada');
+  ownerStepLabel.append(ownerStepSelect);
   const baseLabel = document.createElement('label');
   baseLabel.textContent = tr('Original ou croqui');
   baseLabel.append(baseSelect);
-  extras.prepend(baseLabel);
+  extras.prepend(ownerStepLabel, baseLabel);
   const saveLink = document.createElement('a');
   saveLink.className = 'measurement-photo-save';
   saveLink.hidden = true;
@@ -763,6 +783,7 @@ export async function openMeasurementPhotoEditor({
     controls.get('Marcar 2 pontos').setAttribute('aria-pressed', String(!!picking));
     selector.disabled = busy || !hasMeasures;
     valueKind.disabled = busy;
+    ownerStepSelect.disabled = busy;
     baseSelect.disabled = busy;
     selectedInfo.textContent = presentation
       ? presentation.binding.title +
@@ -861,6 +882,26 @@ export async function openMeasurementPhotoEditor({
       baseSelect.append(option);
     }
     baseSelect.value = baseId;
+    ownerStepSelect.replaceChildren();
+    const seenOwnerSteps = new Set();
+    const addOwnerOpt = (stepId, labelText) => {
+      if (!stepId || seenOwnerSteps.has(stepId)) return;
+      seenOwnerSteps.add(stepId);
+      const opt = document.createElement('option');
+      opt.value = stepId;
+      opt.textContent = labelText;
+      ownerStepSelect.append(opt);
+    };
+    addOwnerOpt('setup_photos', tr('Vista geral / ambiente (sem etapa específica)'));
+    for (const steps of dimensionMeasureGroups(session, photo)) {
+      for (const st of steps) {
+        addOwnerOpt(st.id, st.title || st.id);
+      }
+    }
+    if (!seenOwnerSteps.has(photo.ownerStepId)) {
+      addOwnerOpt(photo.ownerStepId, photo.caption || photo.ownerStepId);
+    }
+    ownerStepSelect.value = photo.ownerStepId;
     list.replaceChildren();
     for (const [key, c] of Object.entries(session.measureConflicts || {}))
       for (let i = 0; i < 2; i++)

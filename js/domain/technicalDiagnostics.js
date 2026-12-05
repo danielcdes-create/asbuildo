@@ -708,6 +708,74 @@ export function buildTechnicalDiagnostics(session, steps = null) {
 }
 
 /**
+ * Sanitiza determinísticamente textos de `ai_synthesis` para remover chaves internas de código,
+ * literais booleanos/nulos e termos técnicos em inglês vazados pelo modelo de linguagem (§24.4).
+ * @param {string|null|undefined} raw
+ * @returns {string}
+ */
+export function sanitizeAiSynthesisText(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return '';
+  let out = raw.trim();
+  /** @type {Array<[RegExp, string]>} */
+  const replacements = [
+    [/\bSurvey\s+preliminar\b/gi, 'Levantamento preliminar'],
+    [/\bSurvey\s+executivo\b/gi, 'Levantamento executivo'],
+    [/\bSurvey\s+final\b/gi, 'Levantamento final'],
+    [/\bSurvey\b/g, 'Levantamento'],
+    [/\bsurvey\b/g, 'levantamento'],
+    [
+      /fabricationReadiness\.status\s*[=:]?\s*["'«»]?apt["'«»]?/gi,
+      'aptidão aprovada para fabricação',
+    ],
+    [
+      /fabricationReadiness\.status\s*[=:]?\s*["'«»]?pending_approval["'«»]?/gi,
+      'aptidão técnica aguardando assinatura',
+    ],
+    [/fabricationReadiness\.status\s*[=:]?\s*["'«»]?not_apt["'«»]?/gi, 'não apta para fabricação'],
+    [/\bfabricationReadiness(?:\.labelPtBr|\.status)?\b/g, 'aptidão para fabricação'],
+    [
+      /guaranteesRectangularFit\s*(?:é|=|:)?\s*(?:false|falso)/gi,
+      'sem garantia direta de encaixe retangular',
+    ],
+    [
+      /guaranteesRectangularFit\s*(?:é|=|:)?\s*(?:true|verdadeiro)/gi,
+      'com encaixe retangular verificado',
+    ],
+    [/\bguaranteesRectangularFit\b/g, 'garantia de encaixe retangular'],
+    [/minCavityDepthMm\s*(?:é|=|:)?\s*(?:null|nulo)/gi, 'sem profundidade de cavidade aplicável'],
+    [/\bminCavityDepthMm\b/g, 'profundidade mínima de cavidade'],
+    [/\bfabricationClearanceMm\b/g, 'folga de fabricação'],
+    [/\binstallationClearanceMm\b/g, 'folga de instalação'],
+    [/\buncertaintyMarginMm\b/g, 'margem de incerteza'],
+    [/\bobservedMinWidthMm\b/g, 'largura mínima observada'],
+    [/\bobservedMinHeightMm\b/g, 'altura mínima observada'],
+    [/\blargestUsableRectangle\b/g, 'maior retângulo útil'],
+    [/\breconstructedGeometric(?:\.status)?\b/g, 'reconstrução geométrica'],
+    [/\bconservativeDesign(?:\.status)?\b/g, 'envelope conservador de projeto'],
+    [/\bobservedDimensional\b/g, 'envelope dimensional observado'],
+    [/\bvalidatedForInstallation\b/g, 'envelope validado para instalação'],
+    [/["'«»]?\bnot_yet_collected\b["'«»]?/gi, 'não coletadas'],
+    [/["'«»]?\bnot_collected\b["'«»]?/gi, 'não coletadas'],
+    [/["'«»]?\bnot_applicable\b["'«»]?/gi, 'não aplicáveis'],
+    [/["'«»]?\bunderdetermined\b["'«»]?/gi, 'indeterminada'],
+    [/["'«»]?\binsufficient_verifications\b["'«»]?/gi, 'verificações insuficientes'],
+    [/["'«»]?\bnot_evaluated\b["'«»]?/gi, 'não avaliada'],
+    [/\bsem\s+blockers\b/gi, 'sem bloqueios'],
+    [/\bzero\s+blockers\b/gi, 'zero bloqueios'],
+    [/\b0\s+blockers\b/gi, 'zero bloqueios'],
+    [/\bblockers\s+ativos\b/gi, 'bloqueios ativos'],
+    [/\bblockers\b/gi, 'bloqueios'],
+    [/\bstatus\s*["'«»]apt["'«»]/gi, 'status apta'],
+    [/\bstatus\s*["'«»]not_apt["'«»]/gi, 'status não apta'],
+    [/\(\s*(?:false|true|null)\s*\)/gi, ''],
+  ];
+  for (const [pattern, rep] of replacements) {
+    out = out.replace(pattern, rep);
+  }
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
  * Verifica se `session.aiDiagnostics` contém síntese em cache válida para o `inputHash` e revisão atuais (§24.4).
  * @param {import('./session.js').Session|null|undefined} session
  * @param {string} expectedInputHash
@@ -728,13 +796,19 @@ export function getValidCachedAiDiagnostics(session, expectedInputHash, compatib
     surveyRevision: raw.surveyRevision ?? 1,
     model: typeof raw.model === 'string' ? raw.model : 'cached',
     generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : null,
-    executiveSummary: raw.executiveSummary.trim(),
+    executiveSummary: sanitizeAiSynthesisText(raw.executiveSummary),
     fieldActionItems: Array.isArray(raw.fieldActionItems)
-      ? raw.fieldActionItems.filter((x) => typeof x === 'string' && x.trim())
+      ? raw.fieldActionItems
+          .filter((x) => typeof x === 'string' && x.trim())
+          .map((x) => sanitizeAiSynthesisText(x))
+          .filter(Boolean)
       : [],
     fabricationGuidance:
-      typeof raw.fabricationGuidance === 'string' ? raw.fabricationGuidance.trim() : '',
-    limitationsNote: typeof raw.limitationsNote === 'string' ? raw.limitationsNote.trim() : '',
+      typeof raw.fabricationGuidance === 'string'
+        ? sanitizeAiSynthesisText(raw.fabricationGuidance)
+        : '',
+    limitationsNote:
+      typeof raw.limitationsNote === 'string' ? sanitizeAiSynthesisText(raw.limitationsNote) : '',
   };
 }
 
@@ -755,12 +829,12 @@ export function attachAiDiagnosticsToSession(session, diagnostics, synthesis) {
       surveyRevision: session.surveyRevision ?? 1,
       model: synthesis.model || 'xai-structured',
       generatedAt: new Date().toISOString(),
-      executiveSummary: String(synthesis.executiveSummary).trim(),
+      executiveSummary: sanitizeAiSynthesisText(String(synthesis.executiveSummary)),
       fieldActionItems: Array.isArray(synthesis.fieldActionItems)
-        ? synthesis.fieldActionItems.map((s) => String(s).trim()).filter(Boolean)
+        ? synthesis.fieldActionItems.map((s) => sanitizeAiSynthesisText(String(s))).filter(Boolean)
         : [],
-      fabricationGuidance: String(synthesis.fabricationGuidance || '').trim(),
-      limitationsNote: String(synthesis.limitationsNote || '').trim(),
+      fabricationGuidance: sanitizeAiSynthesisText(String(synthesis.fabricationGuidance || '')),
+      limitationsNote: sanitizeAiSynthesisText(String(synthesis.limitationsNote || '')),
     },
   };
 }
@@ -772,35 +846,95 @@ export function attachAiDiagnosticsToSession(session, diagnostics, synthesis) {
  */
 export function buildAiDiagnosticsPromptPayload(diagnostics, session) {
   const project = activeSurveyProject(session);
+  const surveyTypeMap = {
+    preliminary: 'levantamento preliminar',
+    check: 'conferência em obra',
+    final: 'levantamento final',
+    executive: 'levantamento executivo',
+  };
+  const comp = diagnostics.geometricIntelligence.completeness;
+  const envs = diagnostics.geometricIntelligence.envelopes;
+  const obs = envs.observedDimensional;
+  const recon = envs.reconstructedGeometric;
+  const cons = envs.conservativeDesign;
   return {
-    workName: session?.workName || 'Avulso',
-    roomName: session?.roomName || '',
-    projectName: project?.name || 'Ambiente completo',
-    projectKind: project?.kind || 'room',
-    surveyType: session?.surveyType || 'not_classified',
-    surveyRevision: session?.surveyRevision ?? 1,
+    obra: session?.workName || 'Avulso',
+    ambiente: session?.roomName || '',
+    intervencao: project?.name || 'Ambiente completo',
+    tipologia:
+      project?.kind === 'wall'
+        ? 'parede ou painel'
+        : project?.kind === 'niche'
+          ? 'nicho'
+          : project?.kind || 'ambiente',
+    tipoVisita: surveyTypeMap[session?.surveyType || ''] || 'levantamento preliminar',
+    revisao: session?.surveyRevision ?? 1,
     inputHash: diagnostics.inputHash,
-    completeness: diagnostics.geometricIntelligence.completeness,
+    completude: {
+      medicoesObrigatorias: `${comp.mandatoryDone}/${comp.mandatoryTotal} (${comp.mandatoryCompletenessPct}%)`,
+      verificacoesCriticas: `${comp.criticalDone}/${comp.criticalTotal} (${comp.criticalVerificationsCompletenessPct}%)`,
+      indicePonderadoPct: comp.weightedCompletenessPct,
+      etapasOpcionaisNaoColetadas: comp.missingBreakdown?.not_yet_collected ?? 0,
+      etapasNaoAplicaveis: comp.missingBreakdown?.not_applicable ?? 0,
+    },
     fabricationReadiness: {
       status: diagnostics.geometricIntelligence.readiness.status,
       labelPtBr: diagnostics.geometricIntelligence.readiness.labelPtBr,
-      label: diagnostics.geometricIntelligence.readiness.labelPtBr,
-      blockers: diagnostics.geometricIntelligence.readiness.blockers.map((b) => b.message),
+      escopoLiberacao:
+        diagnostics.geometricIntelligence.readiness.approvalScope === 'cut_list_ready'
+          ? 'apto com plano de corte definido'
+          : 'envelope as-built aprovado como base para detalhamento executivo',
+      condicionantes: diagnostics.geometricIntelligence.readiness.conditions || [],
+      pendenciasBloqueantes: diagnostics.geometricIntelligence.readiness.blockers.map(
+        (b) => b.message
+      ),
     },
     envelopes: {
-      observedDimensional: diagnostics.geometricIntelligence.envelopes.observedDimensional,
-      reconstructedGeometric: diagnostics.geometricIntelligence.envelopes.reconstructedGeometric,
-      conservativeDesign: diagnostics.geometricIntelligence.envelopes.conservativeDesign,
+      observado: obs
+        ? {
+            larguraMinMm: obs.minWidthMm,
+            larguraMaxMm: obs.maxWidthMm,
+            alturaMinMm: obs.minHeightMm,
+            alturaMaxMm: obs.maxHeightMm,
+            ...(obs.minCavityDepthMm != null
+              ? { profundidadeMinCavidadeMm: obs.minCavityDepthMm }
+              : {}),
+            areaReferenciaM2: obs.referenceAreaM2,
+            observacao: obs.notePtBr,
+          }
+        : null,
+      reconstrucaoGeometrica: recon
+        ? {
+            situacao:
+              recon.status === 'determined'
+                ? 'esquadro fino determinado pelas diagonais'
+                : 'esquadro fino não determinado (diagonais opcionais não medidas ou inconclusivas)',
+            maiorRetanguloUtil: recon.largestUsableRectangle,
+            observacoes: recon.missingForReconstruction,
+          }
+        : null,
+      projetoConservador: cons
+        ? {
+            situacao:
+              cons.status === 'recommended'
+                ? 'envelope de referência calculado'
+                : 'aguardando definição de folgas ou medidas obrigatórias',
+            larguraSugeridaMm: cons.suggestedWidthMm,
+            alturaSugeridaMm: cons.suggestedHeightMm,
+            folgaFabricacaoMm: cons.breakdown?.fabricationClearanceMm ?? 0,
+            folgaInstalacaoMm: cons.breakdown?.installationClearanceMm ?? 0,
+            premissas: cons.assumptions,
+          }
+        : null,
     },
-    findings: diagnostics.findings.map((f) => ({
-      id: f.finding_id,
-      category: f.category,
-      severity: f.severity,
-      title: f.title,
-      description: f.description,
-      impact: f.potential_impact,
-      recommendedAction: f.recommended_action,
-      limitations: f.limitations,
+    achadosTecnicos: diagnostics.findings.map((f) => ({
+      severidade: DIAGNOSTIC_SEVERITY_LABELS[f.severity] || f.severity,
+      categoria: DIAGNOSTIC_CATEGORY_LABELS[f.category] || f.category,
+      titulo: f.title,
+      descricao: f.description,
+      impacto: f.potential_impact,
+      acaoRecomendada: f.recommended_action,
+      limitacoes: f.limitations,
     })),
   };
 }

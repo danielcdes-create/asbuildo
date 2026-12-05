@@ -132,7 +132,11 @@ export function createProjectSettings(overrides = {}) {
     overrides.edgeBandMm >= 0
       ? overrides.edgeBandMm
       : DEFAULT_EDGE_BAND_MM;
-  const clearanceSpecified = Object.prototype.hasOwnProperty.call(overrides, 'clearanceMm');
+  const clearanceSpecified =
+    typeof overrides.clearanceSpecified === 'boolean'
+      ? overrides.clearanceSpecified
+      : Object.prototype.hasOwnProperty.call(overrides, 'clearanceMm') &&
+        overrides.clearanceMm !== undefined;
   const clearanceMm =
     typeof overrides.clearanceMm === 'number' &&
     Number.isFinite(overrides.clearanceMm) &&
@@ -170,7 +174,14 @@ export function createProjectSettings(overrides = {}) {
  * @returns {ProjectSettings}
  */
 export function updateProjectSettings(current, patch) {
-  return createProjectSettings({ ...current, ...patch });
+  const clearanceSpecified =
+    typeof patch?.clearanceSpecified === 'boolean'
+      ? patch.clearanceSpecified
+      : Object.prototype.hasOwnProperty.call(patch || {}, 'clearanceMm') &&
+          patch.clearanceMm !== undefined
+        ? true
+        : Boolean(current?.clearanceSpecified);
+  return createProjectSettings({ ...current, ...patch, clearanceSpecified });
 }
 
 /**

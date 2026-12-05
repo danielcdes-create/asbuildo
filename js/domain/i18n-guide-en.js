@@ -129,6 +129,7 @@ export function guideEnFromPt(pt) {
     ['Pia/tanque ', 'Sink '],
     ['Tomada ', 'Outlet '],
     ['Interruptor ', 'Switch '],
+    ['Ponto elétrico ', 'Electrical point '],
     ['Rebaixo ', 'Ceiling drop '],
     ['Cortina/persiana ', 'Curtain/blind '],
     ['Rodapé ', 'Baseboard '],

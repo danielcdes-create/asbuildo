@@ -12,7 +12,6 @@ import { isTauriNativeRuntime } from '../adapters/tauriNativeBridge.js';
 
 import {
   recordStepNote,
-  emptyMeasureEntry,
   clampCurrentStepId,
   setCurrentStepId,
   canContinueSurvey,
@@ -30,6 +29,7 @@ import {
   markMeasureAbsent,
   markMeasureLater,
   markMeasureUnmeasured,
+  discardMeasureReadings,
   setMeasureInstrument,
   hasOptedIntoSurveyKind,
 } from '../../domain/session.js';
@@ -43,7 +43,10 @@ import {
 import { parseCountableStep, listAddableElements } from '../../domain/profiles.js';
 import { formatWorkUnitInput, parseUserLinear } from '../../domain/units.js';
 import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
-import { LEGACY_REPEAT_CRITERION_MM } from '../../domain/validationEngine.js';
+import {
+  LEGACY_REPEAT_CRITERION_MM,
+  validateStationCoordinate,
+} from '../../domain/validationEngine.js';
 import { sampleModeForMeasureId } from '../../domain/sampleStrategy.js';
 import {
   renderGuideStage,
@@ -1830,6 +1833,7 @@ export function createGuideHandlers(api) {
       getSession().measures[step.id]?.status === 'unmeasured' &&
       !(/** @type {HTMLInputElement|null} */ ($('r1'))?.value.trim())
     ) {
+      commitFocusedMeasureControlBlur();
       fieldConfirmGuard.markAdvanced();
       try {
         proSequence.onProStepConfirmed(step.id);
@@ -1839,6 +1843,7 @@ export function createGuideHandlers(api) {
       }
       return;
     }
+    commitFocusedMeasureControlBlur();
     const r = onSaveMeasureDom();
     if (r?.reason === 'missing_custom_label') return;
     if (!r?.ok || !r?.result?.ok) return;
@@ -2027,41 +2032,14 @@ export function createGuideHandlers(api) {
       else if (parsed.ok) contextPatch.designMm = parsed.mm;
     }
     const contextSession = patchMeasureMeta(state.session, step.id, contextPatch);
-    const previous = contextSession.measures[step.id] || emptyMeasureEntry(step.id);
-    const entry = {
-      ...previous,
-      acquisition: {
-        schemaVersion: 1,
-        collectionRevisionId: 'mrev_' + globalThis.crypto.randomUUID(),
-        sampleMode:
-          /** @type {{ sampleMode?: string }|null|undefined} */ (previous.acquisition)
-            ?.sampleMode || 'repeat',
-        samples: [],
-      },
-      reading1: null,
-      reading2: null,
-      reading3: null,
-      minMm: null,
-      maxMm: null,
-      meanMm: null,
-      medianMm: null,
-      asBuiltMm: null,
-      safeMm: null,
-      finalMm: null,
-      spreadMm: null,
-      minPosition: null,
-      usedMedianForOutlier: false,
-      needsRecollect: false,
-      spreadAccepted: false,
-      notApplicable: false,
-      measureLater: false,
-      unmeasuredReason: null,
-      status: /** @type {const} */ ('pending'),
-      updatedAt: new Date().toISOString(),
-    };
+    const cleanedSession = discardMeasureReadings(contextSession, step.id, {
+      preserveNotes: true,
+      preserveTradeMeta: true,
+      preserveInstrument: true,
+    });
     const previousSession = state.session;
     store.setState({
-      session: { ...contextSession, measures: { ...contextSession.measures, [step.id]: entry } },
+      session: cleanedSession,
     });
     if (api.persist()?.ok === false) {
       store.setState({ session: previousSession });
@@ -2129,12 +2107,26 @@ export function createGuideHandlers(api) {
       const msg = $('measure-msg');
       if (msg?.classList.contains('success')) msg.classList.add('hidden');
     }
+    const instNow = selectedInstrumentFromDom();
+    const instHint = $('instrument-missing-hint');
+    if (instHint && step) {
+      const isElecFn = /(?:^|::|_)electrical_(?:\d+_)?function$/.test(step.id);
+      const showHint = !isElecFn && !instNow && filledCount > 0;
+      instHint.textContent = showHint
+        ? uiText(
+            'Selecione o instrumento (D9 Pro ou Trena 5 m) para avaliação metrológica completa.',
+            'Select the instrument (D9 Pro or 5 m Tape) for full metrological evaluation.',
+            s.settings.locale
+          )
+        : '';
+      instHint.classList.toggle('hidden', !showHint);
+    }
     renderLiveMeasurePreview($, {
       r1: r1?.value,
       r2: r2?.value,
       r3: r3?.value,
       settings: s.settings,
-      toleranceMm: resolveSpreadToleranceMm(getSession().toleranceMm, selectedInstrumentFromDom()),
+      toleranceMm: resolveSpreadToleranceMm(getSession().toleranceMm, instNow),
       fmt,
       locale: s.settings.locale,
       sampleMode: step ? sampleModeForMeasureId(step.id) : 'repeat',
@@ -2302,11 +2294,91 @@ export function createGuideHandlers(api) {
    */
   function isTradeExtraOwnedBy(el, stepId, sessionId) {
     if (!el) return false;
-    const elMeasure = el.dataset?.measureId || '';
-    const elSession = el.dataset?.sessionId || '';
+    if (!el.dataset) return true;
+    const elMeasure = el.dataset.measureId || '';
+    const elSession = el.dataset.sessionId || '';
+    if (!elMeasure || elMeasure !== stepId) return false;
     if (elSession && elSession !== sessionId) return false;
-    if (elMeasure && elMeasure !== stepId) return false;
     return true;
+  }
+
+  /**
+   * @param {HTMLElement|null|undefined} el
+   * @param {string} stepId
+   * @param {string} sessionId
+   */
+  function isFormFieldOwnedBy(el, stepId, sessionId) {
+    if (!el) return false;
+    if (!el.dataset) return true;
+    const elMeasure = el.dataset.measureId || '';
+    const elSession = el.dataset.sessionId || '';
+    if (elMeasure && elMeasure !== stepId) return false;
+    if (elSession && elSession !== sessionId) return false;
+    return true;
+  }
+
+  function commitFocusedMeasureControlBlur() {
+    if (typeof document === 'undefined') return;
+    const active = /** @type {HTMLElement|null} */ (document.activeElement);
+    if (!active || typeof active.blur !== 'function') return;
+    const wrap = $('measure-form-wrap');
+    if (wrap && typeof wrap.contains === 'function' && wrap.contains(active)) {
+      active.blur();
+    }
+  }
+
+  /**
+   * @param {import('../../domain/session.js').Session} session
+   * @param {{ id: string, title?: string }} step
+   * @param {HTMLInputElement|null} stationEl
+   */
+  function syncStationCoordinateWarningDom(session, step, stationEl) {
+    const warnEl = $('station-mm-warning');
+    if (!warnEl) return;
+    if (!stationEl || !isTradeExtraOwnedBy(stationEl, step.id, session.id)) {
+      warnEl.textContent = '';
+      warnEl.classList.add('hidden');
+      return;
+    }
+    const raw = stationEl.value.trim();
+    if (!raw) {
+      warnEl.textContent = '';
+      warnEl.classList.add('hidden');
+      return;
+    }
+    const settings = ensureSettings(session).settings;
+    const parsed = parseUserLinear(raw, settings);
+    if (!parsed.ok) {
+      warnEl.textContent = 'Informe a coordenada da estação usando apenas número válido.';
+      warnEl.classList.remove('hidden');
+      return;
+    }
+    const notesEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ ($('measure-notes'));
+    const hasNote = Boolean(
+      notesEl && isFormFieldOwnedBy(notesEl, step.id, session.id) && notesEl.value.trim()
+    );
+    const check = validateStationCoordinate(session, step.id, parsed.mm, {
+      hasNote,
+      stepTitle: step.title || step.id,
+    });
+    if (!check.ok && check.warning) {
+      warnEl.textContent = check.warning;
+      warnEl.classList.remove('hidden');
+    } else {
+      warnEl.textContent = '';
+      warnEl.classList.add('hidden');
+    }
+  }
+
+  /** @param {Event} [ev] */
+  function onTradeExtraInputDom(ev) {
+    const target =
+      ev?.target && typeof ev.target === 'object' ? /** @type {HTMLElement} */ (ev.target) : null;
+    if (!target || target.id !== 'station-mm') return;
+    const session = getSession();
+    const step = resolveActiveGuideStep(session, store.getState().stepIndex);
+    if (!step || step.kind !== 'measure') return;
+    syncStationCoordinateWarningDom(session, step, /** @type {HTMLInputElement} */ (target));
   }
 
   /** @param {Event} [ev] */
@@ -2331,7 +2403,9 @@ export function createGuideHandlers(api) {
     // transição de etapa que já substituiu o DOM ativo), grava somente esse controle
     // na medida dona original (`target.dataset.measureId`).
     if (target?.id === 'station-mm' && target.dataset?.measureId === step.id) {
-      const raw = /** @type {HTMLInputElement} */ (target).value.trim();
+      const stationInput = /** @type {HTMLInputElement} */ (target);
+      syncStationCoordinateWarningDom(session, step, stationInput);
+      const raw = stationInput.value.trim();
       if (!raw) patch.stationMm = null;
       else {
         const parsed = parseUserLinear(raw, settings);
@@ -2349,6 +2423,8 @@ export function createGuideHandlers(api) {
     const plumbPos = /** @type {HTMLSelectElement|null} */ ($('plumb-min-position'));
     const plumbBaseH = /** @type {HTMLInputElement|null} */ ($('plumb-base-height'));
     const plumbPosX = /** @type {HTMLInputElement|null} */ ($('plumb-position-x'));
+    const plumbStartH = /** @type {HTMLInputElement|null} */ ($('plumb-start-height'));
+    const plumbEndH = /** @type {HTMLInputElement|null} */ ($('plumb-end-height'));
     const stationEl = /** @type {HTMLInputElement|null} */ ($('station-mm'));
     const plane = /** @type {HTMLSelectElement|null} */ ($('plane-kind'));
     if (isTradeExtraOwnedBy(host, step.id, session.id) && host)
@@ -2374,7 +2450,24 @@ export function createGuideHandlers(api) {
         if (parsed.ok && parsed.mm >= 0) patch.plumbPositionXMm = parsed.mm;
       }
     }
+    if (isTradeExtraOwnedBy(plumbStartH, step.id, session.id) && plumbStartH) {
+      const raw = plumbStartH.value.trim();
+      if (!raw) patch.plumbStartHeightMm = null;
+      else {
+        const parsed = parseUserLinear(raw, settings);
+        if (parsed.ok && parsed.mm >= 0) patch.plumbStartHeightMm = parsed.mm;
+      }
+    }
+    if (isTradeExtraOwnedBy(plumbEndH, step.id, session.id) && plumbEndH) {
+      const raw = plumbEndH.value.trim();
+      if (!raw) patch.plumbEndHeightMm = null;
+      else {
+        const parsed = parseUserLinear(raw, settings);
+        if (parsed.ok && parsed.mm > 0) patch.plumbEndHeightMm = parsed.mm;
+      }
+    }
     if (isTradeExtraOwnedBy(stationEl, step.id, session.id) && stationEl) {
+      syncStationCoordinateWarningDom(session, step, stationEl);
       const raw = stationEl.value.trim();
       if (!raw) patch.stationMm = null;
       else {
@@ -2387,6 +2480,99 @@ export function createGuideHandlers(api) {
     if (!Object.keys(patch).length) return;
     store.setState({ session: patchMeasureMeta(session, step.id, patch) });
     api.persist();
+  }
+
+  /**
+   * @param {{ id: string }} currentStep
+   * @param {import('../../domain/session.js').Session} session
+   * @param {import('../../domain/session.js').MeasureEntry|undefined} prevEntry
+   */
+  function collectOwnedStepMetaChanges(currentStep, session, prevEntry) {
+    const settings = ensureSettings(session).settings;
+    /** @type {Parameters<typeof patchMeasureMeta>[2]} */
+    const metaPatch = {};
+    const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
+    if (notesEl && isFormFieldOwnedBy(notesEl, currentStep.id, session.id)) {
+      const curNotes = notesEl.value ?? '';
+      const prevNotes = prevEntry?.notes ?? '';
+      if (curNotes !== prevNotes && (prevEntry || curNotes.trim() !== '')) {
+        metaPatch.notes = curNotes;
+      }
+    }
+    const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
+    if (designEl && isFormFieldOwnedBy(designEl, currentStep.id, session.id)) {
+      const prevDesignShown = displayReadingInWorkUnit(prevEntry?.designMm);
+      if ((designEl.value ?? '') !== prevDesignShown) {
+        const designRaw = designEl.value.trim();
+        if (designRaw === '') {
+          if (prevEntry?.designMm != null) metaPatch.designMm = null;
+        } else {
+          const parsed = parseUserLinear(designRaw, settings);
+          if (parsed.ok && parsed.mm !== (prevEntry?.designMm ?? null)) {
+            metaPatch.designMm = parsed.mm;
+          }
+        }
+      }
+    }
+    /**
+     * @param {string} elId
+     * @param {number|null|undefined} prevVal
+     * @param {boolean} allowZero
+     */
+    const diffLinearExtra = (elId, prevVal, allowZero) => {
+      const el = /** @type {HTMLInputElement|null} */ ($(elId));
+      if (!el || !isTradeExtraOwnedBy(el, currentStep.id, session.id)) return undefined;
+      const prevShown = displayReadingInWorkUnit(prevVal);
+      if ((el.value ?? '') === prevShown) return undefined;
+      const raw = el.value.trim();
+      if (!raw) return prevVal != null ? null : undefined;
+      const parsed = parseUserLinear(raw, settings);
+      if (!parsed.ok) return undefined;
+      if (allowZero ? parsed.mm < 0 : parsed.mm <= 0) return undefined;
+      return parsed.mm !== (prevVal ?? null) ? parsed.mm : undefined;
+    };
+    const nextStation = diffLinearExtra('station-mm', prevEntry?.stationMm, true);
+    if (nextStation !== undefined) metaPatch.stationMm = nextStation;
+    const nextPlumbBaseH = diffLinearExtra(
+      'plumb-base-height',
+      prevEntry?.plumbBaseHeightMm,
+      false
+    );
+    if (nextPlumbBaseH !== undefined) metaPatch.plumbBaseHeightMm = nextPlumbBaseH;
+    const nextPlumbPosX = diffLinearExtra('plumb-position-x', prevEntry?.plumbPositionXMm, true);
+    if (nextPlumbPosX !== undefined) metaPatch.plumbPositionXMm = nextPlumbPosX;
+    const nextPlumbStartH = diffLinearExtra(
+      'plumb-start-height',
+      prevEntry?.plumbStartHeightMm,
+      true
+    );
+    if (nextPlumbStartH !== undefined) metaPatch.plumbStartHeightMm = nextPlumbStartH;
+    const nextPlumbEndH = diffLinearExtra('plumb-end-height', prevEntry?.plumbEndHeightMm, false);
+    if (nextPlumbEndH !== undefined) metaPatch.plumbEndHeightMm = nextPlumbEndH;
+
+    /**
+     * @param {string} elId
+     * @param {string|null|undefined} prevVal
+     */
+    const diffSelectExtra = (elId, prevVal) => {
+      const el = /** @type {HTMLSelectElement|null} */ ($(elId));
+      if (!el || !isTradeExtraOwnedBy(el, currentStep.id, session.id)) return undefined;
+      const nextVal = el.value || null;
+      if (!prevEntry && nextVal === null) return undefined;
+      return nextVal !== (prevVal ?? null) ? nextVal : undefined;
+    };
+    const nextPlumbDir = diffSelectExtra('plumb-direction', prevEntry?.plumbDirection);
+    if (nextPlumbDir !== undefined) metaPatch.plumbDirection = nextPlumbDir;
+    const nextMinPos = diffSelectExtra('plumb-min-position', prevEntry?.minPosition);
+    if (nextMinPos !== undefined) metaPatch.minPosition = nextMinPos;
+    const nextHostWall = diffSelectExtra('host-wall-id', prevEntry?.hostWallId);
+    if (nextHostWall !== undefined) metaPatch.hostWallId = nextHostWall;
+    const nextSwing = diffSelectExtra('door-swing', prevEntry?.swing);
+    if (nextSwing !== undefined) metaPatch.swing = nextSwing;
+    const nextPlane = diffSelectExtra('plane-kind', prevEntry?.planeKind);
+    if (nextPlane !== undefined) metaPatch.planeKind = nextPlane;
+
+    return metaPatch;
   }
 
   /**
@@ -2412,33 +2598,19 @@ export function createGuideHandlers(api) {
     if (owner && (owner.sessionId !== getSession().id || owner.measureId !== currentStep?.id))
       return { blocked: false };
     if (currentStep?.kind !== 'measure') return { blocked: false };
+    commitFocusedMeasureControlBlur();
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
-    const stationElPre = /** @type {HTMLInputElement|null} */ ($('station-mm'));
-    const stationOwnedPre = isTradeExtraOwnedBy(stationElPre, currentStep.id, getSession().id);
     const hasUnsavedInput = Boolean(r1?.value?.trim() || r2?.value?.trim() || r3?.value?.trim());
     if (!hasUnsavedInput) {
-      if (stationOwnedPre && stationElPre) {
-        const existingEntry = getSession().measures?.[currentStep.id];
-        const prevShown = displayReadingInWorkUnit(existingEntry?.stationMm);
-        if ((stationElPre.value ?? '') !== prevShown) {
-          const rawStation = stationElPre.value.trim();
-          const settings = ensureSettings(getSession()).settings;
-          if (!rawStation) {
-            store.setState({
-              session: patchMeasureMeta(getSession(), currentStep.id, { stationMm: null }),
-            });
-            return { blocked: api.persist()?.ok === false };
-          }
-          const parsed = parseUserLinear(rawStation, settings);
-          if (parsed.ok) {
-            store.setState({
-              session: patchMeasureMeta(getSession(), currentStep.id, { stationMm: parsed.mm }),
-            });
-            return { blocked: api.persist()?.ok === false };
-          }
-        }
+      const existingEntry = getSession().measures?.[currentStep.id];
+      const metaPatch = collectOwnedStepMetaChanges(currentStep, getSession(), existingEntry);
+      if (Object.keys(metaPatch).length > 0) {
+        store.setState({
+          session: patchMeasureMeta(getSession(), currentStep.id, metaPatch),
+        });
+        return { blocked: api.persist()?.ok === false };
       }
       return { blocked: false };
     }
@@ -2467,46 +2639,32 @@ export function createGuideHandlers(api) {
     // adversarial, 2026-08-05).
     const entry = getSession().measures?.[currentStep.id];
     if (entry) {
-      const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
-      const notesEl = /** @type {HTMLInputElement|null} */ ($('measure-notes'));
-      const stationEl = stationOwnedPre ? stationElPre : null;
       const readingsUnchanged =
         (r1?.value ?? '') === displayReadingInWorkUnit(entry.reading1) &&
         (r2?.value ?? '') === displayReadingInWorkUnit(entry.reading2) &&
         (r3?.value ?? '') === displayReadingInWorkUnit(entry.reading3);
-      const designUnchanged = (designEl?.value ?? '') === displayReadingInWorkUnit(entry.designMm);
-      const notesUnchanged = (notesEl?.value ?? '') === (entry.notes ?? '');
-      const stationUnchanged =
-        !stationEl || (stationEl.value ?? '') === displayReadingInWorkUnit(entry.stationMm);
-      if (readingsUnchanged && designUnchanged && notesUnchanged && stationUnchanged)
-        return { blocked: false };
       if (readingsUnchanged) {
-        const designRaw = designEl?.value?.trim() ?? '';
-        let designMm = entry.designMm ?? null;
-        if (designRaw === '') designMm = null;
-        else {
-          const parsed = parseUserLinear(designRaw, ensureSettings(getSession()).settings);
-          if (parsed.ok) designMm = parsed.mm;
+        const metaPatch = collectOwnedStepMetaChanges(currentStep, getSession(), entry);
+        const pressedChip =
+          $('inst-tape')?.getAttribute('aria-pressed') === 'true'
+            ? 'tape'
+            : $('inst-d9')?.getAttribute('aria-pressed') === 'true'
+              ? 'd9'
+              : null;
+        const instrumentChanged = Boolean(
+          pressedChip && pressedChip !== (entry.instrument ?? null)
+        );
+        if (Object.keys(metaPatch).length === 0 && !instrumentChanged) {
+          return { blocked: false };
         }
-        store.setState({
-          session: patchMeasureMeta(getSession(), currentStep.id, {
-            notes: notesEl?.value ?? '',
-            designMm,
-            ...(stationEl
-              ? {
-                  stationMm: stationEl.value.trim()
-                    ? parseUserLinear(stationEl.value.trim(), ensureSettings(getSession()).settings)
-                        .ok
-                      ? parseUserLinear(
-                          stationEl.value.trim(),
-                          ensureSettings(getSession()).settings
-                        ).mm
-                      : (entry.stationMm ?? null)
-                    : null,
-                }
-              : {}),
-          }),
-        });
+        let nextSession = getSession();
+        if (Object.keys(metaPatch).length > 0) {
+          nextSession = patchMeasureMeta(nextSession, currentStep.id, metaPatch);
+        }
+        if (instrumentChanged && pressedChip) {
+          nextSession = setMeasureInstrument(nextSession, currentStep.id, pressedChip);
+        }
+        store.setState({ session: nextSession });
         return { blocked: api.persist()?.ok === false };
       }
     }
@@ -2704,6 +2862,7 @@ export function createGuideHandlers(api) {
     syncWakeLockForStage,
     onSaveNoteDom,
     queueNoteAutosave,
+    onTradeExtraInputDom,
     onTradeExtraChangeDom,
     persistDatumFields,
     showStorageFailedMsg,

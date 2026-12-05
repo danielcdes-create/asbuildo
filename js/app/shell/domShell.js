@@ -199,6 +199,7 @@ function escapeHtml(str) {
  * @property {(ev: KeyboardEvent, id: 'r1'|'r2'|'r3') => void} [onReadingKeydown]
  * @property {() => void} onSaveNoteDom
  * @property {() => void} [queueNoteAutosave]
+ * @property {(ev?: Event) => void} [onTradeExtraInputDom]
  * @property {(ev?: Event) => void} [onTradeExtraChangeDom]
  * @property {(individual?: boolean) => void} [onSurveyPackDom]
  * @property {() => void} [onSurveyRevisionDom]
@@ -1581,7 +1582,9 @@ export function createDomShell(ctx) {
       $(id)?.addEventListener('input', () => api.queueNoteAutosave?.());
       $(id)?.addEventListener('change', () => api.onSaveNoteDom?.());
     }
+    $('measure-trade-extras')?.addEventListener('input', (ev) => api.onTradeExtraInputDom?.(ev));
     $('measure-trade-extras')?.addEventListener('change', (ev) => api.onTradeExtraChangeDom?.(ev));
+    $('btn-step-wide-photo')?.addEventListener('click', () => $('photo-input-gallery')?.click());
     $('btn-add-step-photo')?.addEventListener('click', () => {
       api.captureStepPhotoContext(() => $('step-photo-input')?.click());
     });

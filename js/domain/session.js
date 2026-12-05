@@ -139,6 +139,7 @@ import {
  *   unitWarnings: string[],
  *   auditLog: import('./audit.js').AuditFinding[],
  *   currentStepId: string|null,
+ *   lastInstrument?: 'd9'|'tape'|null,
  *   guideViewMode: 'list'|'pro',
  *   optedSurveyKinds?: string[],
  *   proSequence: import('./proSequence.js').ProSequenceItem[],
@@ -537,6 +538,7 @@ export function createSession(opts = {}) {
     unitWarnings: [],
     auditLog: [],
     currentStepId: null,
+    lastInstrument: null,
     // Captura única. Valores legados (`list`, `wizard`, ausente) hidratam para `pro`
     // sem sintetizar percurso nem milímetros.
     guideViewMode: 'pro',
@@ -643,6 +645,10 @@ export function hydrateSession(raw, opts = {}) {
       WORK_NAME_MAX
     ),
     toleranceMm: settings.toleranceMm,
+    lastInstrument:
+      source.lastInstrument === 'd9' || source.lastInstrument === 'tape'
+        ? source.lastInstrument
+        : null,
     measures: Object.fromEntries(
       Object.entries(measures)
         .filter(

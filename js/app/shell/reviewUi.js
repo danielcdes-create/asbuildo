@@ -419,12 +419,24 @@ export function createReviewUi(api) {
       const applicableModes = Object.keys(exportFormats).filter(
         (mode) => !(dxfDispensed && mode === 'dxf')
       );
-      const blob = entry
-        ? new Blob([entry.text], { type: entry.mime })
-        : buildSurveyZip([
+      const zipEntries = entry
+        ? null
+        : [
             ...applicableModes.map((mode) => exportEntry(session, steps, mode)),
             { name: 'conferencia-do-levantamento.txt', text: buildSurveyPackText(session, steps) },
-          ]);
+          ];
+      if (entry && (!entry.text || !entry.text.trim())) {
+        throw new Error(`Conteúdo vazio ao gerar ${entry.name}.`);
+      }
+      if (zipEntries) {
+        const emptyItem = zipEntries.find((item) => !item.text || !item.text.trim());
+        if (emptyItem) {
+          throw new Error(`Conteúdo vazio ao empacotar ${emptyItem.name}.`);
+        }
+      }
+      const blob = entry
+        ? new Blob([entry.text], { type: entry.mime })
+        : buildSurveyZip(/** @type {NonNullable<typeof zipEntries>} */ (zipEntries));
       const rawRoom =
         String(session.roomName || session.id || 'levantamento')
           .normalize('NFD')
@@ -479,7 +491,7 @@ export function createReviewUi(api) {
           loc()
         );
       }
-      const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 60_000);
       /** @type {any} */ (revokeTimer)?.unref?.();
       return { ok: true, fileName };
     } catch (e) {
@@ -799,7 +811,7 @@ export function createReviewUi(api) {
           document.body.appendChild(a);
           a.click();
           a.remove();
-          const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 4000);
+          const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 60_000);
           /** @type {any} */ (revokeTimer)?.unref?.();
         }
         if (msg && isStillValid()) {

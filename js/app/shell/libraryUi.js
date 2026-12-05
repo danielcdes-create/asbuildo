@@ -2011,8 +2011,22 @@ export function createLibraryUi(api, opts = {}) {
     const activeId = activeEl?.id || '';
     const isEditingMeasureField =
       store.getState().guideListSubview === 'form' &&
-      ['r1', 'r2', 'r3', 'design-mm', 'measure-notes'].includes(activeId);
+      [
+        'r1',
+        'r2',
+        'r3',
+        'design-mm',
+        'measure-notes',
+        'station-mm',
+        'plumb-base-height',
+        'plumb-position-x',
+        'plumb-start-height',
+        'plumb-end-height',
+      ].includes(activeId);
     const savedActiveVal = isEditingMeasureField ? activeEl?.value : null;
+    const savedMeasureId = isEditingMeasureField
+      ? activeEl?.dataset?.measureId || $('guide-step-view')?.dataset?.measureId || null
+      : null;
 
     const r = library.onStorageSync(ev);
     if (!r) return;
@@ -2024,7 +2038,11 @@ export function createLibraryUi(api, opts = {}) {
         api.renderGuideStep();
         if (isEditingMeasureField && typeof savedActiveVal === 'string') {
           const restoredEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ ($(activeId));
-          if (restoredEl) restoredEl.value = savedActiveVal;
+          const currentMeasureId =
+            restoredEl?.dataset?.measureId || $('guide-step-view')?.dataset?.measureId || null;
+          if (restoredEl && (!savedMeasureId || savedMeasureId === currentMeasureId)) {
+            restoredEl.value = savedActiveVal;
+          }
         }
       } else if (r.session.stage === 'review') api.renderReview();
     } else {

@@ -30,7 +30,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.2.1</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.2.2</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -1635,6 +1635,7 @@
                 </button>
               </div>
             </div>
+            <p id="instrument-missing-hint" class="help-rule hidden" role="status"></p>
             <div class="design-mm-row" style="margin-top: 0.5rem">
               <div class="label-with-info">
                 <label for="design-mm">Cota de projeto (opcional)</label>
@@ -1684,6 +1685,7 @@
               id="measure-notes"
               type="text"
               maxlength="500"
+              autocomplete="off"
               placeholder="Ex.: D9 Pro; face acabada; frente = portas"
             />
             <!-- btn-save-measure permanece como alias (também na barra inferior) -->
@@ -1905,6 +1907,9 @@
               </button>
               <button type="button" class="secondary" id="btn-step-photo-gallery">
                 Escolher da galeria
+              </button>
+              <button type="button" class="secondary" id="btn-step-wide-photo">
+                <span data-system-text="Foto geral do ambiente">Foto geral do ambiente</span>
               </button>
               <button
                 type="button"
@@ -3270,7 +3275,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.2.1</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.2.2</p>
 
         <section
           id="settings-native-ota"
@@ -3468,7 +3473,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.2.1</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.2.2</p>
         </section>
 
         <h3 data-i18n="settings.measurement" style="margin-top: 1.25rem">Padrões de medição</h3>
@@ -4298,7 +4303,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.2.1</footer>
+    <footer class="app-footer">Asbuildo v2.2.2</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

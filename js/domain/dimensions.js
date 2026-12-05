@@ -614,7 +614,7 @@ function focusedProjectMeasureRole(measureId) {
   }
   let em = field.match(/^electrical_(?:(\d+)_)?(position|height|plate|plate_height|function)$/);
   if (em) {
-    const idx = em[1] ? ` ${em[1]}` : '';
+    const idx = ` ${em[1] || '1'}`;
     const kind = em[2];
     if (kind === 'position') {
       return {

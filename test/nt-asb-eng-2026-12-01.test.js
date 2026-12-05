@@ -42,6 +42,7 @@ import {
   buildIllustratedReportHtml,
   buildSurveyPackText,
   isHorizontalFloorPlanDispensed,
+  formatReportDateDisplay,
 } from '../js/domain/export.js';
 import {
   buildTechnicalDiagnostics,
@@ -420,7 +421,11 @@ describe('NT-ASB-ENG-2026-12-01 (Rev. 2) — Critérios T1 a T8 na fixture sess_
     assert.match(humanTxt, /situação registrada/);
     assert.match(humanTxt, /resolução de 0,1 mm/);
     assert.match(cadTxt, /resolução de 0,1 mm/);
-    assert.match(html, /22\/11\/2026 13:42 UTC/);
+    const expectedStartPt = formatReportDateDisplay(session.createdAt, 'pt-BR').replace(
+      /[.*+?^${}()|[\]\\]/g,
+      '\\$&'
+    );
+    assert.match(html, new RegExp(`Início da coleta:</strong> ${expectedStartPt}`));
 
     // Croqui frontal usa E1 / E2 (nunca P1 / P2 para pontos elétricos) e Perfil Y×Z exibe nota esquemática
     assert.match(html, /Centros E1–E2/);

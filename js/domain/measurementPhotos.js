@@ -287,3 +287,124 @@ export function hasMeasurementData(session) {
     Object.values(session?.measures || {}).some((e) => e.acquisition != null)
   );
 }
+
+/**
+ * Reatribui uma foto de etapa (`measurementPhoto`) para outra etapa válida da sessão,
+ * transferindo a referência em `measures[stepId].attachments` e atualizando `ownerStepId` e `caption`.
+ * @param {any} session
+ * @param {string} photoId
+ * @param {string} targetStepId
+ * @param {{ caption?: string, writerId?: string }} [opts]
+ */
+export function reassignMeasurementPhotoStep(session, photoId, targetStepId, opts = {}) {
+  const existingPhoto = session?.measurementPhotos?.[photoId];
+  if (!existingPhoto || existingPhoto.deleted) throw new Error('Foto removida.');
+  const nextOwnerId = resolveCanonicalMeasureId(id(targetStepId, 'ownerStepId'));
+  if (nextOwnerId === existingPhoto.ownerStepId && !opts.caption) return session;
+  const oldOwnerId = existingPhoto.ownerStepId;
+  const writerId = id(opts.writerId || existingPhoto.version?.writerId || 'dev_local', 'writerId');
+  const opId = newPhotoId('op');
+  const nextVector = {
+    ...(existingPhoto.version?.vector || {}),
+    [writerId]: (existingPhoto.version?.vector?.[writerId] || 0) + 1,
+  };
+  const nextCaption =
+    typeof opts.caption === 'string' && opts.caption.trim()
+      ? text(opts.caption.trim().slice(0, PHOTO_LIMITS.caption), PHOTO_LIMITS.caption, 'caption')
+      : existingPhoto.caption;
+  const updatedPhoto = {
+    ...existingPhoto,
+    ownerStepId: nextOwnerId,
+    caption: nextCaption,
+    version: { vector: nextVector, writerId, opId },
+  };
+
+  const measures = { ...(session.measures || {}) };
+  let movedAtt = null;
+  if (oldOwnerId !== nextOwnerId && measures[oldOwnerId]) {
+    const oldList = Array.isArray(measures[oldOwnerId].attachments)
+      ? measures[oldOwnerId].attachments
+      : [];
+    const remaining = [];
+    for (const att of oldList) {
+      if (att && att.measurementPhotoId === photoId) movedAtt = att;
+      else remaining.push(att);
+    }
+    measures[oldOwnerId] = { ...measures[oldOwnerId], attachments: remaining };
+  }
+  if (oldOwnerId !== nextOwnerId) {
+    const targetPrev = measures[nextOwnerId] || {
+      id: nextOwnerId,
+      reading1: null,
+      reading2: null,
+      reading3: null,
+      minMm: null,
+      maxMm: null,
+      meanMm: null,
+      medianMm: null,
+      asBuiltMm: null,
+      safeMm: null,
+      finalMm: null,
+      designMm: null,
+      designFace: null,
+      spreadMm: null,
+      usedMedianForOutlier: false,
+      needsRecollect: false,
+      notApplicable: false,
+      status: 'pending',
+      notes: '',
+      customLabel: null,
+      face: null,
+      instrument: null,
+      attachments: [],
+      updatedAt: new Date().toISOString(),
+    };
+    const nextList = Array.isArray(targetPrev.attachments) ? [...targetPrev.attachments] : [];
+    if (!nextList.some((att) => att && att.measurementPhotoId === photoId)) {
+      if (nextList.length >= 6) throw new Error('Limite de seis fotos na etapa de destino.');
+      nextList.push(
+        movedAtt || {
+          id: `att_${photoId}`,
+          measurementPhotoId: photoId,
+          fileName: nextCaption || 'foto.jpg',
+          addedAt: existingPhoto.createdAt,
+        }
+      );
+    }
+    measures[nextOwnerId] = { ...targetPrev, id: nextOwnerId, attachments: nextList };
+  }
+
+  // Remove cotas não confirmadas que haviam sido pré-vinculadas automaticamente à etapa antiga
+  const nextPhotoDims = { ...(session.photoDimensions || {}) };
+  if (oldOwnerId !== nextOwnerId) {
+    for (const [dimId, dim] of Object.entries(nextPhotoDims)) {
+      if (!dim || dim.deleted || dim.photoId !== photoId) continue;
+      if (dim.binding?.measureId !== oldOwnerId) continue;
+      const anyConfirmed = Object.values(dim.placementsByBaseId || {}).some(
+        (pl) => pl && pl.confirmed === true
+      );
+      if (!anyConfirmed) {
+        const dOp = newPhotoId('op');
+        const dVec = {
+          ...(dim.version?.vector || {}),
+          [writerId]: (dim.version?.vector?.[writerId] || 0) + 1,
+        };
+        nextPhotoDims[dimId] = {
+          ...dim,
+          deleted: true,
+          version: { vector: dVec, writerId, opId: dOp },
+        };
+      }
+    }
+  }
+
+  return {
+    ...session,
+    measures,
+    photoDimensions: nextPhotoDims,
+    measurementPhotos: {
+      ...(session.measurementPhotos || {}),
+      [photoId]: updatedPhoto,
+    },
+  };
+}

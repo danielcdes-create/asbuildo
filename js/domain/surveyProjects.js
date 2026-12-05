@@ -1332,6 +1332,22 @@ export function projectReviewWarnings(session) {
       warnings.push(
         'Forro/cortineiro futuro: dimensões de projeto nas notas; conferir novamente após execução.'
       );
+  } else if (['wall', 'niche'].includes(p.kind)) {
+    const iv = /** @type {{ components?: Array<{ edges?: { top?: string } }> }|null|undefined} */ (
+      p.intervention
+    );
+    const hasTopFitOrNear = (iv?.components || []).some(
+      (c) => c?.edges?.top === 'fit' || c?.edges?.top === 'near'
+    );
+    if (p.ceiling === 'planned') {
+      warnings.push(
+        'Forro futuro previsto: dimensões finais de altura dependem da execução do forro.'
+      );
+    } else if (p.ceiling === 'unknown' && hasTopFitOrNear) {
+      warnings.push(
+        'Condição de forro ainda não conferida: confirmar interface superior antes do detalhamento executivo.'
+      );
+    }
   }
   const sig = sharedMeasurementSignature(session);
   if (sig !== '[]' && sig !== p.reviewedShared)
@@ -1469,7 +1485,7 @@ export function projectSteps(session, project = null) {
       const elecCount = effectiveElectricalCount(p);
       for (let i = 1; i <= elecCount; i++) {
         const keys = electricalFieldKeys(i);
-        const pointLabel = elecCount > 1 ? `Ponto elétrico ${i}` : 'Ponto elétrico';
+        const pointLabel = `Ponto elétrico ${i}`;
         add(
           keys.position,
           `${pointLabel} — posição horizontal (X)`,

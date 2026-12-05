@@ -83,6 +83,15 @@ export function createPhotoGalleries(api, opts = {}) {
     if (state.session.stage !== 'guided_measure' || state.session.id !== previous.session.id) {
       revokeGalleryUrls();
     }
+    if (
+      state.session.stage !== 'guided_measure' ||
+      state.session.id !== previous.session.id ||
+      state.session.currentStepId !== previous.session.currentStepId ||
+      state.stepIndex !== previous.stepIndex ||
+      state.guideListSubview !== previous.guideListSubview
+    ) {
+      captureContext = null;
+    }
   });
   function showGalleryError(error) {
     const stage = getSession()?.stage;
@@ -291,6 +300,7 @@ export function createPhotoGalleries(api, opts = {}) {
   function lightboxHandlersForKind(kind) {
     return {
       onDownload: isTauriNativeRuntime() ? downloadMeasurementBlob : undefined,
+      onIndexChange: kind === 'wide' ? (index) => syncPhotoBindSelect(index) : undefined,
       onAnnotate: (index) => {
         if (kind === 'wide') onAnnotateWidePhoto(index);
         else onAnnotateClarifiedPhoto(index);
@@ -707,9 +717,23 @@ export function createPhotoGalleries(api, opts = {}) {
   }
 
   async function onAddStepPhotos(files) {
-    const context = captureContext;
+    let context = captureContext;
     const revision = ++uploadRevision;
     captureContext = null;
+    if (
+      !context &&
+      getSession().stage === 'guided_measure' &&
+      store.getState().guideListSubview === 'form'
+    ) {
+      const liveStep = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
+      if (liveStep) {
+        context = {
+          sessionId: getSession().id,
+          measureId: liveStep.id,
+          caption: liveStep.title || liveStep.id,
+        };
+      }
+    }
     if (!context || !files?.length) return;
     const startWipe = store.getState().wipeEpoch || 0;
     const sameSession = () =>

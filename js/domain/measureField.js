@@ -4,8 +4,8 @@
  * “medir depois”, pendências de revisão — sem alterar finalizeTriple.
  */
 
-import { finalizeTriple, DEFAULT_TOLERANCE_MM } from './consensus.js';
-import { SAMPLE_SPATIAL } from './sampleStrategy.js';
+import { finalizeTriple, DEFAULT_TOLERANCE_MM, resolveSpreadToleranceMm } from './consensus.js';
+import { SAMPLE_SPATIAL, sampleModeForMeasureId } from './sampleStrategy.js';
 import { parseUserLinear } from './units.js';
 import { createProjectSettings } from './settings.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
@@ -264,6 +264,9 @@ export function markMeasureLater(session, measureId, notes = '') {
  */
 export function setMeasureInstrument(session, measureId, instrument) {
   const id = resolveCanonicalMeasureId(measureId);
+  const inst = instrument || null;
+  const stickyInstrument =
+    inst === 'd9' || inst === 'tape' ? inst : (session.lastInstrument ?? null);
   const prev = session.measures[id] || session.measures[measureId];
   if (!prev) {
     // cria entrada mínima pendente
@@ -289,23 +292,66 @@ export function setMeasureInstrument(session, measureId, instrument) {
       notes: '',
       customLabel: null,
       face: null,
-      instrument: instrument || null,
+      instrument: inst,
       attachments: [],
       updatedAt: new Date().toISOString(),
     };
-    return { ...session, measures: { ...session.measures, [id]: entry } };
+    return {
+      ...session,
+      lastInstrument: stickyInstrument,
+      measures: { ...session.measures, [id]: entry },
+    };
   }
-  return {
-    ...session,
-    measures: {
-      ...session.measures,
-      [id]: {
-        ...prev,
-        instrument: instrument || null,
-        updatedAt: new Date().toISOString(),
-      },
-    },
+  const hasAllThreeReadings =
+    typeof prev.reading1 === 'number' &&
+    Number.isFinite(prev.reading1) &&
+    typeof prev.reading2 === 'number' &&
+    Number.isFinite(prev.reading2) &&
+    typeof prev.reading3 === 'number' &&
+    Number.isFinite(prev.reading3);
+  const settings = session.settings || createProjectSettings();
+  const baseTol = session.toleranceMm ?? settings.toleranceMm ?? DEFAULT_TOLERANCE_MM;
+  const tol = resolveSpreadToleranceMm(baseTol, inst);
+  const sampleMode =
+    prev.sampleMode === SAMPLE_SPATIAL || sampleModeForMeasureId(id) === SAMPLE_SPATIAL
+      ? SAMPLE_SPATIAL
+      : 'repeat';
+  const nextCriterion = hasAllThreeReadings
+    ? {
+        id: 'instrument_repeat_acquisition',
+        version: 1,
+        toleranceMm: tol,
+        baseToleranceMm: baseTol,
+        instrument: inst,
+        sampleMode,
+      }
+    : prev.acquisitionCriterion
+      ? {
+          ...prev.acquisitionCriterion,
+          toleranceMm: tol,
+          baseToleranceMm: baseTol,
+          instrument: inst,
+        }
+      : undefined;
+  const updated = {
+    ...prev,
+    instrument: inst,
+    ...(nextCriterion ? { acquisitionCriterion: nextCriterion } : {}),
+    updatedAt: new Date().toISOString(),
   };
+  return applyFieldControls(
+    invalidateFrozenDocument(
+      {
+        ...session,
+        lastInstrument: stickyInstrument,
+        measures: {
+          ...session.measures,
+          [id]: updated,
+        },
+      },
+      'measure_instrument'
+    )
+  );
 }
 
 /**

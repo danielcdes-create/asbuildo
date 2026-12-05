@@ -52,7 +52,9 @@ export function mergeEvidencePhotos(base, local, remote) {
   const aliases = new Map();
   for (const key of ['widePhotos', 'clarifiedPhotos']) {
     const a = local[key] || [],
-      b = remote[key] || [];
+      b = remote[key] || [],
+      anc = base ? base[key] || [] : null;
+    const ancById = anc ? new Map(anc.filter((x) => x?.id).map((x) => [x.id, x])) : null;
     const removed = new Set(
       normalizeDeletedMedia([...(local.mediaTombstones || []), ...(remote.mediaTombstones || [])])
         .filter((r) => r.kind === (key === 'widePhotos' ? 'wide' : 'clarified'))
@@ -63,11 +65,31 @@ export function mergeEvidencePhotos(base, local, remote) {
       if (removed.has(p.id)) continue;
       const previous = rows.get(p.id);
       if (previous) {
-        rows.set(p.id, {
-          ...previous,
-          ...p,
-          dataUrl: preferPhotoBytes(p.dataUrl, previous.dataUrl),
-        });
+        // previous veio de `local` (a), `p` veio de `remote` (b).
+        // Em merge 3-way (ancById != null), o lado que alterou metadados (ex.: stepId)
+        // em relação ao ancestral vence; empate preserva `local` (writer).
+        let mergedRow;
+        if (ancById) {
+          const baseRow = ancById.get(p.id) || null;
+          const baseStep = baseRow && 'stepId' in baseRow ? baseRow.stepId || null : null;
+          const localStep = 'stepId' in previous ? previous.stepId || null : null;
+          const remoteStep = 'stepId' in p ? p.stepId || null : null;
+          const nextStep =
+            remoteStep !== baseStep && localStep === baseStep ? remoteStep : localStep;
+          mergedRow = {
+            ...p,
+            ...previous,
+            ...(key === 'widePhotos' ? { stepId: nextStep } : {}),
+            dataUrl: preferPhotoBytes(previous.dataUrl, p.dataUrl),
+          };
+        } else {
+          mergedRow = {
+            ...previous,
+            ...p,
+            dataUrl: preferPhotoBytes(p.dataUrl, previous.dataUrl),
+          };
+        }
+        rows.set(p.id, mergedRow);
         continue;
       }
       const duplicate = p.dataUrl && [...rows.values()].find((q) => q.dataUrl === p.dataUrl);

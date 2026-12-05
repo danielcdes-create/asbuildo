@@ -25,6 +25,8 @@ import {
   evaluatePlumbPublication,
   isPlumbDeviationMeasureId,
   plumbMeasureCollectsMinPosition,
+  resolveEffectivePlumbSpanMm,
+  WALL_PLUMB_LIMIT_ABS_MM,
 } from './plumb.js';
 import { GUIDE_STEPS } from './guide.js';
 import { buildProElevationModel } from './proElevationModel.js';
@@ -131,6 +133,7 @@ export function listOpeningSquareProofs(session) {
   }
   const out = [];
   for (const row of byKey.values()) {
+    if (row.d1Mm == null && row.d2Mm == null) continue;
     if (row.d1Mm != null && row.d2Mm != null) {
       row.spreadMm = Math.abs(row.d1Mm - row.d2Mm);
       row.spreadOk = row.spreadMm <= OPENING_DIAGONAL_SPREAD_MM;
@@ -523,6 +526,48 @@ export function auditAndRepairSession(session, opts = {}) {
           });
         }
       }
+    } else if (
+      e.reading1 == null &&
+      e.reading2 == null &&
+      e.reading3 == null &&
+      e.asBuiltMm == null &&
+      !(typeof e.pointFunction === 'string' && e.pointFunction.trim())
+    ) {
+      const hadOrphanAdoption = Boolean(
+        e.adoptionMethod != null ||
+        e.adoptionReason != null ||
+        e.adoptedValueMm != null ||
+        e.acquisitionCriterion != null ||
+        e.spreadException != null
+      );
+      e = {
+        ...e,
+        status: 'pending',
+        minMm: null,
+        maxMm: null,
+        meanMm: null,
+        medianMm: null,
+        asBuiltMm: null,
+        safeMm: null,
+        finalMm: null,
+        spreadMm: null,
+        adoptedValueMm: null,
+        adoptionMethod: null,
+        adoptionReason: null,
+        spreadException: null,
+        usedMedianForOutlier: false,
+        needsRecollect: false,
+        spreadAccepted: false,
+        notApplicable: false,
+        measureLater: false,
+        ...(hadOrphanAdoption ? { instrument: null } : {}),
+      };
+      if (hadOrphanAdoption) {
+        delete e.acquisitionCriterion;
+        delete e.instrumentResolutionMm;
+        delete e.instrumentDeclaredAccuracyMm;
+        if (autoFix) fixedCount++;
+      }
     }
 
     const evidenceIssues = measureEvidenceIssues(e);
@@ -681,6 +726,7 @@ export function auditAndRepairSession(session, opts = {}) {
 
   // Desaprumo incompleto (catálogo 1..N + Pro `pro_wall_N_plumb_*`)
   for (const row of listWallPlumbResults(measures)) {
+    if (row.source === 'target') continue;
     const label = row.source === 'pro' ? `Parede ${row.n}` : String(row.n);
     const any = row.deltaXMm != null || row.heightMm != null;
     if (any && !row.complete) {
@@ -961,11 +1007,12 @@ export function listFloorLevelResults(measures, maxPairs) {
 
 /**
  * Calcula desaprumos a partir das medidas.
- * Inclui ids de catálogo `wall_plumb_N_*` e ids Pro `pro_wall_N_plumb_*`.
- * @param {Record<string, {asBuiltMm?: number|null, notes?: string}>} measures
+ * Inclui ids de catálogo `wall_plumb_N_*`, ids Pro `pro_wall_N_plumb_*` e alvos focados `target_<id>::plumb`.
+ * @param {Record<string, any>} measures
  * @param {number} [max] teto das instâncias de catálogo (default = wall_plumb.max)
+ * @param {{ session?: any, activeProjectId?: string|null }} [opts]
  */
-export function listWallPlumbResults(measures, max) {
+export function listWallPlumbResults(measures, max, opts = {}) {
   const cap =
     typeof max === 'number' && Number.isFinite(max) && maxPairsOrMax(max)
       ? max
@@ -976,18 +1023,46 @@ export function listWallPlumbResults(measures, max) {
     Number.isFinite(entry.asBuiltMm)
       ? entry.asBuiltMm
       : null;
+  const maxMagOf = (entry, fallbackDx) => {
+    const nums = [
+      entry?.reading1,
+      entry?.reading2,
+      entry?.reading3,
+      entry?.minMm,
+      entry?.maxMm,
+      fallbackDx,
+    ]
+      .filter((v) => typeof v === 'number' && Number.isFinite(v))
+      .map((v) => Math.abs(Number(v)));
+    return nums.length ? Math.max(...nums) : null;
+  };
+  const signedOf = (dx, dir) => {
+    if (dx == null) return null;
+    if (dir === 'out') return -Math.abs(dx);
+    if (dir === 'in') return Math.abs(dx);
+    return dx;
+  };
   /** @type {any[]} */
   const out = [];
   for (let n = 1; n <= cap; n++) {
-    const dx = activeVal(measures?.[`wall_plumb_${n}_delta_x`]);
+    const entryDx = measures?.[`wall_plumb_${n}_delta_x`];
+    const dx = activeVal(entryDx);
     const H = activeVal(measures?.[`wall_plumb_${n}_height`]);
+    const dir = entryDx?.plumbDirection || null;
     if (dx == null || H == null) {
       out.push({
         n,
+        measureId: `wall_plumb_${n}_delta_x`,
         source: 'catalog',
+        recorded: dx != null,
         complete: false,
         deltaXMm: dx ?? null,
+        signedDeltaZMm: signedOf(dx, dir),
+        maxMagnitudeMm: dx != null ? maxMagOf(entryDx, dx) : null,
+        direction: dir,
+        minPosition: entryDx?.minPosition || null,
         heightMm: H ?? null,
+        notes: entryDx?.notes || '',
         result: null,
       });
       continue;
@@ -995,11 +1070,17 @@ export function listWallPlumbResults(measures, max) {
     const result = computeWallPlumb(dx, H);
     out.push({
       n,
+      measureId: `wall_plumb_${n}_delta_x`,
       source: 'catalog',
+      recorded: true,
       complete: true,
       deltaXMm: dx,
+      signedDeltaZMm: signedOf(dx, dir),
+      maxMagnitudeMm: maxMagOf(entryDx, dx),
+      direction: dir,
+      minPosition: entryDx?.minPosition || null,
       heightMm: H,
-      notes: measures[`wall_plumb_${n}_delta_x`]?.notes || '',
+      notes: entryDx?.notes || '',
       result,
     });
   }
@@ -1009,15 +1090,24 @@ export function listWallPlumbResults(measures, max) {
     if (m) proOrders.add(Number(m[1]));
   }
   for (const n of [...proOrders].sort((a, b) => a - b)) {
-    const dx = activeVal(measures?.[`pro_wall_${n}_plumb_delta_x`]);
+    const entryDx = measures?.[`pro_wall_${n}_plumb_delta_x`];
+    const dx = activeVal(entryDx);
     const H = activeVal(measures?.[`pro_wall_${n}_plumb_height`]);
+    const dir = entryDx?.plumbDirection || null;
     if (dx == null || H == null) {
       out.push({
         n,
+        measureId: `pro_wall_${n}_plumb_delta_x`,
         source: 'pro',
+        recorded: dx != null,
         complete: false,
         deltaXMm: dx ?? null,
+        signedDeltaZMm: signedOf(dx, dir),
+        maxMagnitudeMm: dx != null ? maxMagOf(entryDx, dx) : null,
+        direction: dir,
+        minPosition: entryDx?.minPosition || null,
         heightMm: H ?? null,
+        notes: entryDx?.notes || '',
         result: null,
       });
       continue;
@@ -1025,11 +1115,65 @@ export function listWallPlumbResults(measures, max) {
     const result = computeWallPlumb(dx, H);
     out.push({
       n,
+      measureId: `pro_wall_${n}_plumb_delta_x`,
       source: 'pro',
+      recorded: true,
       complete: true,
       deltaXMm: dx,
+      signedDeltaZMm: signedOf(dx, dir),
+      maxMagnitudeMm: maxMagOf(entryDx, dx),
+      direction: dir,
+      minPosition: entryDx?.minPosition || null,
       heightMm: H,
-      notes: measures[`pro_wall_${n}_plumb_delta_x`]?.notes || '',
+      notes: entryDx?.notes || '',
+      result,
+    });
+  }
+  let targetIdx = 0;
+  for (const id of Object.keys(measures || {}).sort()) {
+    const tm = String(id).match(/^target_([A-Za-z0-9_-]+)(?:::|_)plumb$/);
+    if (!tm) continue;
+    const projId = tm[1];
+    if (opts.activeProjectId && projId !== opts.activeProjectId) continue;
+    const entry = measures[id];
+    const dx = activeVal(entry);
+    if (dx == null) continue;
+    targetIdx += 1;
+    const dir = entry?.plumbDirection || null;
+    const H = resolveEffectivePlumbSpanMm(entry, {
+      measureId: id,
+      session: opts.session || { measures },
+    });
+    const maxMag = maxMagOf(entry, dx);
+    const complete = H != null && H > 0;
+    const result = complete ? computeWallPlumb(dx, H) : null;
+    out.push({
+      n: targetIdx,
+      projectId: projId,
+      measureId: id,
+      source: 'target',
+      recorded: true,
+      complete: Boolean(complete && result?.ok),
+      deltaXMm: Math.abs(dx),
+      signedDeltaZMm: signedOf(dx, dir),
+      maxMagnitudeMm: maxMag,
+      direction: dir,
+      minPosition: entry?.minPosition || null,
+      positionXMm:
+        typeof entry?.plumbPositionXMm === 'number' && Number.isFinite(entry.plumbPositionXMm)
+          ? entry.plumbPositionXMm
+          : null,
+      startHeightMm:
+        typeof entry?.plumbStartHeightMm === 'number' && Number.isFinite(entry.plumbStartHeightMm)
+          ? entry.plumbStartHeightMm
+          : null,
+      endHeightMm:
+        typeof entry?.plumbEndHeightMm === 'number' && Number.isFinite(entry.plumbEndHeightMm)
+          ? entry.plumbEndHeightMm
+          : null,
+      heightMm: H ?? null,
+      exceedsAbs: maxMag != null && maxMag > WALL_PLUMB_LIMIT_ABS_MM,
+      notes: entry?.notes || '',
       result,
     });
   }

@@ -133,8 +133,8 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   };
   bounds.width = bounds.maxX - bounds.minX;
   bounds.height = bounds.maxY - bounds.minY;
-  const titleH = 43;
-  const pad = 28;
+  const titleH = 48;
+  const pad = 36;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ x, /** @type {number} */ y) => toSvg({ x, y }, shiftedT);
@@ -517,7 +517,7 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
     return unavailableSvg(`${title}: falta altura medida.`, opts);
   }
   const W = safeDim(opts.width, 480);
-  const H = safeDim(opts.height, 346);
+  const H = safeDim(opts.height, 362);
   const theme = safeTheme(opts.theme);
   const pal = PALETTES[theme];
   const lengthMm = slot.mm;
@@ -557,8 +557,8 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
     width: maxW,
     height: maxH,
   };
-  const titleH = 54;
-  const pad = 56;
+  const titleH = 66;
+  const pad = 60;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ x, /** @type {number} */ y) => toSvg({ x, y }, shiftedT);
@@ -788,8 +788,8 @@ export function generateCatalogProfileSvg(env, opts = {}) {
     width: depthMm,
     height: heightMm,
   };
-  const titleH = 43;
-  const pad = 28;
+  const titleH = 48;
+  const pad = 36;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ z, /** @type {number} */ y) => toSvg({ x: z, y }, shiftedT);
@@ -899,8 +899,8 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
   }
   const viewZ = Math.max(maxZ, 120);
   const bounds = { minX: 0, minY: 0, maxX: viewZ, maxY: heightMm, width: viewZ, height: heightMm };
-  const titleH = 43;
-  const pad = 28;
+  const titleH = 48;
+  const pad = 36;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ z, /** @type {number} */ y) => toSvg({ x: z, y }, shiftedT);

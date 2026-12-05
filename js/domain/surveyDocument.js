@@ -659,7 +659,17 @@ export function listInterferences(session) {
     if (entry.hostWallId && !prev.hostWallId) prev.hostWallId = String(entry.hostWallId);
     if (INTERFERENCE_WIDTH_RE.test(id) && Number.isFinite(entry.asBuiltMm)) {
       prev.asBuiltMm = entry.asBuiltMm;
-      prev.safeMm = entry.safeMm ?? prev.safeMm;
+      const obsVals = [
+        entry.maxMm,
+        entry.reading1,
+        entry.reading2,
+        entry.reading3,
+        entry.asBuiltMm,
+      ].filter(
+        /** @param {number|null|undefined} v @returns {v is number} */
+        (v) => typeof v === 'number' && Number.isFinite(v)
+      );
+      prev.safeMm = obsVals.length ? Math.max(...obsVals) : (entry.safeMm ?? prev.safeMm);
     }
     if (entry.notes) prev.notes = prev.notes ? `${prev.notes} ${entry.notes}` : entry.notes;
     prev.photoCount += Array.isArray(entry.attachments) ? entry.attachments.length : 0;

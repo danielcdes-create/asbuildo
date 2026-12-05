@@ -500,7 +500,9 @@ export function createAiHandlers(api) {
   async function processPhotoChange(files) {
     const list = files ? Array.from(files) : [];
     if (!list.length) return;
-    intakeDraft.persistIntakeDraftNow();
+    if (getSession().stage === 'intake') {
+      intakeDraft.persistIntakeDraftNow();
+    }
     const originId = getSession().id;
     const originStage = getSession().stage;
     const originEpoch = store.getState().sessionEpoch;
@@ -556,10 +558,18 @@ export function createAiHandlers(api) {
       if (r.warning) lastWarn = r.warning;
     }
     if (!current()) return;
-    api.renderIntake();
+    const refreshAfterWidePhoto = () => {
+      if (getSession().stage === 'intake') {
+        api.renderIntake();
+      } else {
+        api.renderWidePhotoGallery?.();
+        api.renderSessionPhotoStrips?.();
+      }
+    };
+    refreshAfterWidePhoto();
     const save = api.persist();
     if (added > 0) void api.library?.pushActiveToSync?.({ includePhoto: true });
-    if (save.photoStripped || !listWidePhotos(getSession()).length) api.renderIntake();
+    if (save.photoStripped || !listWidePhotos(getSession()).length) refreshAfterWidePhoto();
     const ui = messageAfterPhotoPersist(save, {
       hasPhoto: listWidePhotos(getSession()).length > 0,
       compressWarning: lastWarn,
@@ -590,7 +600,9 @@ export function createAiHandlers(api) {
     }
     await refreshAiStatus();
     if (!current()) return;
-    if (added > 0 && shouldAutoRunAiPipeline() && listWidePhotos(getSession()).length > 0) {
+    const canAutoRunInStage =
+      getSession().stage === 'intake' && listWidePhotos(getSession()).length > 0;
+    if (added > 0 && shouldAutoRunAiPipeline() && canAutoRunInStage) {
       if (msg) {
         msg.textContent = (msg.textContent || '') + t('ai.photo.autoRunning', loc);
       }

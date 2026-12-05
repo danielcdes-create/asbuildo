@@ -837,10 +837,12 @@ export function recordTripleMeasure(
     'instrumentResolutionMm',
     'instrumentDeclaredAccuracyMm',
   ]) {
-    const rawVal =
-      opts && Object.prototype.hasOwnProperty.call(opts, numKey) ? opts[numKey] : prev?.[numKey];
+    const hasExplicit = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, numKey));
+    const rawVal = hasExplicit ? opts[numKey] : prev?.[numKey];
     if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
       entry[numKey] = canonicalStoredMm(rawVal);
+    } else if (hasExplicit && rawVal === null) {
+      entry[numKey] = null;
     }
   }
   if (Array.isArray(opts?.evidencePhotoIds) || Array.isArray(prev?.evidencePhotoIds)) {
@@ -857,6 +859,8 @@ export function recordTripleMeasure(
 
   const withMeasure = {
     ...session,
+    lastInstrument:
+      instrument === 'd9' || instrument === 'tape' ? instrument : (session.lastInstrument ?? null),
     measures: { ...session.measures, [id]: entry },
     unitWarnings: warnings,
     surveyedAt: session.surveyedAt || new Date().toISOString(),
@@ -1075,7 +1079,7 @@ export function clearMeasureAbsent(session, measureId) {
     designFace: prev.designFace,
     customLabel: prev.customLabel,
     face: prev.face,
-    instrument: prev.instrument,
+    instrument: null,
     attachments: prev.attachments,
     hostWallId: prev.hostWallId,
     swing: prev.swing,
@@ -1092,16 +1096,21 @@ export function clearMeasureAbsent(session, measureId) {
 
 /**
  * Descarta completamente as leituras registradas de uma medida (ex.: ação rápida "Descartar leitura"
- * em alertas opcionais da Revisão), retornando a etapa ao estado não coletado.
+ * em alertas opcionais da Revisão ou botão "Refazer" na coleta), retornando a etapa ao estado não coletado
+ * sem metadados metrológicos/adoção residuais.
  * @param {import('./session.js').Session} session
  * @param {string} measureId
+ * @param {{ preserveNotes?: boolean, preserveTradeMeta?: boolean, preserveInstrument?: boolean }} [opts]
  * @returns {import('./session.js').Session}
  */
-export function discardMeasureReadings(session, measureId) {
+export function discardMeasureReadings(session, measureId, opts = {}) {
   const id = resolveCanonicalMeasureId(measureId);
   const prev = session?.measures?.[id] || session?.measures?.[measureId];
   if (!prev) return session;
-  const entry = emptyMeasureEntry(id, '', {
+  const keepNotes = opts.preserveNotes === true ? prev.notes || '' : '';
+  const keepTrade = opts.preserveTradeMeta === true;
+  const keepInstrument = opts.preserveInstrument === true ? (prev.instrument ?? null) : null;
+  const entry = emptyMeasureEntry(id, keepNotes, {
     acquisition: {
       schemaVersion: 1,
       collectionRevisionId: 'mrev_' + globalThis.crypto.randomUUID(),
@@ -1112,11 +1121,40 @@ export function discardMeasureReadings(session, measureId) {
     designFace: prev.designFace,
     customLabel: prev.customLabel,
     face: prev.face,
-    instrument: null,
+    instrument: keepInstrument,
     attachments: prev.attachments,
     hostWallId: prev.hostWallId,
+    ...(keepTrade
+      ? {
+          swing: prev.swing,
+          plumbDirection: prev.plumbDirection,
+          planeKind: prev.planeKind,
+        }
+      : {}),
     updatedAt: nextMeasureStamp(prev.updatedAt, session),
   });
+  if (keepTrade) {
+    if (typeof prev.stationMm === 'number' && Number.isFinite(prev.stationMm)) {
+      entry.stationMm = canonicalStoredMm(prev.stationMm);
+    }
+    for (const numKey of [
+      'plumbBaseHeightMm',
+      'plumbStartHeightMm',
+      'plumbEndHeightMm',
+      'plumbPositionXMm',
+    ]) {
+      const val = prev[numKey];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        entry[numKey] = canonicalStoredMm(val);
+      }
+    }
+  }
+  if (Array.isArray(prev.evidencePhotoIds) && prev.evidencePhotoIds.length) {
+    entry.evidencePhotoIds = normalizeEvidencePhotoIds(prev.evidencePhotoIds);
+  }
+  if (Array.isArray(prev.evidenceLinks) && prev.evidenceLinks.length) {
+    entry.evidenceLinks = normalizeEvidenceLinks(prev.evidenceLinks);
+  }
   const rest = { ...session.measures, [id]: entry };
   if (measureId !== id) delete rest[measureId];
   return applyFieldControls(

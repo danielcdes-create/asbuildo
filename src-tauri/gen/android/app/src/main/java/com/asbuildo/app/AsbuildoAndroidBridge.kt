@@ -927,6 +927,12 @@ class AsbuildoAndroidBridge(
         val mime = mimeType.substringBefore(';').trim().lowercase().ifEmpty { "application/octet-stream" }
         return try {
             val bytes = Base64.decode(base64Data.trim(), Base64.DEFAULT)
+            if (bytes.isEmpty()) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("error", "Conteúdo de exportação vazio (0 bytes).")
+                    .toString()
+            }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 val requestId = "exp_${UUID.randomUUID()}"
                 activity.requestCreateDocumentExport(requestId, safeName, mime, bytes, share) { outcome ->
@@ -950,12 +956,22 @@ class AsbuildoAndroidBridge(
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             if (uri != null) {
                 try {
-                    val out = resolver.openOutputStream(uri)
+                    val out = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
+                        ?: resolver.openOutputStream(uri)
                         ?: throw IOException("Android não abriu o arquivo de exportação para gravação.")
-                    out.use { it.write(bytes) }
+                    out.use { stream ->
+                        stream.write(bytes)
+                        stream.flush()
+                        runCatching { (stream as? java.io.FileOutputStream)?.fd?.sync() }
+                    }
                     val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                     if (resolver.update(uri, completed, null, null) != 1) {
                         throw IOException("Android não publicou o arquivo em Downloads.")
+                    }
+                    resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        if (pfd.statSize >= 0L && pfd.statSize != bytes.size.toLong()) {
+                            throw IOException("Tamanho gravado em Downloads diverge do pacote (${pfd.statSize} != ${bytes.size}).")
+                        }
                     }
                     savedUri = uri
                 } finally {

@@ -355,6 +355,9 @@ async fn asbuildo_export_file(
     let bytes = B64_STD
         .decode(base64_data.trim().as_bytes())
         .map_err(|_| "Conteúdo de exportação base64 inválido.".to_string())?;
+    if bytes.is_empty() {
+        return Err("Conteúdo de exportação vazio (0 bytes).".to_string());
+    }
 
     #[cfg(target_os = "windows")]
     {

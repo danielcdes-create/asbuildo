@@ -48,6 +48,7 @@ import {
 } from '../domain/sampleStrategy.js';
 import { applySurveyDocument, listWallHostOptions } from '../domain/surveyDocument.js';
 import { isPlumbDeviationMeasureId, plumbMeasureCollectsMinPosition } from '../domain/plumb.js';
+import { validateStationCoordinate } from '../domain/validationEngine.js';
 
 /** @type {string|null} */
 let lastProgressAnnouncement = null;
@@ -537,15 +538,38 @@ export function renderGuideStage(ctx) {
     $('instrument-row')?.classList.toggle('hidden', isElectricalFunction);
     const role = getMeasureRole(step.id);
     const unit = s.unit;
+    const prevFormOwner = $('measure-notes')?.dataset?.measureId || '';
+    if (
+      typeof document !== 'undefined' &&
+      prevFormOwner &&
+      prevFormOwner !== step.id &&
+      document.activeElement &&
+      typeof (/** @type {HTMLElement} */ (document.activeElement).blur) === 'function' &&
+      $('measure-form-wrap')?.contains?.(document.activeElement)
+    ) {
+      /** @type {HTMLElement} */ (document.activeElement).blur();
+    }
     const customWrap = $('custom-label-wrap');
     if (isCustomMeasureId(step.id)) {
       customWrap?.classList.remove('hidden');
       const cl = /** @type {HTMLInputElement|null} */ ($('custom-label'));
-      if (cl) cl.value = existing?.customLabel || '';
+      if (cl) {
+        if (cl.dataset) {
+          cl.dataset.measureId = step.id;
+          cl.dataset.sessionId = session.id;
+        }
+        cl.value = existing?.customLabel || '';
+      }
     } else {
       customWrap?.classList.add('hidden');
       const cl = /** @type {HTMLInputElement|null} */ ($('custom-label'));
-      if (cl) cl.value = '';
+      if (cl) {
+        if (cl.dataset) {
+          cl.dataset.measureId = step.id;
+          cl.dataset.sessionId = session.id;
+        }
+        cl.value = '';
+      }
     }
     const ul = $('unit-legend-guide');
     if (ul) ul.textContent = unitLegend(s);
@@ -637,6 +661,10 @@ export function renderGuideStage(ctx) {
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
     for (const input of [r1, r2, r3]) {
+      if (input?.dataset) {
+        input.dataset.measureId = step.id;
+        input.dataset.sessionId = session.id;
+      }
       if (allowsSignedMeasure(step.id)) input?.removeAttribute('min');
       else input?.setAttribute('min', '0');
     }
@@ -645,10 +673,20 @@ export function renderGuideStage(ctx) {
     if (r3) r3.value = ctx.displayReadingInWorkUnit(existing?.reading3);
     const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
     if (designEl) {
+      if (designEl.dataset) {
+        designEl.dataset.measureId = step.id;
+        designEl.dataset.sessionId = session.id;
+      }
       designEl.value = ctx.displayReadingInWorkUnit(existing?.designMm);
     }
     const mn = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
-    if (mn) mn.value = existing?.notes ?? '';
+    if (mn) {
+      if (mn.dataset) {
+        mn.dataset.measureId = step.id;
+        mn.dataset.sessionId = session.id;
+      }
+      mn.value = existing?.notes ?? '';
+    }
     // O resultado publicado pertence estritamente à cota que está aberta.
     // A marca permite ao shell descartar um card atrasado de uma renderização
     // anterior em vez de exibir, por exemplo, um pé-direito dentro do rodapé.
@@ -683,12 +721,38 @@ export function renderGuideStage(ctx) {
     }
     $('na-reason-chips')?.classList.add('hidden');
 
-    // Instrumento
-    const inst = existing?.instrument || null;
+    // Instrumento (preserva o último instrumento selecionado na sessão para etapas inéditas)
+    const isUncollectedFresh =
+      !existing ||
+      (existing.status === 'pending' &&
+        existing.reading1 == null &&
+        existing.reading2 == null &&
+        existing.reading3 == null &&
+        !existing.notApplicable &&
+        !existing.measureLater);
+    const inst =
+      existing?.instrument || (isUncollectedFresh ? session.lastInstrument : null) || null;
     const d9 = /** @type {HTMLButtonElement|null} */ ($('inst-d9'));
     const tape = /** @type {HTMLButtonElement|null} */ ($('inst-tape'));
     if (d9) d9.setAttribute('aria-pressed', String(inst === 'd9'));
     if (tape) tape.setAttribute('aria-pressed', String(inst === 'tape'));
+    const instHint = $('instrument-missing-hint');
+    if (instHint) {
+      const showInstHint =
+        !isElectricalFunction &&
+        !inst &&
+        Boolean(
+          existing?.status === 'ok' || r1?.value?.trim() || r2?.value?.trim() || r3?.value?.trim()
+        );
+      instHint.textContent = showInstHint
+        ? uiText(
+            'Selecione o instrumento (D9 Pro ou Trena 5 m) para avaliação metrológica completa.',
+            'Select the instrument (D9 Pro or 5 m Tape) for full metrological evaluation.',
+            s.locale
+          )
+        : '';
+      instHint.classList.toggle('hidden', !showInstHint);
+    }
 
     // Preview ao vivo a partir do que já está no formulário / entry
     const liveInst =
@@ -864,7 +928,7 @@ function escapeAttr(s) {
  * Campos de ofício no card da medida (parede anfitriã, swing, prumo, plano).
  * @param {(id: string) => HTMLElement|null} $
  * @param {import('../domain/session.js').Session} session
- * @param {{ id: string, station?: { axis: string, mm?: number|null }|null }} step
+ * @param {{ id: string, title?: string, station?: { axis: string, mm?: number|null }|null }} step
  * @param {import('../domain/session.js').MeasureEntry|undefined} existing
  */
 export function renderMeasureTradeExtras($, session, step, existing) {
@@ -915,6 +979,14 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       unit: session.settings?.unit,
       locale: session.settings?.locale,
     });
+    const startHShown = formatWorkUnitInput(existing?.plumbStartHeightMm, {
+      unit: session.settings?.unit,
+      locale: session.settings?.locale,
+    });
+    const endHShown = formatWorkUnitInput(existing?.plumbEndHeightMm, {
+      unit: session.settings?.unit,
+      locale: session.settings?.locale,
+    });
     bits.push(`<label for="plumb-direction">Sentido físico do desaprumo (no topo)</label>
       <select id="plumb-direction"${ownerAttrs}>
         <option value="">Não definido</option>
@@ -925,7 +997,11 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       <label for="plumb-base-height">Comprimento vertical efetivo do prumo (${escapeAttr(unit)}) · opcional</label>
       <input id="plumb-base-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1800 (deixe vazio se mediu na altura total)" value="${escapeAttr(baseHShown)}" />
       <label for="plumb-position-x">Estação horizontal X do prumo (${escapeAttr(unit)}) · opcional</label>
-      <input id="plumb-position-x"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1200 (distância da borda esquerda)" value="${escapeAttr(posXShown)}" />`);
+      <input id="plumb-position-x"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1200 (distância da borda esquerda)" value="${escapeAttr(posXShown)}" />
+      <label for="plumb-start-height">Altura inicial medida do prumo (${escapeAttr(unit)}) · opcional</label>
+      <input id="plumb-start-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 100 (cota Y acima do rodapé)" value="${escapeAttr(startHShown)}" />
+      <label for="plumb-end-height">Altura final medida do prumo (${escapeAttr(unit)}) · opcional</label>
+      <input id="plumb-end-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 2500 (cota Y próxima ao teto)" value="${escapeAttr(endHShown)}" />`);
   }
   if (plumbMeasureCollectsMinPosition(id)) {
     const cur = existing?.minPosition || '';
@@ -967,8 +1043,16 @@ export function renderMeasureTradeExtras($, session, step, existing) {
         : /(?:^|::|_)height_3$/.test(id)
           ? '<p class="help-rule station-context-hint">Estação vinculada: <strong>altura direita</strong> (próximo à borda direita).</p>'
           : '';
+    const stationCheck =
+      existing?.stationMm != null
+        ? validateStationCoordinate(session, id, existing.stationMm, {
+            hasNote: Boolean(typeof existing?.notes === 'string' && existing.notes.trim()),
+            stepTitle: step?.title || id,
+          })
+        : { ok: true, warning: null };
+    const stationWarnHtml = `<p id="station-mm-warning" class="alert warn${stationCheck.warning ? '' : ' hidden'}" role="status">${escapeAttr(stationCheck.warning || '')}</p>`;
     bits.push(
-      `<div class="label-with-info"><label for="station-mm">${escapeAttr(label)}</label>${stationTip.btn}</div>${stationTip.panel}<input id="station-mm"${ownerAttrs} data-station-axis="${escapeAttr(step.station.axis)}" type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(shown)}" />${heightStationHint}`
+      `<div class="label-with-info"><label for="station-mm">${escapeAttr(label)}</label>${stationTip.btn}</div>${stationTip.panel}<input id="station-mm"${ownerAttrs} data-station-axis="${escapeAttr(step.station.axis)}" type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(shown)}" />${stationWarnHtml}${heightStationHint}`
     );
   }
   if (/(?:^|::|_)electrical_(?:\d+_)?function$/.test(id)) {

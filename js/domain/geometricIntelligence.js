@@ -12,7 +12,12 @@
 
 import { roundMm } from './consensus.js';
 import { AXIS_CONVENTION } from './coordinateAxes.js';
-import { activeSurveyProject, projectMeasureId, projectSteps } from './surveyProjects.js';
+import {
+  activeSurveyProject,
+  isFocusedProject,
+  projectMeasureId,
+  projectSteps,
+} from './surveyProjects.js';
 import {
   BACK_DEPTH_PLACES,
   DEPTH_STATIONS,
@@ -1613,11 +1618,53 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
     installationBlockers.push('Verificação técnica de instalação não assinada');
   }
 
+  const installationConditions = [];
+  if (explicitInstallClearance === 0) {
+    installationConditions.push(
+      'Folga global configurada em 0 mm: deduzir folgas reais de montagem, dilatação e regulagem no detalhamento executivo.'
+    );
+  }
+  if (!geometryDetermined) {
+    installationConditions.push(
+      'Esquadro fino (diagonais) não determinado: o vão mínimo observado não garante encaixe direto de painel retangular sem folga perimetral ou ajuste em obra.'
+    );
+  }
+  if (
+    elecObs.baseboardObstacle?.interferesWithIntervention &&
+    elecObs.baseboardObstacle.conservativeHeightMm != null &&
+    !geometryDetermined
+  ) {
+    installationConditions.push(
+      `Rodapé interferente registrado (${fmtPt(elecObs.baseboardObstacle.conservativeHeightMm)} × ${fmtPt(elecObs.baseboardObstacle.conservativeProjectionMm ?? 0)} mm): prever recorte traseiro, apoio superior ou remoção antes da usinagem.`
+    );
+  }
+  if (
+    isFocusedProject(session) &&
+    ['wall', 'niche'].includes(String(project?.kind || '')) &&
+    project?.ceiling === 'unknown'
+  ) {
+    installationConditions.push(
+      'Condição de forro ainda não conferida: confirmar interface superior antes do fechamento definitivo.'
+    );
+  }
+  if (!Array.isArray(session?.planningZones) || session.planningZones.length === 0) {
+    installationConditions.push(
+      'Lista de corte não elaborada nesta revisão: liberação refere-se ao envelope as-built de referência para detalhamento executivo.'
+    );
+  }
+
   const validatedForInstallation = {
     status: installationBlockers.length === 0 ? 'validated' : 'not_determined',
     widthMm: installationBlockers.length === 0 ? conservativeDesign.suggestedWidthMm : null,
     heightMm: installationBlockers.length === 0 ? conservativeDesign.suggestedHeightMm : null,
     depthMm: installationBlockers.length === 0 ? depth.nicheCavityDepthMm : null,
+    fitMode:
+      installationBlockers.length === 0
+        ? geometryDetermined && (explicitInstallClearance ?? 0) > 0
+          ? 'direct_rectangular_fit'
+          : 'requires_executive_detailing'
+        : null,
+    conditions: installationBlockers.length === 0 ? installationConditions : [],
     blockers: installationBlockers,
   };
 
@@ -1888,14 +1935,18 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   const pendingFinishes = session?.workCondition?.pendingFinishes;
   if (
     (Array.isArray(pendingFinishes) && pendingFinishes.length > 0) ||
-    session?.workCondition?.floor === 'subfloor'
+    session?.workCondition?.floor === 'subfloor' ||
+    project?.ceiling === 'planned'
   ) {
     blockers.push({
       code: 'pending_dimensional_finishes',
       category: 'site_condition',
-      message: 'Acabamentos ou piso final pendentes na obra com impacto dimensional direto.',
+      message:
+        project?.ceiling === 'planned'
+          ? 'Forro ou cortineiro futuro previsto no escopo com impacto dimensional direto.'
+          : 'Acabamentos ou piso final pendentes na obra com impacto dimensional direto.',
       stepId: null,
-      intakeField: 'work-floor',
+      intakeField: project?.ceiling === 'planned' ? 'survey-project-ceiling' : 'work-floor',
     });
   }
 
@@ -1956,6 +2007,32 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
     blockers[0].code === 'technical_review_approval_missing' &&
     ev.process.blockingPendencies.length === 0 &&
     ev.process.canApprove === true;
+  const readinessConditions = Array.isArray(envelopes.validatedForInstallation?.conditions)
+    ? [...envelopes.validatedForInstallation.conditions]
+    : [];
+  if (readinessConditions.length === 0) {
+    if (!hasDefinedZones) {
+      readinessConditions.push(
+        'Lista de corte não elaborada nesta revisão: liberação refere-se ao envelope as-built de referência para detalhamento executivo.'
+      );
+    }
+    if (
+      isFocusedProject(session) &&
+      ['wall', 'niche'].includes(String(project?.kind || '')) &&
+      project?.ceiling === 'unknown'
+    ) {
+      readinessConditions.push(
+        'Condição de forro ainda não conferida: confirmar interface superior antes do fechamento definitivo.'
+      );
+    }
+  }
+  const approvalScope =
+    hasDefinedZones &&
+    envelopes.reconstructedGeometric?.status === 'determined' &&
+    (envelopes.conservativeDesign?.breakdown?.installationClearanceMm ?? 0) > 0 &&
+    project?.ceiling !== 'unknown'
+      ? 'cut_list_ready'
+      : 'as_built_envelope_for_detailing';
   return {
     status: isApt ? 'apt' : isPendingApprovalOnly ? 'pending_approval' : 'not_apt',
     labelPtBr: isApt
@@ -1969,6 +2046,8 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
       isInstallationVerifiedForProject(session, project) &&
       (envelopes.applicable === false ||
         envelopes.validatedForInstallation?.status === 'validated'),
+    approvalScope,
+    conditions: readinessConditions,
     surveyType: session?.surveyType || 'preliminary',
     collectionClosedDoesNotImplyAptitude: true,
     blockers,

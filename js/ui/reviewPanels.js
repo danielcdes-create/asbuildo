@@ -121,10 +121,16 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
   const reopenControl = isFrozenDoc
     ? `<div style="margin-top:0.5rem"><button type="button" class="secondary btn-compact" data-action="reopen-survey-revision">${esc(uiText(`Nova revisão (v${nextRevision})`, `New revision (v${nextRevision})`, loc))}</button></div>`
     : '';
+  const conditionsListHtml =
+    (isApproved || canSignOffNow) &&
+    Array.isArray(readiness.conditions) &&
+    readiness.conditions.length
+      ? `<div style="margin-top:0.35rem;font-size:0.82rem"><strong>${esc(uiText('Condicionantes de detalhamento executivo:', 'Executive detailing conditions:', loc))}</strong><ul style="margin:0.2rem 0 0;padding-left:1.1rem">${readiness.conditions.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>`
+      : '';
   const approveControls = canSignOffNow
-    ? `<div style="margin-top:0.5rem"><button type="button" class="primary btn-compact" data-action="approve-fabrication">${esc(uiText('Registrar aprovação formal para fabricação', 'Record formal fabrication approval', loc))}</button></div>${reopenControl}`
+    ? `${conditionsListHtml}<div style="margin-top:0.5rem"><button type="button" class="primary btn-compact" data-action="approve-fabrication">${esc(uiText('Registrar aprovação formal para fabricação', 'Record formal fabrication approval', loc))}</button></div>${reopenControl}`
     : isApproved
-      ? `<p style="margin:0.35rem 0 0;font-size:0.84rem"><strong>${esc(uiText('Aprovação formal:', 'Formal sign-off:', loc))}</strong> ${esc(readiness.approvalTrace?.responsible || session.surveyorName || 'Responsável')} · rev. v${esc(String(readiness.approvalTrace?.surveyRevision || 1))}</p>${reopenControl}`
+      ? `<p style="margin:0.35rem 0 0;font-size:0.84rem"><strong>${esc(uiText('Aprovação formal:', 'Formal sign-off:', loc))}</strong> ${esc(readiness.approvalTrace?.responsible || session.surveyorName || 'Responsável')} · rev. v${esc(String(readiness.approvalTrace?.surveyRevision || 1))}</p>${conditionsListHtml}${reopenControl}`
       : reopenControl;
 
   const obsDim = envs.observedDimensional;

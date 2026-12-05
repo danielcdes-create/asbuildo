@@ -72,12 +72,13 @@ describe('M02 e M03 publicação do máximo', () => {
       assert.equal(published.conservative_reference.kind, 'max_observed', id);
       assert.equal(published.conservative_reference.valueMm, max, id);
       assert.notEqual(published.conservative_reference.valueMm, null, id);
-      assert.equal(published.safe_mm, min, id);
+      assert.equal(published.safe_mm, max, id);
+      assert.equal(published.legacy_min_mm, min, id);
       assert.ok(entry.safeMm <= min, `${id} safe ${entry.safeMm} acima de ${min}`);
       assert.equal(csvColumn(csv, id, 'geometric_role'), 'obstacle_extent', id);
       assert.equal(csvColumn(csv, id, 'conservative_reference_mm'), String(max), id);
       assert.notEqual(csvColumn(csv, id, 'conservative_reference_mm'), '', id);
-      assert.equal(csvColumn(csv, id, 'safe_mm'), String(min), id);
+      assert.equal(csvColumn(csv, id, 'safe_mm'), String(max), id);
       assert.match(line, /mínimo legado/);
       assert.match(line, /máximo observado/);
       assert.match(line, new RegExp(String(min).replace(/\B(?=(\d{3})+(?!\d))/g, '\\.')));

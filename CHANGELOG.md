@@ -4,6 +4,27 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.2] - 2026-12-05
+
+### Fixed
+- **Isolamento de `notes`, `station_mm`, prumo opcional, `instrument` e fotos em `2 · Medir` (Bloco A, itens 1–6):**
+  - *Blur* síncrono de IME/controle focado (`commitFocusedMeasureControlBlur`), `autocomplete="off"` em `#measure-notes`, carimbo estrito `data-measure-id` / `data-session-id` (fail-closed) em todos os campos de formulário e extras de ofício e validação de identidade de medida em `onStorageSync` / `pushActiveToSync`, eliminando duplicação de `notes` para o passo seguinte e deslocamento de `station_mm` entre estações.
+  - Validação imediata durante a digitação em `#station-mm` (`validateStationCoordinate` + `#station-mm-warning`) para cotas acima da menor dimensão medida ou fora da faixa esperada de estação.
+  - Exposição e persistência atômica dos campos opcionais do prumo (`effectiveHeightMm` / `plumbBaseHeightMm`, `positionXMm`, `startHeightMm` e `endHeightMm`) em qualquer fluxo `Avançar -> Voltar -> editar -> Avançar` (inclusive quando `r1..r3` permanecem inalterados).
+  - Persistência aderente de `session.lastInstrument` entre etapas (inclusive após etapas qualitativas sem chips como `electrical_function`), sincronização automática de `acquisitionCriterion.instrument` em `setMeasureInstrument` e aviso explícito `#instrument-missing-hint` quando não selecionado.
+  - Limpeza completa de metadados derivados (`adoptionMethod`, `adoptionReason`, `adoptedValueMm`, `acquisitionCriterion`, `repeatRuleStatus` e estatísticas) ao descartar/refazer leituras ou auditar pontos não coletados (`not_collected` / `not_applicable`), impedindo metadados fantasmas no JSON/CSV.
+  - Invalidação automática de `captureContext` ao mudar `currentStepId`/`stepIndex`/`guideListSubview`, botão dedicado `#btn-step-wide-photo` ("Foto geral do ambiente") em `2 · Medir` sem resetar `guideListSubview`, sincronização de `#photo-lightbox-bind` ao navegar slides Prev/Next, merge 3-way de `widePhotos[i].stepId` em `evidencePhotoMerge.js` e reatribuição de etapa no editor de fotos cotadas (`reassignMeasurementPhotoStep`).
+- **Integridade de `medidas.csv`, `cad-bim.txt`, `cad-bim.json`, ZIP e `safe_mm` conservador (Bloco B, itens 7–11):**
+  - Buffer contíguo único, época MS-DOS segura em `UTC−03:00` e atributo externo `0x20` em `surveyZip.js`, asserção de payload não vazio, janela de `60 s` para `URL.revokeObjectURL` e escrita truncada/sincronizada (`"wt"` + `fd.sync()` + checagem `statSize`) em `AsbuildoAndroidBridge.kt` / `src-tauri/src/lib.rs`, impedindo `medidas.csv` vazio ou `cad-bim.txt` truncado.
+  - Inclusão de projetos focados (`target_<projId>::plumb` e `baseboard_*`) em `wall_plumbs` / `wall_baseboards` (`cad-bim.json`) e `# wall_plumb_panels` / `# wall_baseboards_pro` (`cad-bim.txt`), com marcador explícito de fim `# end_of_cad_bim`.
+  - Alinhamento de `safe_mm` / `safe` à regra conservadora por papel geométrico (`effectiveSafeMm`: mínimo em `clearance`, máximo em `obstacle_extent`, maior magnitude em `geometric_deviation`) no CSV, `cad-bim.txt` e `cad-bim.json` (preservando `legacy_min_mm` no JSON).
+  - Exibição explícita do sinal e sentido do desaprumo (`+` avanço `+Z` / `−` recuo `−Z`) em `relatorio.txt`, `conferencia-do-levantamento.txt`, `cad-bim.txt` e PDF.
+- **Validação de diagonais ausentes, coerência de aprovação, síntese IA em pt-BR e PDF (Bloco C, itens 12–15):**
+  - Supressão de `rectangle_diagonal_hypothesis` quando `diagonal_a` e `diagonal_b` não possuem leituras coletadas (`not_collected`).
+  - Preservação de `clearanceSpecified: false` na reidratação de `settings`, bloqueio de `ceiling === 'planned'` para fabricação e explicitação de escopo/condicionantes (`approvalScope`, `fitMode` e `conditions`) em `APROVADA PARA FABRICAÇÃO` quando `ceiling === 'unknown'`, folga `0 mm`, lista de corte vazia ou diagonais ausentes.
+  - Payload humanizado em português e sanitização determinística (`sanitizeAiSynthesisText` em JS e `sanitize_pt` em `asbuildo-server`) eliminando termos em inglês e chaves cruas de código na síntese executiva (`ai_synthesis`).
+  - Padronização de fuso horário local com offset explícito (`Início da coleta` vs. `Emissão da revisão`), ampliação de `viewBox`/margem superior + `break-inside: avoid` no croqui frontal protegendo o rótulo `"Teto"`, omissão da coluna `Incerteza est. (U95)` quando `not_evaluated` em todas as linhas (com nota explicativa) e numeração uniforme `"Ponto elétrico 1 — ..."`.
+
 ## [2.2.1] - 2026-12-05
 
 ### Fixed

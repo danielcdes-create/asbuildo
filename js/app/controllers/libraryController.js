@@ -1159,7 +1159,16 @@ export function createLibraryController(store, deps) {
         if (!saved.ok)
           return { ok: false, error: saved.error || 'Não foi possível salvar a reconciliação.' };
         if (store.getState().session.id === session.id) {
-          const ensured = deps.ensureSession(saved.session);
+          const liveLocal = store.getState().session;
+          const ensured = deps.ensureSession(
+            liveLocal.stage === 'guided_measure'
+              ? {
+                  ...saved.session,
+                  stage: liveLocal.stage,
+                  currentStepId: liveLocal.currentStepId,
+                }
+              : saved.session
+          );
           baseline = globalThis.structuredClone(ensured);
           store.setState({ session: ensured, library: saved.library });
         }
@@ -1535,7 +1544,16 @@ export function createLibraryController(store, deps) {
             continue;
           }
           if (store.getState().session.id === session.id) {
-            const ensured = deps.ensureSession(saved.session);
+            const liveLocal = store.getState().session;
+            const ensured = deps.ensureSession(
+              liveLocal.stage === 'guided_measure'
+                ? {
+                    ...saved.session,
+                    stage: liveLocal.stage,
+                    currentStepId: liveLocal.currentStepId,
+                  }
+                : saved.session
+            );
             baseline = globalThis.structuredClone(ensured);
             store.setState({ session: ensured, library: saved.library });
           }

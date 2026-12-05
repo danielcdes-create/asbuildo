@@ -70,9 +70,9 @@ export function resolveEffectivePlumbSpanMm(measure, opts = {}) {
     typeof end === 'number' &&
     Number.isFinite(start) &&
     Number.isFinite(end) &&
-    end > start
+    Math.abs(end - start) > 0
   ) {
-    return roundMm(end - start);
+    return roundMm(Math.abs(end - start));
   }
   const id = String(opts.measureId || measure?.id || '');
   const measures = opts.session?.measures;
@@ -241,18 +241,72 @@ export function computeFloorLevelness(h1Mm, h2Mm, lengthMm) {
 }
 
 /**
+ * Formata sinal físico (`+`/`−`) e descrição explícita de direção do desaprumo (`in`/`out`/`unknown`).
+ * @param {string|null|undefined} direction
+ * @param {number|null|undefined} magnitudeMm
+ * @param {string} [locale]
+ */
+export function formatPlumbDirectionInfo(direction, magnitudeMm, locale = 'pt-BR') {
+  const absVal =
+    typeof magnitudeMm === 'number' && Number.isFinite(magnitudeMm) ? Math.abs(magnitudeMm) : null;
+  const fmtNum = (n) =>
+    n == null ? '—' : locale === 'en-US' ? String(n) : String(n).replace('.', ',');
+  if (direction === 'in') {
+    return {
+      direction: /** @type {const} */ ('in'),
+      sign: '+',
+      signedMm: absVal != null ? absVal : null,
+      signedText: absVal != null ? `+${fmtNum(absVal)} mm` : '+—',
+      labelPtBr: 'avanço +Z (topo para dentro do ambiente)',
+      shortPtBr: 'avanço +Z',
+      cadTag: 'PLUMB_DIR=in(+Z)',
+    };
+  }
+  if (direction === 'out') {
+    return {
+      direction: /** @type {const} */ ('out'),
+      sign: '−',
+      signedMm: absVal != null ? -absVal : null,
+      signedText: absVal != null ? `−${fmtNum(absVal)} mm` : '−—',
+      labelPtBr: 'recuo −Z (topo para fora do ambiente)',
+      shortPtBr: 'recuo −Z',
+      cadTag: 'PLUMB_DIR=out(-Z)',
+    };
+  }
+  return {
+    direction: /** @type {const} */ ('unknown'),
+    sign: '',
+    signedMm: absVal,
+    signedText: absVal != null ? `${fmtNum(absVal)} mm` : '—',
+    labelPtBr: 'direção não informada',
+    shortPtBr: 'direção não informada',
+    cadTag: 'PLUMB_DIR=unknown',
+  };
+}
+
+/**
  * @param {WallPlumbResult} r
- * @param {{ wallLabel?: string, directionNote?: string }} [meta]
+ * @param {{ wallLabel?: string, directionNote?: string, direction?: string|null }} [meta]
  */
 export function formatWallPlumbReport(r, meta = {}) {
   if (!r?.ok) return r?.reason || 'Desaprumo não calculado.';
   const wall = meta.wallLabel || 'Parede';
+  const dirInfo = formatPlumbDirectionInfo(meta.direction, r.deltaXMm);
+  const deltaText =
+    meta.direction === 'in' || meta.direction === 'out'
+      ? `${dirInfo.signedText} (${dirInfo.labelPtBr})`
+      : `${r.deltaXMm} mm`;
   const lines = [
     `Desaprumo — ${wall}`,
-    `  Δx = ${r.deltaXMm} mm · H = ${r.heightMm} mm`,
+    `  Δz = ${deltaText} · H = ${r.heightMm} mm`,
     `  i = ${r.mmPerM} mm/m · ${r.percent}% · razão ${r.ratioLabel} · θ ≈ ${r.degrees}°`,
   ];
-  if (meta.directionNote) lines.push(`  Sentido: ${meta.directionNote}`);
+  const noteText =
+    meta.directionNote ||
+    (meta.direction === 'in' || meta.direction === 'out'
+      ? dirInfo.labelPtBr
+      : r.directionNote || '');
+  if (noteText) lines.push(`  Sentido: ${noteText}`);
   if (r.exceedsMmPerM) {
     lines.push(`  ⚠ Acima de ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m (ref. NBR 15961-2 / práticas).`);
   }
