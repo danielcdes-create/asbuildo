@@ -63,7 +63,16 @@ import {
   removePlanningZone,
 } from '../js/domain/planningZones.js';
 import { reconcileSessionRevision } from '../js/domain/sessionReconciliation.js';
-import { addProWall, toggleProWallDetail, closeProSequence } from '../js/domain/proSequence.js';
+import { stablePhotoJson } from '../js/domain/photoDimensionMerge.js';
+import { generateProWallElevationSvg } from '../js/domain/proElevationView.js';
+import {
+  addProWall,
+  addProOpening,
+  enableProElementSize,
+  toggleProWallDetail,
+  closeProSequence,
+  walkProSequence,
+} from '../js/domain/proSequence.js';
 import { measureStepsForSession } from '../js/app/sessionHelpers.js';
 import {
   exportMeasuresCsv,
@@ -600,4 +609,42 @@ describe('v2.2.5 — Matriz 6 Tipologias × Todos os Formatos de Exportação (P
       assert.ok(zipBlob.size > 500);
     });
   }
+
+  it('P0-09 + P2-13: stablePhotoJson ignora chaves undefined (zero conflito fantasma pós-instrumento) e SVG interativo preserva 1 rect por elemento', () => {
+    assert.equal(stablePhotoJson({ a: 1, u: undefined }), stablePhotoJson({ a: 1 }));
+
+    let s = makeBaseSession('Sala Conflito Zero');
+    s = recordTripleMeasure(s, 'door_1_thickness', 100, 100, 100).session;
+    const base = setMeasureInstrument(s, 'door_1_thickness', 'tape');
+    const diskRoundtrip = hydrateSession(JSON.parse(JSON.stringify(base)));
+    const localNext = recordTripleMeasure(base, 'door_1_thickness', 140, 150, 145, '', undefined, {
+      instrument: 'tape',
+    }).session;
+    const reconciled = reconcileSessionRevision(base, localNext, diskRoundtrip);
+    assert.deepEqual(reconciled.measureConflicts, {});
+    assert.equal(reconciled.measures.door_1_thickness.status, 'ok');
+    assert.equal(reconciled.measures.door_1_thickness.asBuiltMm, 145);
+
+    // P2-13: abertura dimensionada em elevação interativa usa <path class="pev-hit-target"> e mantém exatamente 1 <rect>
+    let pro = makeBaseSession('Sala Elevação');
+    pro = recordTripleMeasure(pro, 'pro_ceiling_height_default', 2800, 2800, 2800).session;
+    const w1 = addProWall(pro);
+    pro = recordTripleMeasure(w1.session, w1.item.lengthMeasureId, 4000, 4000, 4000).session;
+    const op = addProOpening(pro, 'outlet', w1.item.id);
+    pro = op.session;
+    pro = recordTripleMeasure(pro, 'pro_outlet_1_position_x', 500, 500, 500).session;
+    pro = recordTripleMeasure(pro, 'pro_outlet_1_position_y', 300, 300, 300).session;
+    pro = enableProElementSize(pro, op.item.id).session;
+    pro = recordTripleMeasure(pro, 'pro_outlet_1_width', 80, 80, 80).session;
+    pro = recordTripleMeasure(pro, 'pro_outlet_1_height', 120, 120, 120).session;
+    pro = recordTripleMeasure(pro, 'pro_outlet_1_depth', 20, 20, 20).session;
+    const wallNow = /** @type {any} */ (pro.proSequence.find((item) => item.id === w1.item.id));
+    const svg = generateProWallElevationSvg(pro, wallNow, walkProSequence(pro), {
+      interactive: true,
+    });
+    const groupMatch = svg.match(/<g data-elevation-element="proo_outlet_1"[^>]*>([\s\S]*?)<\/g>/);
+    assert.ok(groupMatch, 'Grupo data-elevation-element="proo_outlet_1" presente');
+    assert.equal((groupMatch[1].match(/<rect\b/g) || []).length, 1);
+    assert.equal((groupMatch[1].match(/<path class="pev-hit-target"/g) || []).length, 1);
+  });
 });

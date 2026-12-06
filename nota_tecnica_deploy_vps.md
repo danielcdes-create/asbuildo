@@ -4,8 +4,8 @@
 **Projetos:**
 - **SpamShield BR** (`spamshield-server` & Distribuição OTA `v1.2.9` Build `13`)
 - **Financial Digital Twin** (`financial-twin-server` & Distribuição OTA `v1.20.82` Build `128`)  
-- **Asbuildo** (`asbuildo-server` Rust `musl` `v2.2.5` + Aplicativo Nativo Tauri v2 `.exe` Windows & `.apk` Android OTA Build `20205` — Full Screen Imersivo + Zero Chrome)  
-**Data:** 6 de Dezembro de 2026 (Rev. 25 — `asbuildo` `v2.2.5`: Auditoria definitiva ponta a ponta nos 6 pilares, paridade das 6 tipologias, reconciliação 3-vias de Undo, SVGs/PDF, temas e paridade Rust/Mongo)  
+- **Asbuildo** (`asbuildo-server` Rust `musl` `v2.2.6` + Aplicativo Nativo Tauri v2 `.exe` Windows & `.apk` Android OTA Build `20206` — Full Screen Imersivo + Zero Chrome)  
+**Data:** 6 de Dezembro de 2026 (Rev. 26 — `asbuildo` `v2.2.6`: Auditoria definitiva ponta a ponta nos 6 pilares, paridade das 6 tipologias, reconciliação 3-vias de Undo, equivalência JSON determinística, SVGs/PDF, temas e paridade Rust/Mongo)  
 **Status:** Produção Ativa (`ONLINE` — Coexistência Tri-Container)  
 
 ---
@@ -16,13 +16,13 @@ Esta Nota Técnica documenta a arquitetura de compilação, empacotamento em con
 
 1. **SpamShield BR (`spamshield-server`):** Compilação cruzada estática no host Windows (`x86_64-pc-windows-msvc` ➔ `x86_64-unknown-linux-musl`) utilizando **Zig (`0.13.0`)** e **Rustls**, empacotado em imagem `alpine:3.20` (`34,5 MB`).
 2. **Financial Digital Twin (`financial-twin-server`):** Empacotamento determinístico da árvore de fontes FastAPI/Uvicorn/PyMongo via `Build-OraclePackage.py` (`76 arquivos`), execução em container `python:3.12-slim` com `uvloop`/`httptools`, migração integral de comprovantes (`data/media`) e relocação auditada/reversível de caminhos absolutos Windows ➔ Linux (`/app/data/media/<sha256>`) no MongoDB Atlas (`financas`).
-3. **Asbuildo (`asbuildo-server` `v2.2.5` em Rust):** Workspace Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1` com transações ACID `ClientSession` e `reqwest` `rustls-tls`), compilado estaticamente via `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl` e empacotado via `scripts/build-vps-package.py` em container `alpine:3.21` sem runtime Node.js, com healthcheck nativo `/app/asbuildo-server --health-check` (incluindo verificação de prontidão do MongoDB), persistência local (`/app/.asbuildo-data`) e banco MongoDB Atlas (`asbuildo` DDL v7).
+3. **Asbuildo (`asbuildo-server` `v2.2.6` em Rust):** Workspace Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1` com transações ACID `ClientSession` e `reqwest` `rustls-tls`), compilado estaticamente via `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl` e empacotado via `scripts/build-vps-package.py` em container `alpine:3.21` sem runtime Node.js, com healthcheck nativo `/app/asbuildo-server --health-check` (incluindo verificação de prontidão do MongoDB), persistência local (`/app/.asbuildo-data`) e banco MongoDB Atlas (`asbuildo` DDL v7).
 
 > [!IMPORTANT]
 > **Resultado Operacional Consolidado em Produção (Tri-Serviço):** Os três servidores operam simultaneamente na VPS utilizando no total apenas **322 MiB de RAM usada no host (633 MiB disponíveis de 956 MiB)**:
 > - `spamshield-server`: **3,02 MiB RAM (0,32%)** | Porta `:8080` (Tailscale TCP Proxy)
 > - `financial-twin-server`: **68,7 MiB RAM (7,19%)** | Porta `:8443` (Tailscale HTTPS Serve Proxy ➔ `:8000`)
-> - `asbuildo-server` (`v2.2.5` Rust `musl`): **3,25 MiB RAM (0,34%)** | Porta `:443` (Tailscale HTTPS Serve Proxy `https://seu-servidor.tailnet.ts.net/` ➔ `127.0.0.1:5173`, redução de **97% de RAM** frente aos `109,9 MiB` do runtime legado em Node.js 22)
+> - `asbuildo-server` (`v2.2.6` Rust `musl`): **3,25 MiB RAM (0,34%)** | Porta `:443` (Tailscale HTTPS Serve Proxy `https://seu-servidor.tailnet.ts.net/` ➔ `127.0.0.1:5173`, redução de **97% de RAM** frente aos `109,9 MiB` do runtime legado em Node.js 22)
 
 ---
 

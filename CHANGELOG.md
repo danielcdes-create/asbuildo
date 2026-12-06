@@ -4,6 +4,14 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.6] - 2026-12-06
+
+### Fixed
+- **Equivalência determinística em `stablePhotoJson` e ausência de conflito fantasma pós-troca de instrumento (`P0-09`):**
+  - `stablePhotoJson` (`js/domain/photoDimensionMerge.js`) passa a omitir propriedades de objeto com valor `undefined` (idêntico à serialização `JSON.stringify` em `localStorage`/HTTP/MongoDB), e `setMeasureInstrument` (`js/domain/measureField.js`) remove `repeatRuleStatus` via `delete` ao recalcular `finalizeTriple`, impedindo falso `measureConflict` contra o próprio *save* anterior na mesma aba.
+- **Preservação do contrato de elemento único `<rect>` em vistas frontais interativas (`P2-13`):**
+  - `generateProWallElevationSvg` (`js/domain/proElevationView.js`) substitui a área de toque invisível `<rect>` por `<path class="pev-hit-target">`, mantendo o alvo interativo `>= 44×44 px` sem introduzir retângulos extras dentro de `[data-elevation-element]`.
+
 ## [2.2.5] - 2026-12-06
 
 ### Fixed

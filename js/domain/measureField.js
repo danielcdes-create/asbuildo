@@ -406,7 +406,6 @@ export function setMeasureInstrument(session, measureId, instrument) {
       needsRecollect: result.needsRecollect,
       spreadAccepted: false,
       spreadException: null,
-      repeatRuleStatus: undefined,
       status: /** @type {import('./session.js').MeasureStatus} */ (result.ok ? 'ok' : 'recollect'),
       alertAcknowledgedSignature: null,
       alertAcknowledgedAt: null,
@@ -419,6 +418,9 @@ export function setMeasureInstrument(session, measureId, instrument) {
     ...(nextCriterion ? { acquisitionCriterion: nextCriterion } : {}),
     updatedAt: new Date().toISOString(),
   };
+  if (Object.keys(consensusPatch).length > 0) {
+    delete updated.repeatRuleStatus;
+  }
   return applyFieldControls(
     invalidateFrozenDocument(
       {

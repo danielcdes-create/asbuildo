@@ -265,7 +265,7 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
             : '') +
           '>' +
           (opts.interactive
-            ? `<rect x="${(at.x - 44).toFixed(1)}" y="${(at.y - 44).toFixed(1)}" width="88" height="88" fill="transparent"/>`
+            ? `<path class="pev-hit-target" d="M${(at.x - 44).toFixed(1)},${(at.y - 44).toFixed(1)}h88v88h-88Z" fill="transparent"/>`
             : '') +
           '<circle class="pev-point" cx="' +
           at.x.toFixed(1) +
@@ -294,10 +294,10 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
       const hitH = Math.max(h, 88);
       const hitX = top.x + w / 2 - hitW / 2;
       const hitY = top.y + h / 2 - hitH / 2;
-      const hitRect = opts.interactive
-        ? `<rect x="${hitX.toFixed(1)}" y="${hitY.toFixed(1)}" width="${hitW.toFixed(1)}" height="${hitH.toFixed(1)}" fill="transparent"/>`
+      const hitPath = opts.interactive
+        ? `<path class="pev-hit-target" d="M${hitX.toFixed(1)},${hitY.toFixed(1)}h${hitW.toFixed(1)}v${hitH.toFixed(1)}h-${hitW.toFixed(1)}Z" fill="transparent"/>`
         : '';
-      return `<g data-elevation-element="${escapeXml(o.id)}" ${opts.interactive ? `tabindex="0" role="button" aria-label="Abrir coleta de ${escapeXml(o.label)}"` : ''}>${hitRect}<rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="pev-opening" style="stroke:${color};${o.issues.length ? 'stroke-dasharray:5 3;' : ''}"><title>${escapeXml(o.label)} — ${escapeXml(o.details.join('; '))}</title></rect><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">${model.items.indexOf(o) + 1}${o.issues.length ? ' !' : ''}</text></g>`;
+      return `<g data-elevation-element="${escapeXml(o.id)}" ${opts.interactive ? `tabindex="0" role="button" aria-label="Abrir coleta de ${escapeXml(o.label)}"` : ''}>${hitPath}<rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="pev-opening" style="stroke:${color};${o.issues.length ? 'stroke-dasharray:5 3;' : ''}"><title>${escapeXml(o.label)} — ${escapeXml(o.details.join('; '))}</title></rect><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">${model.items.indexOf(o) + 1}${o.issues.length ? ' !' : ''}</text></g>`;
     });
   let dropMark = '';
   if (drop) {

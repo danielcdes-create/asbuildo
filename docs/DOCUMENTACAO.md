@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.2.5 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.2.6 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -935,7 +935,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.5 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.6 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -1193,6 +1193,14 @@ asbuildo/
 - **Álgebra direcional 3-vias de tombstones e ciclo de vida de UI/Feedback.** `reconcileSessionRevision` (`js/domain/sessionReconciliation.js`) e `libraryController.persist` reconciliam tombstones (`slopeRemovedIds`, `planningZoneRemovedIds`, `ceilingPanelRemovedIds`, `proSequenceRemovedIds`, `surveyProjectRemovedIds`) via `inLocal || (!inBase && inRemote)`, restaurando fielmente ações de `Desfazer` locais sem ressuscitar cópias remotas obsoletas. `reviewUi.js` e `libraryUi.js` restauram `#copy-msg` no download ZIP pós-troca de projeto, resetam filtros/editor de fotos (`closePhotoOverlayEditors()`) na troca de projeto do mesmo cômodo e adicionam `pushSessionSnapshot` + toast `"Desfazer"` ao remover inclinações e zonas.
 - **Qualidade gráfica de SVGs/PDF, contraste em 3 temas, alvos `>= 44×44 px` e paridade Rust/Mongo/Android.** `proElevationView.js` elimina todas as sobreposições de cotas/rótulos nas vistas frontal e de perfil (`0` colisões nos 7 cenários), `export.js` omite a coluna derivada `Delta` quando `hasAnyDesignMm === false`, `styles.css` reorganiza `.app-topbar` em `320px` (`0` overflow), protege `.sr-only`/`.sr-only-action` (`min-width: 0; min-height: 0`), corrige contrastes AA em `Claro`/`Modo sol` e padroniza alvos `>= 44×44 px`. No backend e apps nativos: alinhados `hydrate_session`/`lean_mirror_session` em `asbuildo-core`, incluído `js/themeBoot.js` em `pwa_builder.rs`, sincronizado `surveyProjectSchema` 1:1 entre `ensure-mongo.mjs` e `mongo_docs.rs`, e limpa `SharedPreferences("asbuildo_ui_prefs")` em `AsbuildoAndroidBridge.kt`. Regressão permanente em `test/v225-definitive-audit.test.js` e `test/v225-definitive-audit-browser.test.js`.
 - Android `arm64-v8a`, `versionCode 20205` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 62. Equivalência JSON sem chaves `undefined` pós-troca de instrumento e alvo SVG `<path>` na v2.2.6 (06/12/2026)
+
+- **Eliminação de conflito fantasma entre memória (`structuredClone`) e disco (`JSON.stringify`) em `stablePhotoJson` (`P0-09`).** `stablePhotoJson` (`js/domain/photoDimensionMerge.js`) omite propriedades com valor `undefined` durante a comparação canônica 3-vias de revisões (`mergeMeasureRevisions`), e `setMeasureInstrument` (`js/domain/measureField.js`) remove `repeatRuleStatus` com `delete` ao recalcular `finalizeTriple`, preservando equivalência exata após trocar o chip de instrumento (`Trena` / `D9 Pro`) e regravar leituras (`DG08`).
+- **Alvo interativo `>= 44×44 px` com `<path class="pev-hit-target">` em `proElevationView.js` (`P2-13`).** Mantém a área de toque mínima em aberturas e pontos na vista frontal interativa sem adicionar elementos `<rect>` auxiliares dentro de `[data-elevation-element]`.
+- Android `arm64-v8a`, `versionCode 20206` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

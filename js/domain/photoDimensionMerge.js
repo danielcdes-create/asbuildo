@@ -6,7 +6,9 @@ export function stablePhotoJson(value, depth = 0) {
   if (Array.isArray(value)) return `[${value.map((v) => stablePhotoJson(v, depth + 1)).join(',')}]`;
   if (value && typeof value === 'object')
     return `{${Object.keys(value)
-      .filter((k) => !['__proto__', 'constructor', 'prototype'].includes(k))
+      .filter(
+        (k) => !['__proto__', 'constructor', 'prototype'].includes(k) && value[k] !== undefined
+      )
       .sort()
       .map((k) => `${JSON.stringify(k)}:${stablePhotoJson(value[k], depth + 1)}`)
       .join(',')}}`;
