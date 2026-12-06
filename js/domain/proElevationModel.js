@@ -1,7 +1,12 @@
 // @ts-check
 import { buildSpatialElements, sharedWallContacts } from './spatialElements.js';
 import { frontOffset, frontSpan } from './wallFrame.js';
-import { resolveMm, resolveWallHeightMm, OPENING_LABEL } from './proSequence.js';
+import {
+  resolveMm,
+  resolveWallHeightMm,
+  OPENING_LABEL,
+  openingWallRunTolMm,
+} from './proSequence.js';
 import {
   openingBoxSize,
   wallDetailBoxSize,
@@ -214,6 +219,7 @@ export function buildProElevationModel(session, wall, spatial) {
         (y0 < 0 || y1 <= y0 || (localCeiling != null && y1 > localCeiling))
       )
         issues.push('altura incompatível com piso, teto ou rebaixo');
+      const wallRunTol = openingWallRunTolMm(session);
       const measuredEnd = resolveMm(session, item.endOffsetMeasureId);
       if (
         x1 != null &&
@@ -221,7 +227,7 @@ export function buildProElevationModel(session, wall, spatial) {
         measuredEnd != null &&
         Math.abs(
           (item.horizontalOrigin === 'right' ? width - (x0 ?? 0) : x1) + measuredEnd - width
-        ) > 15
+        ) > wallRunTol
       )
         issues.push('as distâncias laterais e a largura não fecham o comprimento da parede');
       if (item.typeId === 'sink' || item.typeId === 'counter')
@@ -264,9 +270,9 @@ export function buildProElevationModel(session, wall, spatial) {
           );
           if (dims.top_gap != null) {
             details.push('Conferência medida: ' + fmtMm(dims.top_gap));
-            if (dims.top_gap < 0 || Math.abs(dims.top_gap - topGap) > 15)
+            if (dims.top_gap < 0 || Math.abs(dims.top_gap - topGap) > wallRunTol)
               issues.push(
-                'peitoril + altura do vão + distância superior não conferem com a altura local (tolerância 15 mm)'
+                `peitoril + altura do vão + distância superior não conferem com a altura local (tolerância ${wallRunTol} mm)`
               );
           } else if (item.dimMeasureIds.top_gap)
             details.push('Conferência superior: leitura pendente');
@@ -350,10 +356,11 @@ function positionedOpeningModel(session, item, width, height, drops, incompleteD
     if (topGap < 0) issues.push('O topo ultrapassa o teto ou rebaixo neste trecho.');
   } else if (incompleteDrop) details.push('Topo ao teto: indisponível até conferir o rebaixo');
   if (item.typeId === 'window' && dims.top_gap != null) {
+    const wallRunTol = openingWallRunTolMm(session);
     details.push('Conferência medida: ' + fmtMm(dims.top_gap));
-    if (topGap != null && (dims.top_gap < 0 || Math.abs(dims.top_gap - topGap) > 15))
+    if (topGap != null && (dims.top_gap < 0 || Math.abs(dims.top_gap - topGap) > wallRunTol))
       issues.push(
-        'A distância superior medida não confere com a posição e a altura do vão (tolerância 15 mm).'
+        `A distância superior medida não confere com a posição e a altura do vão (tolerância ${wallRunTol} mm).`
       );
   }
   return {

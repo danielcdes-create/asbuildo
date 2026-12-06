@@ -56,7 +56,8 @@ export function createStorageAdapter(deps = {}) {
   return {
     checkDeletionState: () => checkSessionDeletionState(local),
     bootstrapLibrary: (opts = {}) => bootstrapLibrary({ local, session: sessionStorage, ...opts }),
-    saveSessionToLibrary: (session, store) => saveSessionToLibrary(session, store ?? local),
+    saveSessionToLibrary: (session, store, opts) =>
+      saveSessionToLibrary(session, store ?? local, opts),
     upsertSessionInLibrary: (session, store) => upsertSessionInLibrary(session, store ?? local),
     loadLibrary: (store) => loadLibrary(store ?? local),
     loadSessionById: (id, store) => loadSessionById(id, store ?? local),

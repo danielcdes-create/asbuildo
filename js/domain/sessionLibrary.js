@@ -620,12 +620,27 @@ export function leanMirrorSession(session) {
       attachments: [],
     };
   }
+  const leanConflicts =
+    session.measureConflicts && typeof session.measureConflicts === 'object'
+      ? Object.fromEntries(
+          Object.entries(session.measureConflicts).map(([cid, conflict]) => {
+            if (!conflict || typeof conflict !== 'object') return [cid, conflict];
+            const variants = Array.isArray(conflict.variants)
+              ? conflict.variants.map((v) =>
+                  v && typeof v === 'object' ? { ...v, attachments: [] } : v
+                )
+              : conflict.variants;
+            return [cid, { ...conflict, variants }];
+          })
+        )
+      : session.measureConflicts;
   return {
     ...session,
     widePhotoDataUrl: null,
     widePhotos: [],
     clarifiedPhotos: [],
     measures: leanMeasures,
+    ...(leanConflicts !== undefined ? { measureConflicts: leanConflicts } : {}),
   };
 }
 
@@ -763,10 +778,11 @@ function writeSessionToLibrary(session, store, opts = {}) {
  * Save normal da aplicação: reconcilia a mesma sessão com outra aba.
  * @param {import('./session.js').Session} session
  * @param {Storage|null} [store]
+ * @param {{ mergeExisting?: boolean }} [opts]
  */
-export function saveSessionToLibrary(session, store) {
+export function saveSessionToLibrary(session, store, opts = {}) {
   return writeSessionToLibrary(session, store, {
-    mergeExisting: true,
+    mergeExisting: opts.mergeExisting !== false,
     preserveExistingTitle: true,
     promoteActive: true,
   });

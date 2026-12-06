@@ -21,9 +21,9 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, State};
 #[cfg(not(mobile))]
 use tauri::{window::Color, Theme, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State};
 #[cfg(not(mobile))]
 use uuid::Uuid;
 
@@ -530,11 +530,7 @@ fn apply_desktop_window_theme(window: &tauri::WebviewWindow, mode: &str, sun_mod
 }
 
 #[tauri::command]
-fn asbuildo_set_window_theme(
-    app: AppHandle,
-    mode: String,
-    sun_mode: bool,
-) -> Result<(), String> {
+fn asbuildo_set_window_theme(app: AppHandle, mode: String, sun_mode: bool) -> Result<(), String> {
     #[cfg(not(mobile))]
     {
         if let Some(window) = app.get_webview_window("main") {

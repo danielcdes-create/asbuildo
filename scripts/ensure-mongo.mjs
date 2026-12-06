@@ -85,6 +85,13 @@ const surveyProjectSchema = {
       statusUpdatedAt: { bsonType: 'string', maxLength: 40 },
       completionSignature: { bsonType: 'string', maxLength: 80 },
       ceiling: { enum: ['unknown', 'none', 'lining', 'recess', 'planned'] },
+      mounting: { enum: ['unknown', 'inside', 'outside', 'ceiling'] },
+      electricalCount: nonnegativeInteger,
+      obstacleCount: nonnegativeInteger,
+      openingCount: nonnegativeInteger,
+      intervention: { bsonType: ['object', 'null'] },
+      installationVerified: { bsonType: 'bool' },
+      docRevisionState: { bsonType: ['object', 'null'] },
     },
   },
 };

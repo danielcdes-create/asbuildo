@@ -371,13 +371,40 @@ export function isInterventionExecutable(session, zone) {
 }
 
 /**
+ * Filtra zonas de projeto que pertencem ao escopo ativo (`whole` vs projeto focado `target_<id>::*`),
+ * evitando vazamento de zonas do cômodo para projetos focados e vice-versa.
+ * @param {SessionLike|null|undefined} session
+ * @param {unknown} [zones]
+ * @returns {PlanningZone[]}
+ */
+export function planningZonesForActiveScope(session, zones = session?.planningZones) {
+  const list = normalizePlanningZones(zones);
+  if (!session) return list;
+  const activeProj = activeSurveyProject(/** @type {any} */ (session));
+  if (!activeProj || activeProj.kind === 'room' || activeProj.id === 'whole') {
+    return list.filter((z) => {
+      const refs = [...z.widthIds, ...z.heightIds, ...z.depthIds, ...z.obstacleIds];
+      return !refs.length || refs.some((id) => !id.startsWith('target_'));
+    });
+  }
+  const pref = `target_${activeProj.id}::`;
+  const legacyPref = `target_${activeProj.id}_`;
+  return list.filter((z) => {
+    const refs = [...z.widthIds, ...z.heightIds, ...z.depthIds, ...z.obstacleIds];
+    return refs.some((id) => id.startsWith(pref) || id.startsWith(legacyPref));
+  });
+}
+
+/**
  * Zonas que podem ir ao exporto de execução (NT-IA-002 §3.3).
  * @param {SessionLike|null|undefined} session
  * @param {unknown} [zones]
  * @returns {PlanningZone[]}
  */
 export function executablePlanningZones(session, zones) {
-  return normalizePlanningZones(zones).filter((z) => isInterventionExecutable(session, z));
+  return planningZonesForActiveScope(session, zones).filter((z) =>
+    isInterventionExecutable(session, z)
+  );
 }
 
 /**

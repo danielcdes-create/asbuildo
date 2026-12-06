@@ -1012,9 +1012,9 @@ export function sinkAssemblySummary(session, opening) {
   const tolerance =
     typeof session?.toleranceMm === 'number' &&
     Number.isFinite(session.toleranceMm) &&
-    session.toleranceMm > 0
+    session.toleranceMm >= 0
       ? session.toleranceMm
-      : 3;
+      : 5;
   const geometry = geometryFindings(groups, opening?.id || '', tolerance);
   issues.push(...geometry.issues);
   const brackets = groups.find((g) => g.kind === 'bracket')?.components || [];

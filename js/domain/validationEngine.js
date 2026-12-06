@@ -13,6 +13,7 @@ import {
   computeTripleStats,
   roundMm,
 } from './consensus.js';
+import { computeDesignDelta } from './designCompare.js';
 import { quantizeConservativeMm } from './units.js';
 import { DEFAULT_MATERIAL_THICKNESS_MM } from './settings.js';
 import {
@@ -169,9 +170,19 @@ export function geometricRoleForMeasureId(measureId) {
   if (/ceiling_drop_start$/.test(id)) return 'position';
   if (/pillar_.*_to_wall(?:_[a-z])?$/.test(id) || /shaft_.*_to_corner$/.test(id))
     return 'clearance';
-  // Coordenadas X/Y de aberturas, obstáculos e pontos de tubulação são posições (§5.2).
-  if (/(?:^|::|_)(?:opening|obstacle)_\d+_(?:x|y)$/.test(id) || /pipe_pt_\d+_(?:x|y|z)$/.test(id)) {
+  // Coordenadas X/Y de aberturas, obstáculos e pontos de tubulação/pia são posições (§5.2).
+  if (
+    /(?:^|::|_)(?:opening|obstacle)_\d+_(?:x|y|bottom|sill)$/.test(id) ||
+    /pipe_pt_\d+_(?:x|y|z)$/.test(id) ||
+    /(?:^|::|_)(?:bowl|trap|pipe|support)_(?:x|y)$/.test(id)
+  ) {
     return 'position';
+  }
+  if (
+    /(?:^|::|_)retraction_(?:left|right)$/.test(id) ||
+    /^(?:pro_)?curtain_\d+_side_(?:left|right)$/.test(id)
+  ) {
+    return 'clearance';
   }
   // Ocupação que o teste genérico de vão classificaria pelo mínimo.
   if (
@@ -1100,7 +1111,16 @@ export function listInterferencesFromSession(session) {
     position: typeof raw?.position === 'string' ? raw.position : null,
     source: typeof raw?.source === 'string' ? raw.source : 'user',
   }));
+  const activeProjForInterf = session ? activeSurveyProject(session) : null;
+  const isFocusedInterf = Boolean(activeProjForInterf && activeProjForInterf.kind !== 'room');
+  const activeTargetPref = isFocusedInterf ? `target_${activeProjForInterf.id}::` : null;
+  const activeLegacyPref = isFocusedInterf ? `target_${activeProjForInterf.id}_` : null;
   for (const [id, m] of Object.entries(session?.measures || {})) {
+    if (isFocusedInterf) {
+      if (!id.startsWith(activeTargetPref) && !id.startsWith(activeLegacyPref)) continue;
+    } else if (id.startsWith('target_')) {
+      continue;
+    }
     if (!/pipe|obstacle|shaft/.test(id)) continue;
     if (!m || m.notApplicable || m.status === 'absent' || m.status === 'later') continue;
     const hasAnyInterferenceSignal =
@@ -1114,7 +1134,7 @@ export function listInterferencesFromSession(session) {
       Boolean(typeof m.notes === 'string' && m.notes.trim()) ||
       Boolean(typeof m.evidenceRef === 'string' && m.evidenceRef.trim());
     if (!hasAnyInterferenceSignal) continue;
-    const field = id.match(/_(x|y|z|width|height|depth)$/)?.[1];
+    const field = id.match(/_(x|y|z|left|bottom|width|height|depth|projection)$/)?.[1];
     const entityId = field ? id.slice(0, -(field.length + 1)) : id;
     let entity = out.find((e) => e.id === entityId);
     if (!entity) {
@@ -1135,10 +1155,11 @@ export function listInterferencesFromSession(session) {
     }
     entity.confirmed ||= ['ok', 'unmeasured', 'recollect'].includes(m.status);
     const active = publishableMeasure(session, id);
-    if (['width', 'height', 'depth'].includes(field)) {
+    const dimField = field === 'projection' ? 'depth' : field;
+    if (dimField && ['width', 'height', 'depth'].includes(dimField)) {
       entity.inputIds = [...(entity.inputIds || []), id];
       if (active) {
-        entity[`${field}Mm`] =
+        entity[`${dimField}Mm`] =
           conservativeReferenceMm(active, 'obstacle_extent').valueMm ?? finiteMm(active.asBuiltMm);
       } else if (['unmeasured', 'recollect'].includes(m.status)) {
         entity.missingDimensionIds = [...(entity.missingDimensionIds || []), id];
@@ -1147,6 +1168,11 @@ export function listInterferencesFromSession(session) {
   }
   for (const run of Array.isArray(session?.pipeRuns) ? session.pipeRuns : []) {
     if (!run?.points || run.points.length < 2) continue;
+    if (isFocusedInterf) {
+      if (run.projectId && run.projectId !== activeProjForInterf.id) continue;
+    } else if (run.projectId) {
+      continue;
+    }
     out.push({
       id: run.id,
       confirmed: true,
@@ -1537,6 +1563,16 @@ export function validateStationCoordinate(session, stepId, stationMm, opts = {})
       `${prefix}${kind}_2`,
       `${prefix}${kind}_3`,
       `${prefix}${kind}`,
+      ...(kind === 'height'
+        ? [
+            `${prefix}lining_height_1`,
+            `${prefix}lining_height_2`,
+            `${prefix}lining_height_3`,
+            `${prefix}stone_underside_1`,
+            `${prefix}stone_underside_2`,
+            `${prefix}stone_underside_3`,
+          ]
+        : []),
     ]) {
       const m = measures[k];
       if (!m || m.notApplicable || m.status === 'absent') continue;
@@ -1649,7 +1685,16 @@ export function collectRuleResults(session) {
     session?.measures && typeof session.measures === 'object' ? session.measures : {};
   const steps = projectSteps(session) || [];
   const projectMeasureSteps = new Map(steps.map((step) => [step.id, step]));
+  const activeProjForRules = session ? activeSurveyProject(session) : null;
+  const isFocusedRules = Boolean(activeProjForRules && activeProjForRules.kind !== 'room');
+  const rulesTargetPref = isFocusedRules ? `target_${activeProjForRules.id}::` : null;
+  const rulesLegacyPref = isFocusedRules ? `target_${activeProjForRules.id}_` : null;
   for (const [id, entry] of Object.entries(measures)) {
+    if (isFocusedRules) {
+      if (!id.startsWith(rulesTargetPref) && !id.startsWith(rulesLegacyPref)) continue;
+    } else if (id.startsWith('target_')) {
+      continue;
+    }
     const step = projectMeasureSteps.get(id);
     if (
       !entry ||
@@ -1725,7 +1770,7 @@ export function collectRuleResults(session) {
     }
   }
   const project = activeSurveyProject(session);
-  if (project?.kind === 'niche' || project?.kind === 'wall') {
+  if (project && project.kind !== 'room') {
     const axes = synthesizeProjectAxes(session, project);
     const widthStationsMm = (axes.width?.stations || []).map((row) => row.asBuiltMm);
     const heightStationsMm = (axes.height?.stations || []).map((row) => row.asBuiltMm);
@@ -1932,7 +1977,23 @@ export function evaluateConformityReference(entry, measureId, session) {
 
   // 1. Requisito explícito de projeto (cota nominal designMm informada).
   if (designMm != null) {
-    if (asBuilt == null) {
+    const designCmp = computeDesignDelta(entry, designTol);
+    if (!designCmp.comparable) {
+      if (designCmp.faceMismatch) {
+        return {
+          status: 'not_evaluated',
+          limitMm: designTol,
+          nominalMm: designMm,
+          deltaMm: null,
+          faceMismatch: true,
+          source: 'Requisito nominal de projeto informado pelo usuário',
+          sourceKind: 'project_requirement',
+          applicability: 'Comparação bloqueada por incompatibilidade de face (Lint vs Lext)',
+          method: 'Faces medidas e de projeto devem coincidir (Int vs Ext)',
+          uncertaintyConsidered: uConsidered,
+          labelPtBr: 'Conformidade não avaliada (faces Lint/Lext incompatíveis)',
+        };
+      }
       return {
         status: 'not_evaluated',
         limitMm: designTol,
@@ -1947,8 +2008,8 @@ export function evaluateConformityReference(entry, measureId, session) {
         labelPtBr: 'Conformidade não avaliada (sem medição concluída)',
       };
     }
-    const deltaMm = roundMm(asBuilt - designMm);
-    const within = Math.abs(deltaMm) <= designTol;
+    const deltaMm = designCmp.deltaMm ?? roundMm((asBuilt ?? 0) - designMm);
+    const within = !designCmp.exceedsTolerance;
     return {
       status: within ? 'conformant' : 'out_of_reference',
       limitMm: designTol,

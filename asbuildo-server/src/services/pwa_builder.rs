@@ -207,6 +207,7 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
     for rel in [
         PathBuf::from("index.html"),
         Path::new("css").join("styles.css"),
+        Path::new("js").join("themeBoot.js"),
         PathBuf::from("manifest.webmanifest"),
     ] {
         let abs = normalize_lexical_path(&root_norm.join(&rel));

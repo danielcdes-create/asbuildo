@@ -16,7 +16,7 @@ import {
 /** Projects are individual surveys within a location; kind selects their scope at creation.
  * The session owns the physical evidence.
  * IDs, never names or list positions, own project measurements. Room geometry is shared.
- * @typedef {{id:string,name:string,kind:string,archived:boolean,status:string,startedAt:string,completedAt:string,statusUpdatedAt:string,completionSignature:string,ceiling:string,mounting:string,openingCount:number,obstacleCount:number,electricalCount:number,notes:string,updatedAt:string,reviewedShared:string,installationVerified:boolean,guideViewMode?:string,currentStepId?:string|null,intervention?:object}} SurveyProject
+ * @typedef {{id:string,name:string,kind:string,archived:boolean,status:string,startedAt:string,completedAt:string,statusUpdatedAt:string,completionSignature:string,ceiling:string,mounting:string,openingCount:number,obstacleCount:number,electricalCount:number,notes:string,updatedAt:string,reviewedShared:string,installationVerified:boolean,guideViewMode?:string,currentStepId?:string|null,intervention?:object,docRevisionState?:Record<string, any>|null}} SurveyProject
  */
 export const PROJECT_KINDS = {
   room: 'Levantamento completo',
@@ -305,6 +305,8 @@ export function normalizeProjectState(source = {}) {
     };
     const movedFrom = normalizeMovedFrom(raw.movedFrom);
     if (movedFrom) p.movedFrom = movedFrom;
+    const docRevisionState = normalizeProjectDocState(raw.docRevisionState);
+    if (docRevisionState) p.docRevisionState = docRevisionState;
     const intervention = normalizeIntervention(raw.intervention);
     const rawElecCount = count(raw.electricalCount);
     p.electricalCount =
@@ -412,10 +414,84 @@ export const projectMeasureId = (project, field) => {
   return `target_${id}${PROJECT_MEASURE_DELIM}${field}`;
 };
 
-/**
- * @param {string} id
- * @param {string[]} ids
- */
+/** @param {Record<string, any>|null|undefined} raw */
+function normalizeProjectDocState(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rev =
+    typeof raw.surveyRevision === 'number' && Number.isFinite(raw.surveyRevision)
+      ? Math.max(1, Math.floor(raw.surveyRevision))
+      : 1;
+  return {
+    surveyRevision: rev,
+    documentStatus:
+      raw.documentStatus === 'frozen' || raw.documentStatus === 'superseded'
+        ? raw.documentStatus
+        : 'draft',
+    technicalReviewStatus:
+      raw.technicalReviewStatus === 'approved_for_declared_purpose' ||
+      raw.technicalReviewStatus === 'reviewed_with_restrictions'
+        ? raw.technicalReviewStatus
+        : 'not_done',
+    technicalReviewPurpose:
+      typeof raw.technicalReviewPurpose === 'string' ? raw.technicalReviewPurpose : null,
+    technicalReviewResponsible:
+      typeof raw.technicalReviewResponsible === 'string' ? raw.technicalReviewResponsible : '',
+    fabricationApproval:
+      raw.fabricationApproval && typeof raw.fabricationApproval === 'object'
+        ? { ...raw.fabricationApproval }
+        : null,
+    frozenRevisionId: typeof raw.frozenRevisionId === 'string' ? raw.frozenRevisionId : null,
+    frozenIssuedAt: typeof raw.frozenIssuedAt === 'string' ? raw.frozenIssuedAt : null,
+    frozenSnapshot:
+      raw.frozenSnapshot && typeof raw.frozenSnapshot === 'object' ? raw.frozenSnapshot : null,
+    previousFrozenRevision:
+      raw.previousFrozenRevision && typeof raw.previousFrozenRevision === 'object'
+        ? raw.previousFrozenRevision
+        : null,
+    documentRevisions: Array.isArray(raw.documentRevisions) ? [...raw.documentRevisions] : [],
+    evaluationRevisionId:
+      typeof raw.evaluationRevisionId === 'string' ? raw.evaluationRevisionId : null,
+  };
+}
+
+export function extractSessionProjectDocState(session) {
+  return normalizeProjectDocState({
+    surveyRevision: session?.surveyRevision ?? 1,
+    documentStatus: session?.documentStatus ?? 'draft',
+    technicalReviewStatus: session?.technicalReviewStatus ?? 'not_done',
+    technicalReviewPurpose: session?.technicalReviewPurpose ?? null,
+    technicalReviewResponsible: session?.technicalReviewResponsible ?? '',
+    fabricationApproval: session?.fabricationApproval ?? null,
+    frozenRevisionId: session?.frozenRevisionId ?? null,
+    frozenIssuedAt: session?.frozenIssuedAt ?? null,
+    frozenSnapshot: session?.frozenSnapshot ?? null,
+    previousFrozenRevision: session?.previousFrozenRevision ?? null,
+    documentRevisions: session?.documentRevisions ?? [],
+    evaluationRevisionId: session?.evaluationRevisionId ?? null,
+  });
+}
+
+function projectDocStateToSessionPatch(project) {
+  const ds = normalizeProjectDocState(project?.docRevisionState);
+  if (!ds) {
+    return {
+      surveyRevision: 1,
+      documentStatus: 'draft',
+      technicalReviewStatus: 'not_done',
+      technicalReviewPurpose: null,
+      technicalReviewResponsible: '',
+      fabricationApproval: null,
+      frozenRevisionId: null,
+      frozenIssuedAt: null,
+      frozenSnapshot: null,
+      previousFrozenRevision: null,
+      documentRevisions: [],
+      evaluationRevisionId: null,
+    };
+  }
+  return { ...ds };
+}
+
 function projectIdIsAmbiguousPrefix(id, ids) {
   return ids.some((other) => other !== id && other.startsWith(`${id}_`));
 }
@@ -619,20 +695,22 @@ export function selectSurveyProject(session, id) {
         session.settings?.locale
       )
     );
+  const isSwitch = state.activeProjectId !== id;
   const saved = updateSurveyProject(session, {
     currentStepId: session.currentStepId,
     guideViewMode: session.guideViewMode,
+    ...(isSwitch ? { docRevisionState: extractSessionProjectDocState(session) } : {}),
   });
-  const selected =
-    state.activeProjectId === id
-      ? {
-          ...next,
-          currentStepId: session.currentStepId ?? next.currentStepId,
-          guideViewMode: session.guideViewMode ?? next.guideViewMode,
-        }
-      : next;
+  const selected = !isSwitch
+    ? {
+        ...next,
+        currentStepId: session.currentStepId ?? next.currentStepId,
+        guideViewMode: session.guideViewMode ?? next.guideViewMode,
+      }
+    : next;
   return {
     ...saved,
+    ...(isSwitch ? projectDocStateToSessionPatch(selected) : {}),
     activeProjectId: id,
     currentStepId: selected.currentStepId || null,
     guideViewMode: 'pro',
@@ -724,12 +802,14 @@ export function archiveSurveyProject(session, id) {
       archived: true,
       currentStepId: session.currentStepId,
       guideViewMode: session.guideViewMode,
+      docRevisionState: extractSessionProjectDocState(session),
       updatedAt: nextStamp(found.updatedAt),
     };
     // Save the outgoing project's context before choosing the fallback. Normalizing
     // its archive first would make selectSurveyProject save that context on whole.
     return {
       ...session,
+      ...projectDocStateToSessionPatch(whole),
       ...normalizeProjectState({
         ...session,
         ...state,
@@ -952,7 +1032,13 @@ export function deleteSurveyProject(session, id) {
       planningZoneRemovedIds: zoneRemoved,
       ceilingPanels: [],
       ceilingPanelRemovedIds: panelRemoved,
-      ...(wasActive ? { currentStepId: null, stage: 'intake' } : {}),
+      ...(wasActive
+        ? {
+            ...projectDocStateToSessionPatch(resetWhole),
+            currentStepId: null,
+            stage: 'intake',
+          }
+        : {}),
     };
   }
 
@@ -975,6 +1061,7 @@ export function deleteSurveyProject(session, id) {
   const nextActiveId = wasActive ? 'whole' : state.activeProjectId;
   return {
     ...session,
+    ...(wasActive ? projectDocStateToSessionPatch(whole) : {}),
     ...normalizeProjectState({
       ...session,
       ...state,

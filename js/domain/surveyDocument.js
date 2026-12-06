@@ -9,9 +9,11 @@ import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import {
   activeSurveyProject,
+  extractSessionProjectDocState,
   isFocusedProject,
   projectSteps,
   projectReviewWarnings,
+  updateSurveyProject,
 } from './surveyProjects.js';
 import {
   stageReadiness,
@@ -477,6 +479,15 @@ export function patchSurveyDocument(session, patch) {
   return nextSession;
 }
 
+function syncActiveProjectDocState(session) {
+  if (!Array.isArray(session?.surveyProjects) || session.surveyProjects.length === 0) {
+    return session;
+  }
+  return updateSurveyProject(session, {
+    docRevisionState: extractSessionProjectDocState(session),
+  });
+}
+
 /**
  * Alterar datum/leitura após relatório emitido abre nova revisão e preserva a anterior.
  * @param {import('./session.js').Session} session
@@ -488,12 +499,12 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
     return (session?.technicalReviewStatus && session.technicalReviewStatus !== 'not_done') ||
       session?.documentStatus === 'frozen' ||
       session?.fabricationApproval
-      ? {
+      ? syncActiveProjectDocState({
           ...session,
           technicalReviewStatus: 'not_done',
           documentStatus: 'draft',
           fabricationApproval: null,
-        }
+        })
       : session;
   }
   const prev = {
@@ -502,7 +513,7 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
     issuedAt: session.frozenIssuedAt || null,
     snapshot: session.frozenSnapshot || null,
   };
-  return {
+  return syncActiveProjectDocState({
     ...session,
     surveyRevision: (Number(session.surveyRevision) || 1) + 1,
     documentStatus: 'draft',
@@ -517,7 +528,7 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
     technicalReviewStatus: 'not_done',
     fabricationApproval: null,
     lastInvalidation: { reason: kind, at: new Date().toISOString() },
-  };
+  });
 }
 
 /**
@@ -555,7 +566,7 @@ export function incrementSurveyRevision(session, opts = {}) {
             quantities: evaluation.quantities,
           },
         };
-  return {
+  return syncActiveProjectDocState({
     ...session,
     surveyRevision: issuedRev + 1,
     surveyedAt: new Date().toISOString(),
@@ -564,7 +575,7 @@ export function incrementSurveyRevision(session, opts = {}) {
     frozenSnapshot: snapshot,
     documentStatus: 'frozen',
     evaluationRevisionId: id,
-  };
+  });
 }
 
 /**
@@ -576,7 +587,14 @@ export function incrementSurveyRevision(session, opts = {}) {
  */
 export function reopenSurveyRevision(session, opts = {}) {
   const current = applySurveyDocument(session);
-  const issuedRev = current.surveyRevision;
+  const snapRev =
+    typeof session?.frozenSnapshot?.surveyRevision === 'number' &&
+    Number.isFinite(session.frozenSnapshot.surveyRevision)
+      ? Math.max(1, Math.floor(session.frozenSnapshot.surveyRevision))
+      : null;
+  const issuedRev =
+    snapRev != null && snapRev < current.surveyRevision ? snapRev : current.surveyRevision;
+  const nextRev = Math.max(current.surveyRevision, issuedRev + 1);
   const prevId = session?.frozenRevisionId || `frozen_${session?.id || 'sess'}_${issuedRev}`;
   const evaluation = evaluateSession(session);
   const now = new Date().toISOString();
@@ -608,9 +626,9 @@ export function reopenSurveyRevision(session, opts = {}) {
     fabricationApproval: session?.fabricationApproval || null,
     snapshot,
   };
-  return {
+  return syncActiveProjectDocState({
     ...session,
-    surveyRevision: issuedRev + 1,
+    surveyRevision: nextRev,
     surveyedAt: now,
     documentStatus: 'draft',
     collectionStatus: 'in_progress',
@@ -626,10 +644,11 @@ export function reopenSurveyRevision(session, opts = {}) {
     fabricationApproval: null,
     evaluationRevisionId: null,
     lastInvalidation: { reason, at: now },
-  };
+  });
 }
 
-const INTERFERENCE_WIDTH_RE = /^(pillar|beam|shaft|ac_unit|panel)_(\d+)_(width|drop|height_npa)$/;
+const INTERFERENCE_WIDTH_RE =
+  /^(?:pro_)?(pillar|beam|shaft|ac_unit|panel|electrical_panel)_(\d+)_(width|drop|height_npa|projection|depth)$/;
 
 /**
  * @param {import('./session.js').Session|null|undefined} session
@@ -638,18 +657,60 @@ const INTERFERENCE_WIDTH_RE = /^(pillar|beam|shaft|ac_unit|panel)_(\d+)_(width|d
 export function listInterferences(session) {
   const measures =
     session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  const activeProj = session ? activeSurveyProject(session) : null;
+  const focused = Boolean(activeProj && activeProj.kind !== 'room');
   /** @type {Map<string, InterferenceRow>} */
   const byKey = new Map();
   for (const [id, entry] of Object.entries(measures)) {
-    const m = id.match(/^(pillar|beam|shaft|ac_unit|panel)_(\d+)_/);
-    if (!m || !entry || typeof entry !== 'object') continue;
-    const type = m[1];
-    const n = m[2];
-    const key = `${type}_${n}`;
+    if (!entry || typeof entry !== 'object') continue;
+    if (entry.notApplicable || entry.status === 'absent' || entry.status === 'later') continue;
+    if (focused && activeProj) {
+      const tm = id.match(/^target_([A-Za-z0-9_-]+)(?:::|_)obstacle_(\d+)_([a-z_]+)$/);
+      if (!tm || tm[1] !== activeProj.id) continue;
+      const n = tm[2];
+      const dim = tm[3];
+      const key = `obstacle_${n}`;
+      const prev = byKey.get(key) || {
+        type: 'obstacle',
+        id: key,
+        title: `Obstáculo ${n}`,
+        hostWallId: activeProj.name || null,
+        asBuiltMm: null,
+        safeMm: null,
+        notes: '',
+        photoCount: 0,
+      };
+      if (
+        (dim === 'width' || dim === 'projection' || dim === 'depth') &&
+        Number.isFinite(entry.asBuiltMm)
+      ) {
+        if (prev.asBuiltMm == null || dim === 'width') {
+          prev.asBuiltMm = entry.asBuiltMm;
+          const obsVals = /** @type {number[]} */ (
+            [entry.maxMm, entry.reading1, entry.reading2, entry.reading3, entry.asBuiltMm].filter(
+              (v) => typeof v === 'number' && Number.isFinite(v)
+            )
+          );
+          prev.safeMm = obsVals.length ? Math.max(...obsVals) : (entry.safeMm ?? prev.safeMm);
+        }
+      }
+      if (entry.notes && String(entry.notes).trim()) {
+        prev.notes = prev.notes ? `${prev.notes} ${entry.notes}` : entry.notes;
+      }
+      prev.photoCount += Array.isArray(entry.attachments) ? entry.attachments.length : 0;
+      byKey.set(key, prev);
+      continue;
+    }
+    const m = id.match(/^(?:(pro)_)?(pillar|beam|shaft|ac_unit|panel|electrical_panel)_(\d+)_/);
+    if (!m) continue;
+    const isPro = m[1] === 'pro';
+    const rawType = m[2] === 'electrical_panel' ? 'panel' : m[2];
+    const n = m[3];
+    const key = `${isPro ? 'pro_' : ''}${rawType}_${n}`;
     const prev = byKey.get(key) || {
-      type,
+      type: rawType,
       id: key,
-      title: titleForInterference(type, n),
+      title: titleForInterference(rawType, n),
       hostWallId: null,
       asBuiltMm: null,
       safeMm: null,
@@ -671,9 +732,25 @@ export function listInterferences(session) {
       );
       prev.safeMm = obsVals.length ? Math.max(...obsVals) : (entry.safeMm ?? prev.safeMm);
     }
-    if (entry.notes) prev.notes = prev.notes ? `${prev.notes} ${entry.notes}` : entry.notes;
+    if (entry.notes && String(entry.notes).trim()) {
+      prev.notes = prev.notes ? `${prev.notes} ${entry.notes}` : entry.notes;
+    }
     prev.photoCount += Array.isArray(entry.attachments) ? entry.attachments.length : 0;
     byKey.set(key, prev);
+  }
+  if (!focused && Array.isArray(session?.proSequence)) {
+    for (const it of session.proSequence) {
+      if (!it || it.kind !== 'opening' || !it.hostWallId) continue;
+      const rawType = it.typeId === 'electrical_panel' ? 'panel' : it.typeId;
+      if (!['pillar', 'beam', 'shaft', 'ac_unit', 'panel'].includes(rawType)) continue;
+      const row = byKey.get(`pro_${rawType}_${it.order}`);
+      if (row && !row.hostWallId) {
+        const hostWall = session.proSequence.find(
+          (w) => w && w.kind === 'wall' && w.id === it.hostWallId
+        );
+        row.hostWallId = hostWall ? `Parede ${hostWall.order}` : String(it.hostWallId);
+      }
+    }
   }
   return [...byKey.values()].filter(
     (row) => row.asBuiltMm != null || row.notes || row.hostWallId || row.photoCount
@@ -1063,9 +1140,12 @@ export function formatSurveyDocumentHeader(session, opts = {}) {
     session?.collectionStatus === 'closed' || session?.stage === 'review'
       ? 'coleta encerrada'
       : 'coleta em andamento';
+  const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
   const hasValidFabricationSignoff = Boolean(
     session?.fabricationApproval &&
     session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
+    (!session.fabricationApproval.projectId ||
+      session.fabricationApproval.projectId === activeProjId) &&
     session?.technicalReviewStatus === 'approved_for_declared_purpose'
   );
   const hasExplicitStatus =

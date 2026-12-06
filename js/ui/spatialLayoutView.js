@@ -220,7 +220,7 @@ export function renderSpatialLayoutPanel(panel, ctx) {
             type="text"
             maxlength="80"
             placeholder="Ex.: Cozinha"
-            style="min-height:44px;flex:1"
+            style="min-height:44px;flex:1 1 10rem;min-width:10rem"
           />
           <button type="button" id="spatial-add-sector" style="min-height:44px">
             Adicionar área

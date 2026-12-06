@@ -624,12 +624,17 @@ export function mergeSessionBodies(base, other, opts = {}) {
   const rawFabApproval = Object.prototype.hasOwnProperty.call(primaryFields, 'fabricationApproval')
     ? primaryFields.fabricationApproval
     : secondaryFields.fabricationApproval || null;
-  const mergedFabApproval =
-    rawFabApproval && rawFabApproval.surveyRevision === mergedSurveyRevision
-      ? rawFabApproval
-      : null;
-
   const projectState = mergeProjectState(base, other, { ...primaryFields, measures });
+  const activeProjDoc = (projectState.surveyProjects || []).find(
+    (p) => p.id === (projectState.activeProjectId || 'whole')
+  )?.docRevisionState;
+  const mergedFabApproval = rawFabApproval
+    ? rawFabApproval.projectId && activeProjDoc?.fabricationApproval
+      ? activeProjDoc.fabricationApproval
+      : rawFabApproval.surveyRevision === mergedSurveyRevision
+        ? rawFabApproval
+        : null
+    : null;
   const mergedRaw = {
     ...base,
     ...other,

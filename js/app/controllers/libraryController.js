@@ -162,7 +162,7 @@ export function createLibraryController(store, deps) {
     }
     let r;
     try {
-      r = deps.storage.saveSessionToLibrary(session);
+      r = deps.storage.saveSessionToLibrary(session, undefined, { mergeExisting: !remote });
     } catch (cause) {
       const error = cause instanceof Error ? cause.message : 'Falha ao gravar';
       store.setState({ lastStorageError: error });

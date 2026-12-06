@@ -43,6 +43,7 @@ export function createToastHost($) {
     undoBtn.addEventListener('click', () => {
       if (hideTimer) clearTimeout(hideTimer);
       host.innerHTML = '';
+      host.classList.add('hidden');
       opts.onUndo();
     });
     toast.appendChild(msg);

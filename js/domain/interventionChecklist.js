@@ -257,7 +257,7 @@ export function isAlwaysOptionalRefinementId(idOrKey) {
     ) ||
     /^wall_plumb_\d+_/.test(idOrKey) ||
     /^pro_wall_\d+_plumb_/.test(idOrKey) ||
-    /^(?:pro_)?(?:door|window)_\d+_diag_[ab]$/.test(idOrKey)
+    /^(?:pro_)?(?:door|window)_\d+_(?:diagonal|diag)_[12ab]$/.test(idOrKey)
   );
 }
 const na = (ruleId, reason) =>

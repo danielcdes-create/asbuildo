@@ -182,7 +182,7 @@ import {
  *   evaluationRevisionId?: string|null,
  *   previousFrozenRevision?: Record<string, any>|null,
  *   lastInvalidation?: Record<string, any>|null,
- *   fabricationApproval?: { approvedAt: string, responsible: string, surveyRevision: number, justification: string, ruleVersion?: string }|null,
+ *   fabricationApproval?: { approvedAt: string, responsible: string, surveyRevision: number, justification: string, ruleVersion?: string, projectId?: string }|null,
  *   aiDiagnostics?: { schemaVersion?: number, inputHash: string, surveyRevision: number, model: string, generatedAt: string|null, executiveSummary: string, fieldActionItems: string[], fabricationGuidance?: string, limitationsNote?: string }|null,
  *   technicalVerification?: Record<string, any>|null,
  *   interventionFacts?: Record<string, any>|null,

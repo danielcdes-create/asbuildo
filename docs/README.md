@@ -1,6 +1,6 @@
 # Documentação Asbuildo
 
-Índice canônico da documentação viva e das notas técnicas preservadas (`v2.2.4` — 05/12/2026).
+Índice canônico da documentação viva e das notas técnicas preservadas (`v2.2.5` — 06/12/2026).
 
 ## Referência do produto e contratos vigentes
 

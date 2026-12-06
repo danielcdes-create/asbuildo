@@ -31,7 +31,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.2.4</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.2.5</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -2784,8 +2784,8 @@
             </button>
             <div id="info-wall-plumb" class="info-tip-panel help-rule hidden" hidden>
               Cada trecho medido: afastamento da vertical (<strong>Δx</strong>) + altura
-              (<strong>H</strong>). Mostra mm/m e se passa de ~2&nbsp;mm/m. Não é “pano de prato” —
-              é trecho de parede (desaprumo).
+              (<strong>H</strong>). Mostra mm/m e sinaliza acima de 5&nbsp;mm/m (ou 15&nbsp;mm no
+              pano). É o desaprumo real da parede para ajuste de régua/arremate.
             </div>
           </section>
 
@@ -3047,7 +3047,7 @@
               <div class="review-collapsible-body">
                 <div class="module-check" style="margin: 0.5rem 0 0">
                   <label
-                    style="display: flex; align-items: center; min-height: 2.5rem; gap: 0.5rem"
+                    style="display: flex; align-items: center; min-height: 44px; gap: 0.5rem"
                     ><input type="checkbox" id="report-include-photos" /> Incluir fotos amplas no
                     relatório</label
                   >
@@ -3055,7 +3055,7 @@
                     style="
                       display: flex;
                       align-items: center;
-                      min-height: 2.5rem;
+                      min-height: 44px;
                       gap: 0.5rem;
                       margin-top: 0.35rem;
                     "
@@ -3066,7 +3066,7 @@
                     style="
                       display: flex;
                       align-items: center;
-                      min-height: 2.5rem;
+                      min-height: 44px;
                       gap: 0.5rem;
                       margin-top: 0.35rem;
                     "
@@ -3077,7 +3077,7 @@
                     style="
                       display: flex;
                       align-items: center;
-                      min-height: 2.5rem;
+                      min-height: 44px;
                       gap: 0.5rem;
                       margin-top: 0.35rem;
                     "
@@ -3287,7 +3287,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.2.4</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.2.5</p>
 
         <section
           id="settings-native-ota"
@@ -3485,7 +3485,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.2.4</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.2.5</p>
         </section>
 
         <h3 data-i18n="settings.measurement" style="margin-top: 1.25rem">Padrões de medição</h3>
@@ -4352,7 +4352,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.2.4</footer>
+    <footer class="app-footer">Asbuildo v2.2.5</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

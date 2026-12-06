@@ -1929,7 +1929,6 @@ export function createGuideHandlers(api) {
     if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
     const note = naReasonNote(reason, locale());
     const notesEl = /** @type {HTMLInputElement|null} */ ($('measure-notes'));
-    if (notesEl && !notesEl.value.trim()) notesEl.value = note;
     let session = state.session;
     if (reason === 'inaccessible') {
       const panel = $('unmeasured-form');
@@ -1954,8 +1953,10 @@ export function createGuideHandlers(api) {
       }
       session = result.session;
     } else if (reason === 'later') {
+      if (notesEl && !notesEl.value.trim()) notesEl.value = note;
       session = markMeasureLater(session, step.id, notesEl?.value || note);
     } else {
+      if (notesEl && !notesEl.value.trim()) notesEl.value = note;
       session = markMeasureAbsent(session, step.id, notesEl?.value || note);
     }
     const previous = state.session;

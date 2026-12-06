@@ -269,6 +269,7 @@ function escapeHtml(str) {
  * @property {() => void} [openHelpDrawer]
  * @property {() => void} [closeHelpDrawer]
  * @property {() => void} [syncHashFromState]
+ * @property {(opts?: { redraw?: boolean }) => void} [applyThemeAndSync]
  */
 
 /**
@@ -853,6 +854,7 @@ export function createDomShell(ctx) {
     }
     return resolved;
   }
+  api.applyThemeAndSync = applyThemeAndSync;
 
   function openSettingsPanel() {
     if (api.prepareLeaveMeasure?.().blocked) return;
@@ -904,6 +906,15 @@ export function createDomShell(ctx) {
     if (getSession().stage === 'intake') api.renderIntake();
   }
   api.closeSettingsPanel = closeSettingsPanel;
+
+  store.subscribe((state, previous) => {
+    if (!settingsPanelOpen || state.session === previous.session) return;
+    settingsSessionId = state.session.id;
+    const syncedSession = ensureSettings(state.session);
+    fillSettingsFormFromSession($, syncedSession);
+    renderStandardsChip($, syncedSession);
+    syncThemeUi();
+  });
 
   /**
    * @param {{ projectId?: string, projectName?: string }|null} [opts]
@@ -1966,10 +1977,20 @@ export function createDomShell(ctx) {
       const copyMsg = $('copy-msg');
       try {
         await navigator.clipboard.writeText(area.value);
-        if (copyMsg) copyMsg.textContent = t('chrome.copied', loc);
+        if (copyMsg) {
+          copyMsg.style.color = 'var(--ok)';
+          copyMsg.textContent = t('chrome.copied', loc);
+          copyMsg.classList.remove('hidden');
+          copyMsg.removeAttribute('hidden');
+        }
       } catch {
         document.execCommand('copy');
-        if (copyMsg) copyMsg.textContent = t('chrome.copiedFallback', loc);
+        if (copyMsg) {
+          copyMsg.style.color = 'var(--ok)';
+          copyMsg.textContent = t('chrome.copiedFallback', loc);
+          copyMsg.classList.remove('hidden');
+          copyMsg.removeAttribute('hidden');
+        }
       }
     });
     $('btn-refresh-export')?.addEventListener('click', () => {

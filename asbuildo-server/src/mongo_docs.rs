@@ -976,7 +976,14 @@ pub fn collection_validator_json(name: &str) -> Value {
                 "completedAt": { "bsonType": "string", "maxLength": 40 },
                 "statusUpdatedAt": { "bsonType": "string", "maxLength": 40 },
                 "completionSignature": { "bsonType": "string", "maxLength": 80 },
-                "ceiling": { "enum": ["unknown", "none", "lining", "recess", "planned"] }
+                "ceiling": { "enum": ["unknown", "none", "lining", "recess", "planned"] },
+                "mounting": { "enum": ["unknown", "inside", "outside", "ceiling"] },
+                "electricalCount": nonneg_int.clone(),
+                "obstacleCount": nonneg_int.clone(),
+                "openingCount": nonneg_int.clone(),
+                "intervention": { "bsonType": ["object", "null"] },
+                "installationVerified": { "bsonType": "bool" },
+                "docRevisionState": { "bsonType": ["object", "null"] }
             }
         }
     });

@@ -609,8 +609,90 @@ function focusedProjectMeasureRole(measureId) {
   if (/^height_[123]$/.test(field)) {
     return { role: 'height', label: 'Altura disponível', axis: 'Y', fromNPA: true };
   }
-  if (/^depth_[123]$/.test(field)) {
+  if (
+    /^depth_[123]$/.test(field) ||
+    /^back_depth_(?:lower|upper)_(?:left|center|right)$/.test(field)
+  ) {
     return { role: 'depth', label: 'Profundidade livre', axis: 'Z', fromNPA: false };
+  }
+  if (/^stone_underside_[123]$/.test(field)) {
+    return { role: 'height', label: 'Altura sob a pedra', axis: 'Y', fromNPA: true };
+  }
+  if (/^lining_height_[123]$/.test(field)) {
+    return { role: 'height', label: 'Altura do piso ao forro', axis: 'Y', fromNPA: true };
+  }
+  if (field === 'rail_height') {
+    return { role: 'height', label: 'Altura do trilho/suporte', axis: 'Y', fromNPA: true };
+  }
+  if (/^recess_length_[123]$/.test(field)) {
+    return { role: 'width', label: 'Comprimento do cortineiro', axis: 'X', fromNPA: false };
+  }
+  if (/^recess_width_[123]$/.test(field)) {
+    return { role: 'depth', label: 'Abertura livre do cortineiro', axis: 'Z', fromNPA: false };
+  }
+  if (/^recess_depth_[123]$/.test(field)) {
+    return { role: 'height', label: 'Altura interna do cortineiro', axis: 'Y', fromNPA: false };
+  }
+  if (/^retraction_(left|right)$/.test(field)) {
+    return {
+      role: 'width',
+      label: field.endsWith('left')
+        ? 'Transpasse/recolhimento esquerdo'
+        : 'Transpasse/recolhimento direito',
+      axis: 'X',
+      fromNPA: false,
+    };
+  }
+  if (/^diagonal_[ab]$/.test(field)) {
+    return { role: 'diagonal', label: 'Diagonal de conferência', axis: null, fromNPA: false };
+  }
+  if (/^flatness_[1-9]$/.test(field) || field === 'surface_regularity') {
+    return { role: 'depth', label: 'Desvio de planicidade', axis: 'Z', fromNPA: false };
+  }
+  if (field === 'support_level') {
+    return { role: 'height', label: 'Desnível de apoio/piso', axis: 'Y', fromNPA: false };
+  }
+  const sinkSub = field.match(/^(bowl|trap|pipe|support)_(x|y|width|depth)$/);
+  if (sinkSub) {
+    const names = { bowl: 'Cuba', trap: 'Sifão', pipe: 'Tubulação', support: 'Apoio/mão-francesa' };
+    const subName = names[sinkSub[1]] || sinkSub[1];
+    const dim = sinkSub[2];
+    if (dim === 'x')
+      return { role: 'position', label: `${subName} — posição X`, axis: 'X', fromNPA: false };
+    if (dim === 'y')
+      return { role: 'height', label: `${subName} — altura Y`, axis: 'Y', fromNPA: true };
+    if (dim === 'width')
+      return { role: 'width', label: `${subName} — largura`, axis: 'X', fromNPA: false };
+    return { role: 'depth', label: `${subName} — profundidade`, axis: 'Z', fromNPA: false };
+  }
+  const pipePt = field.match(/^pipe_pt_([1-3])_(x|y|z|width|depth)$/);
+  if (pipePt) {
+    const idx = pipePt[1];
+    const dim = pipePt[2];
+    if (dim === 'x')
+      return {
+        role: 'position',
+        label: `Ponto de tubulação ${idx} — X`,
+        axis: 'X',
+        fromNPA: false,
+      };
+    if (dim === 'y')
+      return { role: 'height', label: `Ponto de tubulação ${idx} — Y`, axis: 'Y', fromNPA: true };
+    if (dim === 'z')
+      return { role: 'depth', label: `Ponto de tubulação ${idx} — Z`, axis: 'Z', fromNPA: false };
+    if (dim === 'width')
+      return {
+        role: 'width',
+        label: `Ponto de tubulação ${idx} — largura`,
+        axis: 'X',
+        fromNPA: false,
+      };
+    return {
+      role: 'depth',
+      label: `Ponto de tubulação ${idx} — avanço`,
+      axis: 'Z',
+      fromNPA: false,
+    };
   }
   let em = field.match(/^electrical_(?:(\d+)_)?(position|height|plate|plate_height|function)$/);
   if (em) {
@@ -655,7 +737,7 @@ function focusedProjectMeasureRole(measureId) {
       fromNPA: false,
     };
   }
-  em = field.match(/^(opening|obstacle)_(\d+)_(x|y|width|height|projection)$/);
+  em = field.match(/^(opening|obstacle)_(\d+)_(x|y|sill|bottom|width|height|depth|projection)$/);
   if (em) {
     const prefix = em[1] === 'opening' ? `Porta/janela ${em[2]}` : `Obstáculo ${em[2]}`;
     const dim = em[3];
@@ -667,7 +749,7 @@ function focusedProjectMeasureRole(measureId) {
         fromNPA: false,
       };
     }
-    if (dim === 'y') {
+    if (dim === 'y' || dim === 'sill' || dim === 'bottom') {
       return {
         role: 'height',
         label: `${prefix} — altura do piso à base`,

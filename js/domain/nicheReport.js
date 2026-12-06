@@ -2,6 +2,7 @@
 /**
  * Bloco legível do nicho. Só imprime o que a redução devolveu.
  */
+import { roundMm } from './consensus.js';
 import { activeSurveyProject, projectMeasureId } from './surveyProjects.js';
 import { synthesizeProjectAxes } from './openingControl.js';
 import {
@@ -79,18 +80,35 @@ export function formatNicheReport(session) {
       );
     }
   }
-  const body = computeFocusedRigidBody(session);
+  const settings =
+    session?.settings && typeof session.settings === 'object' ? session.settings : {};
+  const clearanceDefined =
+    settings.clearanceSpecified === true &&
+    typeof settings.clearanceMm === 'number' &&
+    Number.isFinite(settings.clearanceMm) &&
+    settings.clearanceMm >= 0;
+  const totalClr = clearanceDefined ? /** @type {number} */ (settings.clearanceMm) : 0;
+  const leftClr = roundMm(totalClr / 2);
+  const rightClr = roundMm(totalClr - leftClr);
+  const body = computeFocusedRigidBody(session, {
+    leftMm: leftClr,
+    rightMm: rightClr,
+    topMm: roundMm(totalClr),
+  });
   if (body.ok && body.bodyWidthMm != null) {
     const uSub =
       body.uncertaintySubtractedMm != null && body.uncertaintySubtractedMm > 0
         ? ` − incerteza ${body.uncertaintySubtractedMm} mm`
         : '';
+    const clrNote = clearanceDefined
+      ? ''
+      : ' [folga total de instalação não definida — referência sem desconto de folga]';
     lines.push(
-      `Corpo rígido: largura ${body.bodyWidthMm} mm (mínimo ${body.controllingWidthMm} mm − folga esquerda ${body.leftMm} mm − folga direita ${body.rightMm} mm − perda de prumo ${body.plumbLossMm} mm${uSub}).`
+      `Corpo rígido: largura ${body.bodyWidthMm} mm (mínimo ${body.controllingWidthMm} mm − folga esquerda ${body.leftMm} mm − folga direita ${body.rightMm} mm − perda de prumo ${body.plumbLossMm} mm${uSub})${clrNote}.`
     );
     if (body.bodyHeightMm != null) {
       lines.push(
-        `Corpo rígido: altura ${body.bodyHeightMm} mm (mínimo ${body.controllingHeightMm} mm − folga superior ${body.topMm} mm − calço de piso ${body.floorShimMm} mm${uSub}).`
+        `Corpo rígido: altura ${body.bodyHeightMm} mm (mínimo ${body.controllingHeightMm} mm − folga superior ${body.topMm} mm − calço de piso ${body.floorShimMm} mm${uSub})${clrNote}.`
       );
     }
     if (body.trimMm != null) {

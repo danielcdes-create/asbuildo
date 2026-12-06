@@ -249,20 +249,18 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     asBuiltMm: canonicalStoredMm(extra.asBuiltMm),
     safeMm: (() => {
       const safeRaw = canonicalStoredMm(extra.safeMm);
-      return safeRaw == null
-        ? null
-        : Math.min(
-            safeRaw,
-            ...[
-              extra.minMm,
-              extra.asBuiltMm,
-              extra.reading1,
-              extra.reading2,
-              extra.reading3,
-            ].filter(
-              /** @returns {v is number} */ (v) => typeof v === 'number' && Number.isFinite(v)
-            )
-          );
+      if (safeRaw == null) return null;
+      const isObstacleLike =
+        /baseboard_.*(?:height|depth|thickness|projection)|_baseboard_(?:height|depth)|obstacle_.*(?:width|height|depth|projection)|electrical_(?:\d+_)?plate|(?:pipe|trap|bowl|support)_(?:width|depth)|pipe_pt_[1-3]_(?:width|depth)|pillar_.*(?:width|depth)|beam_|ceiling_drop|(?:ac_unit|shaft|hood|fridge|washer|panel)_.*_(?:width|height|depth)|(?:door|window|railing)_\d+_thickness|sink_\d+_outer|cornice_.*_(?:drop|projection)|opening_\d+_projection/.test(
+          id
+        );
+      if (isObstacleLike || allowsSignedMeasure(id)) return safeRaw;
+      return Math.min(
+        safeRaw,
+        ...[extra.minMm, extra.asBuiltMm, extra.reading1, extra.reading2, extra.reading3].filter(
+          /** @returns {v is number} */ (v) => typeof v === 'number' && Number.isFinite(v)
+        )
+      );
     })(),
     finalMm: canonicalStoredMm(extra.finalMm),
     designMm,
@@ -332,6 +330,33 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     pointsConfirmed: extra.pointsConfirmed === true,
     planeConfirmed: extra.planeConfirmed === true,
   };
+  if (typeof extra.stationMm === 'number' && Number.isFinite(extra.stationMm)) {
+    entry.stationMm = canonicalStoredMm(extra.stationMm);
+  }
+  for (const numKey of [
+    'plumbBaseHeightMm',
+    'plumbStartHeightMm',
+    'plumbEndHeightMm',
+    'plumbPositionXMm',
+    'instrumentResolutionMm',
+    'instrumentDeclaredAccuracyMm',
+  ]) {
+    if (typeof extra[numKey] === 'number' && Number.isFinite(extra[numKey])) {
+      entry[numKey] = canonicalStoredMm(extra[numKey]);
+    }
+  }
+  if (typeof extra.pointFunction === 'string' && extra.pointFunction.trim()) {
+    entry.pointFunction = normalizePointFunction(extra.pointFunction);
+  }
+  if (Array.isArray(extra.evidencePhotoIds) && extra.evidencePhotoIds.length) {
+    entry.evidencePhotoIds = normalizeEvidencePhotoIds(extra.evidencePhotoIds);
+  }
+  if (Array.isArray(extra.evidenceLinks) && extra.evidenceLinks.length) {
+    entry.evidenceLinks = normalizeEvidenceLinks(extra.evidenceLinks);
+  }
+  if (typeof extra.repeatRuleStatus === 'string' && extra.repeatRuleStatus) {
+    entry.repeatRuleStatus = extra.repeatRuleStatus;
+  }
   if (status === 'unmeasured') {
     Object.assign(entry, {
       reading1: null,
@@ -472,8 +497,14 @@ export function addStepAttachment(session, stepId, photo) {
     fileName: photo.fileName || 'foto.jpg',
     addedAt: new Date().toISOString(),
   };
+  const isNonNumericNoteStep =
+    /^(?:safety_|setup_|esquadro|tile_note|extras_intro|ceiling_sampling|ceiling_extremes|ceiling_slope|floor_level_intro|wall_plumb_intro)/.test(
+      stepId
+    ) ||
+    /_sink_[^_]+_(?:evidence|definition|note)$/.test(stepId) ||
+    /_service$/.test(stepId);
   /** @type {import('./session.js').MeasureStatus} */
-  const status = prev.status === 'pending' ? 'ok' : prev.status;
+  const status = prev.status === 'pending' && isNonNumericNoteStep ? 'ok' : prev.status;
   /** @type {import('./session.js').MeasureEntry} */
   const measure = {
     ...prev,
@@ -672,7 +703,11 @@ export function recordPointFunction(session, measureId, value, notes = '') {
   /** @type {Partial<import('./session.js').MeasureEntry>} */
   const prev = session.measures?.[id] || session.measures?.[measureId] || {};
   const entry = {
-    ...emptyMeasureEntry(id, typeof notes === 'string' ? notes : ''),
+    ...emptyMeasureEntry(id, typeof notes === 'string' ? notes : '', {
+      syncResolvedRevisionIds: prev.syncResolvedRevisionIds,
+      evidencePhotoIds: prev.evidencePhotoIds,
+      evidenceLinks: prev.evidenceLinks,
+    }),
     attachments: normalizeAttachments(prev.attachments),
     instrument: prev.instrument ?? null,
     pointFunction,
@@ -1015,6 +1050,15 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     face: null,
     instrument: prev?.instrument ?? null,
     attachments: normalizeAttachments(prev?.attachments),
+    ...(prev?.syncResolvedRevisionIds
+      ? { syncResolvedRevisionIds: normalizeResolvedRevisionIds(prev.syncResolvedRevisionIds) }
+      : {}),
+    ...(Array.isArray(prev?.evidencePhotoIds) && prev.evidencePhotoIds.length
+      ? { evidencePhotoIds: normalizeEvidencePhotoIds(prev.evidencePhotoIds) }
+      : {}),
+    ...(Array.isArray(prev?.evidenceLinks) && prev.evidenceLinks.length
+      ? { evidenceLinks: normalizeEvidenceLinks(prev.evidenceLinks) }
+      : {}),
     updatedAt: nextMeasureStamp(prev?.updatedAt, session),
   };
   return applyFieldControls(
@@ -1066,6 +1110,9 @@ export function markMeasureUnmeasured(session, measureId, reason, evidenceRef = 
     swing: prev?.swing,
     plumbDirection: prev?.plumbDirection,
     planeKind: prev?.planeKind,
+    syncResolvedRevisionIds: prev?.syncResolvedRevisionIds,
+    evidencePhotoIds: prev?.evidencePhotoIds,
+    evidenceLinks: prev?.evidenceLinks,
     updatedAt: nextMeasureStamp(prev?.updatedAt, session),
   });
   return {
@@ -1096,7 +1143,20 @@ export function clearMeasureAbsent(session, measureId) {
     prev?.status !== 'unmeasured'
   )
     return session;
-  const entry = emptyMeasureEntry(id, prev.notes, {
+  const SYSTEM_NA_NOTES = new Set([
+    'Elemento ausente neste trecho/ambiente (N/A).',
+    'Medir depois (pendência de campo).',
+    'Ausente neste ambiente',
+    'Não existe',
+    'Does not exist',
+    'Medir depois',
+    'Measure later',
+    'Não acessível',
+    'Not accessible',
+  ]);
+  const cleanedNotes =
+    typeof prev.notes === 'string' && SYSTEM_NA_NOTES.has(prev.notes.trim()) ? '' : prev.notes;
+  const entry = emptyMeasureEntry(id, cleanedNotes, {
     acquisition: {
       schemaVersion: 1,
       collectionRevisionId: 'mrev_' + globalThis.crypto.randomUUID(),
@@ -1113,6 +1173,9 @@ export function clearMeasureAbsent(session, measureId) {
     swing: prev.swing,
     plumbDirection: prev.plumbDirection,
     planeKind: prev.planeKind,
+    syncResolvedRevisionIds: prev.syncResolvedRevisionIds,
+    evidencePhotoIds: prev.evidencePhotoIds,
+    evidenceLinks: prev.evidenceLinks,
     updatedAt: nextMeasureStamp(prev.updatedAt, session),
   });
   const rest = { ...session.measures, [id]: entry };
@@ -1152,6 +1215,7 @@ export function discardMeasureReadings(session, measureId, opts = {}) {
     instrument: keepInstrument,
     attachments: prev.attachments,
     hostWallId: prev.hostWallId,
+    syncResolvedRevisionIds: prev.syncResolvedRevisionIds,
     ...(keepTrade
       ? {
           swing: prev.swing,

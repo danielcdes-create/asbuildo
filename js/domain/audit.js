@@ -38,7 +38,7 @@ import {
   PRO_TURN_SUM_TOL_DEG,
 } from './proSequence.js';
 import { stepsFromSpatialLayout } from './spatialLayout.js';
-import { allFocusedProjectSteps, isFocusedProject } from './surveyProjects.js';
+import { activeSurveyProject, allFocusedProjectSteps, isFocusedProject } from './surveyProjects.js';
 import { roundToPrecision } from './units.js';
 import { isLocalMediaRef } from './localMediaCodec.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
@@ -93,6 +93,54 @@ const OPENING_DIAGONAL_RE = /^(?:pro_)?(door|window|cabinet_run)_(\d+)_diagonal_
 export function listOpeningSquareProofs(session) {
   const measures =
     session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  if (session && isFocusedProject(session)) {
+    const proj = activeSurveyProject(session);
+    const d1Id = `target_${proj.id}::diagonal_a`;
+    const d2Id = `target_${proj.id}::diagonal_b`;
+    const e1 = measures[d1Id] || measures[`target_${proj.id}_diagonal_a`];
+    const e2 = measures[d2Id] || measures[`target_${proj.id}_diagonal_b`];
+    const d1Mm = e1 && isActiveMeasure(e1) && Number.isFinite(e1.asBuiltMm) ? e1.asBuiltMm : null;
+    const d2Mm = e2 && isActiveMeasure(e2) && Number.isFinite(e2.asBuiltMm) ? e2.asBuiltMm : null;
+    if (d1Mm == null && d2Mm == null) return [];
+    const spreadMm = d1Mm != null && d2Mm != null ? Math.abs(d1Mm - d2Mm) : null;
+    const spreadOk = spreadMm != null ? spreadMm <= OPENING_DIAGONAL_SPREAD_MM : null;
+    const pointsConfirmed = Boolean(
+      (e1 && isActiveMeasure(e1) && e1.pointsConfirmed) ||
+      (e2 && isActiveMeasure(e2) && e2.pointsConfirmed)
+    );
+    const planeConfirmed = Boolean(
+      (e1 && isActiveMeasure(e1) && e1.planeConfirmed) ||
+      (e2 && isActiveMeasure(e2) && e2.planeConfirmed)
+    );
+    const geometryConfirmed = Boolean(pointsConfirmed && planeConfirmed);
+    return [
+      {
+        type: proj.kind,
+        n: '1',
+        id: proj.id,
+        title: proj.name || proj.id,
+        source: 'catalog',
+        d1Mm,
+        d2Mm,
+        spreadMm,
+        spreadOk,
+        squareOk: geometryConfirmed ? spreadOk === true : null,
+        geometryStatus: geometryConfirmed
+          ? spreadOk === false
+            ? 'fail'
+            : spreadOk === true
+              ? 'pass'
+              : 'insufficient_data'
+          : 'insufficient_data',
+        hypothesis: 'opening_rectangle',
+        pointsConfirmed,
+        planeConfirmed,
+        thresholdMm: OPENING_DIAGONAL_SPREAD_MM,
+        d1Id,
+        d2Id,
+      },
+    ];
+  }
   /** @type {Map<string, OpeningSquareProof>} */
   const byKey = new Map();
   for (const [id, entry] of Object.entries(measures)) {
@@ -322,6 +370,22 @@ export function auditAndRepairSession(session, opts = {}) {
     });
   }
 
+  const noteLikeStepIds = new Set(
+    [
+      ...GUIDE_STEPS.filter((st) => st.kind && st.kind !== 'measure').map((st) => st.id),
+      ...stepsFromProSequence(s)
+        .filter((st) => st.kind && st.kind !== 'measure')
+        .map((st) => st.id),
+    ].filter(Boolean)
+  );
+  const isNonNumericStepId = (mid) =>
+    noteLikeStepIds.has(mid) ||
+    /^(?:safety_|setup_|esquadro|tile_note|extras_intro|ceiling_sampling|ceiling_extremes|ceiling_slope|floor_level_intro|wall_plumb_intro)/.test(
+      mid
+    ) ||
+    /_sink_[^_]+_(?:evidence|definition|note)$/.test(mid) ||
+    /_service$/.test(mid);
+
   // Repair each measure entry
   /** @type {Record<string, any>} */
   const repaired = {};
@@ -364,6 +428,8 @@ export function auditAndRepairSession(session, opts = {}) {
         e.finalMm != null ||
         e.adoptedValueMm != null ||
         e.reading1 != null ||
+        e.reading2 != null ||
+        e.reading3 != null ||
         e.needsRecollect
       ) {
         if (autoFix) {
@@ -398,7 +464,14 @@ export function auditAndRepairSession(session, opts = {}) {
           });
         }
       } else {
-        e = { ...e, notApplicable: true, status: 'absent', needsRecollect: false };
+        e = {
+          ...e,
+          notApplicable: true,
+          status: 'absent',
+          needsRecollect: false,
+          alertAcknowledgedSignature: null,
+          alertAcknowledgedAt: null,
+        };
       }
     } else if (e.measureLater || e.status === 'later') {
       // Writer zera as-built/seguro e pode guardar r1 leftover. Não promover
@@ -429,13 +502,28 @@ export function auditAndRepairSession(session, opts = {}) {
       e.asBuiltMm == null &&
       !(typeof e.pointFunction === 'string' && e.pointFunction.trim())
     ) {
-      e = {
-        ...e,
-        status: 'pending',
-        needsRecollect: false,
-        notApplicable: false,
-        adoptedValueMm: null,
-      };
+      const hasNoteOrPhoto =
+        (typeof e.notes === 'string' && e.notes.trim().length > 0) ||
+        (Array.isArray(e.attachments) && e.attachments.length > 0) ||
+        (Array.isArray(e.evidencePhotoIds) && e.evidencePhotoIds.length > 0) ||
+        (Array.isArray(e.evidenceLinks) && e.evidenceLinks.length > 0);
+      if (isNonNumericStepId(id) && hasNoteOrPhoto) {
+        e = {
+          ...e,
+          status: 'ok',
+          needsRecollect: false,
+          notApplicable: false,
+          adoptedValueMm: null,
+        };
+      } else {
+        e = {
+          ...e,
+          status: 'pending',
+          needsRecollect: false,
+          notApplicable: false,
+          adoptedValueMm: null,
+        };
+      }
     } else if (
       e.needsRecollect ||
       e.status === 'recollect' ||
@@ -799,7 +887,17 @@ export function auditAndRepairSession(session, opts = {}) {
         message: `[${id}] Desvio de prumo sem instrumento ou direção — não publicar como OK.`,
       });
     } else if (ev.outOfRange && plumbMeasureCollectsMinPosition(id)) {
-      const absDx = Math.abs(entry.asBuiltMm);
+      const obs = [
+        entry.reading1,
+        entry.reading2,
+        entry.reading3,
+        entry.maxMm,
+        entry.minMm,
+        entry.asBuiltMm,
+      ]
+        .filter((v) => typeof v === 'number' && Number.isFinite(v))
+        .map((v) => Math.abs(v));
+      const absDx = obs.length ? Math.max(...obs) : Math.abs(entry.asBuiltMm);
       const detail =
         ev.result?.mmPerM != null && ev.result.exceedsMmPerM
           ? `${ev.result.mmPerM} mm/m — acima da ref. ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m.`
@@ -1056,91 +1154,104 @@ export function listWallPlumbResults(measures, max, opts = {}) {
   };
   /** @type {any[]} */
   const out = [];
-  for (let n = 1; n <= cap; n++) {
-    const entryDx = measures?.[`wall_plumb_${n}_delta_x`];
-    const dx = activeVal(entryDx);
-    const H = activeVal(measures?.[`wall_plumb_${n}_height`]);
-    const dir = entryDx?.plumbDirection || null;
-    if (dx == null || H == null) {
+  const explicitProjectScope =
+    opts.activeProjectId ||
+    (opts.session
+      ? isFocusedProject(opts.session)
+        ? activeSurveyProject(opts.session).id
+        : 'whole'
+      : null);
+  const includeRoomPlumbs = !explicitProjectScope || explicitProjectScope === 'whole';
+  const includeTargetPlumbs = !explicitProjectScope || explicitProjectScope !== 'whole';
+
+  if (includeRoomPlumbs) {
+    for (let n = 1; n <= cap; n++) {
+      const entryDx = measures?.[`wall_plumb_${n}_delta_x`];
+      const dx = activeVal(entryDx);
+      const H = activeVal(measures?.[`wall_plumb_${n}_height`]);
+      const dir = entryDx?.plumbDirection || null;
+      if (dx == null || H == null) {
+        out.push({
+          n,
+          measureId: `wall_plumb_${n}_delta_x`,
+          source: 'catalog',
+          recorded: dx != null,
+          complete: false,
+          deltaXMm: dx ?? null,
+          signedDeltaZMm: signedOf(dx, dir),
+          maxMagnitudeMm: dx != null ? maxMagOf(entryDx, dx) : null,
+          direction: dir,
+          minPosition: entryDx?.minPosition || null,
+          heightMm: H ?? null,
+          notes: entryDx?.notes || '',
+          result: null,
+        });
+        continue;
+      }
+      const result = computeWallPlumb(dx, H);
       out.push({
         n,
         measureId: `wall_plumb_${n}_delta_x`,
         source: 'catalog',
-        recorded: dx != null,
-        complete: false,
-        deltaXMm: dx ?? null,
+        recorded: true,
+        complete: true,
+        deltaXMm: dx,
         signedDeltaZMm: signedOf(dx, dir),
-        maxMagnitudeMm: dx != null ? maxMagOf(entryDx, dx) : null,
+        maxMagnitudeMm: maxMagOf(entryDx, dx),
         direction: dir,
         minPosition: entryDx?.minPosition || null,
-        heightMm: H ?? null,
+        heightMm: H,
         notes: entryDx?.notes || '',
-        result: null,
+        result,
       });
-      continue;
     }
-    const result = computeWallPlumb(dx, H);
-    out.push({
-      n,
-      measureId: `wall_plumb_${n}_delta_x`,
-      source: 'catalog',
-      recorded: true,
-      complete: true,
-      deltaXMm: dx,
-      signedDeltaZMm: signedOf(dx, dir),
-      maxMagnitudeMm: maxMagOf(entryDx, dx),
-      direction: dir,
-      minPosition: entryDx?.minPosition || null,
-      heightMm: H,
-      notes: entryDx?.notes || '',
-      result,
-    });
-  }
-  const proOrders = new Set();
-  for (const id of Object.keys(measures || {})) {
-    const m = String(id).match(/^pro_wall_(\d+)_plumb_(delta_x|height)$/);
-    if (m) proOrders.add(Number(m[1]));
-  }
-  for (const n of [...proOrders].sort((a, b) => a - b)) {
-    const entryDx = measures?.[`pro_wall_${n}_plumb_delta_x`];
-    const dx = activeVal(entryDx);
-    const H = activeVal(measures?.[`pro_wall_${n}_plumb_height`]);
-    const dir = entryDx?.plumbDirection || null;
-    if (dx == null || H == null) {
+    const proOrders = new Set();
+    for (const id of Object.keys(measures || {})) {
+      const m = String(id).match(/^pro_wall_(\d+)_plumb_(delta_x|height)$/);
+      if (m) proOrders.add(Number(m[1]));
+    }
+    for (const n of [...proOrders].sort((a, b) => a - b)) {
+      const entryDx = measures?.[`pro_wall_${n}_plumb_delta_x`];
+      const dx = activeVal(entryDx);
+      const H = activeVal(measures?.[`pro_wall_${n}_plumb_height`]);
+      const dir = entryDx?.plumbDirection || null;
+      if (dx == null || H == null) {
+        out.push({
+          n,
+          measureId: `pro_wall_${n}_plumb_delta_x`,
+          source: 'pro',
+          recorded: dx != null,
+          complete: false,
+          deltaXMm: dx ?? null,
+          signedDeltaZMm: signedOf(dx, dir),
+          maxMagnitudeMm: dx != null ? maxMagOf(entryDx, dx) : null,
+          direction: dir,
+          minPosition: entryDx?.minPosition || null,
+          heightMm: H ?? null,
+          notes: entryDx?.notes || '',
+          result: null,
+        });
+        continue;
+      }
+      const result = computeWallPlumb(dx, H);
       out.push({
         n,
         measureId: `pro_wall_${n}_plumb_delta_x`,
         source: 'pro',
-        recorded: dx != null,
-        complete: false,
-        deltaXMm: dx ?? null,
+        recorded: true,
+        complete: true,
+        deltaXMm: dx,
         signedDeltaZMm: signedOf(dx, dir),
-        maxMagnitudeMm: dx != null ? maxMagOf(entryDx, dx) : null,
+        maxMagnitudeMm: maxMagOf(entryDx, dx),
         direction: dir,
         minPosition: entryDx?.minPosition || null,
-        heightMm: H ?? null,
+        heightMm: H,
         notes: entryDx?.notes || '',
-        result: null,
+        result,
       });
-      continue;
     }
-    const result = computeWallPlumb(dx, H);
-    out.push({
-      n,
-      measureId: `pro_wall_${n}_plumb_delta_x`,
-      source: 'pro',
-      recorded: true,
-      complete: true,
-      deltaXMm: dx,
-      signedDeltaZMm: signedOf(dx, dir),
-      maxMagnitudeMm: maxMagOf(entryDx, dx),
-      direction: dir,
-      minPosition: entryDx?.minPosition || null,
-      heightMm: H,
-      notes: entryDx?.notes || '',
-      result,
-    });
   }
+  if (!includeTargetPlumbs) return out;
   let targetIdx = 0;
   for (const id of Object.keys(measures || {}).sort()) {
     const tm = String(id).match(/^target_([A-Za-z0-9_-]+)(?:::|_)plumb$/);

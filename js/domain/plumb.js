@@ -108,11 +108,27 @@ export function evaluatePlumbPublication(measure, opts = {}) {
     typeof measure?.asBuiltMm === 'number' && Number.isFinite(measure.asBuiltMm)
       ? measure.asBuiltMm
       : null;
-  const absDx = dx != null ? Math.abs(dx) : null;
+  const observedMags = [
+    measure?.reading1,
+    measure?.reading2,
+    measure?.reading3,
+    measure?.maxMm,
+    measure?.minMm,
+    measure?.asBuiltMm,
+  ]
+    .filter((v) => typeof v === 'number' && Number.isFinite(v))
+    .map((v) => Math.abs(/** @type {number} */ (v)));
+  const maxMag = observedMags.length ? Math.max(...observedMags) : null;
   const heightMm = resolveEffectivePlumbSpanMm(measure, opts);
   const result = dx != null && heightMm != null ? computeWallPlumb(dx, heightMm) : null;
-  const exceedsAbs = absDx != null && absDx > WALL_PLUMB_LIMIT_ABS_MM;
-  const outOfRange = exceedsAbs || Boolean(result?.exceedsMmPerM) || Boolean(result?.exceedsAbs);
+  const maxRateResult =
+    maxMag != null && heightMm != null ? computeWallPlumb(maxMag, heightMm) : null;
+  const exceedsAbs = maxMag != null && maxMag > WALL_PLUMB_LIMIT_ABS_MM;
+  const outOfRange =
+    exceedsAbs ||
+    Boolean(result?.exceedsMmPerM) ||
+    Boolean(result?.exceedsAbs) ||
+    Boolean(maxRateResult?.exceedsMmPerM);
   /** @type {string|null} */
   let statusLabel = null;
   if (!provenanceOk) statusLabel = 'Conferir proveniência';
@@ -222,10 +238,34 @@ export function computeWallPlumb(deltaXMm, heightMm) {
  * @param {number|string} h2Mm
  * @param {number|string} lengthMm
  */
+export const MIN_FLOOR_LEVEL_SPAN_MM = 50;
+
 export function computeFloorLevelness(h1Mm, h2Mm, lengthMm) {
   const r = computeSlope(h1Mm, h2Mm, lengthMm);
   if (!r.ok)
     return { ...r, exceedsTransverse: false, exceedsLongitudinal: false, abruptClass: null };
+  if (r.lengthMm < MIN_FLOOR_LEVEL_SPAN_MM) {
+    return {
+      ok: false,
+      reason: `Distância horizontal L entre os pontos de piso deve ser ≥ ${MIN_FLOOR_LEVEL_SPAN_MM} mm.`,
+      h1Mm: null,
+      h2Mm: null,
+      lengthMm: null,
+      deltaHMm: null,
+      percent: null,
+      ratioX: null,
+      ratioLabel: null,
+      degrees: null,
+      mmPerM: null,
+      whichHigher: null,
+      isLevel: false,
+      isNotable: false,
+      isHigh: false,
+      exceedsTransverse: false,
+      exceedsLongitudinal: false,
+      abruptClass: null,
+    };
+  }
   const abruptClass =
     r.deltaHMm <= FLOOR_ABRUPT_OK_MM
       ? 'ok_sem_tratamento'

@@ -726,6 +726,14 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
             .unwrap_or("unknown");
 
         let prefix = format!("target_{id}::");
+        let mounting = pobj
+            .get("mounting")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        let has_intervention = pobj
+            .get("intervention")
+            .and_then(Value::as_object)
+            .is_some_and(|m| !m.is_empty());
         let has_proj_evidence = if is_whole {
             has_room_evidence
         } else {
@@ -733,9 +741,20 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
                 m.iter().any(|(k, v)| {
                     k.starts_with(&prefix)
                         && (v.get("asBuiltMm").is_some_and(|x| !x.is_null())
-                            || v.get("notApplicable").and_then(Value::as_bool) == Some(true))
+                            || v.get("notApplicable").and_then(Value::as_bool) == Some(true)
+                            || v.get("pointFunction")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| !s.trim().is_empty())
+                            || v.get("notes")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| !s.trim().is_empty())
+                            || v.get("status").and_then(Value::as_str).is_some_and(|s| {
+                                matches!(s, "ok" | "absent" | "unmeasured" | "recollect" | "later")
+                            }))
                 })
             }) || ceiling != "unknown"
+                || mounting != "unknown"
+                || has_intervention
         };
 
         let raw_status = pobj.get("status").and_then(Value::as_str).unwrap_or("");
@@ -926,27 +945,82 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
             .and_then(Value::as_bool)
             .unwrap_or(false)
             || mobj.get("status").and_then(Value::as_str) == Some("absent");
+        let raw_status = mobj.get("status").and_then(Value::as_str).unwrap_or("");
+        let needs_recollect = mobj
+            .get("needsRecollect")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || raw_status == "recollect";
+        let is_uncollected_status = matches!(raw_status, "unmeasured" | "later") || needs_recollect;
         if na {
             mobj.insert("notApplicable".into(), json!(true));
             mobj.insert("status".into(), json!("absent"));
             mobj.insert("face".into(), Value::Null);
-            mobj.insert("asBuiltMm".into(), Value::Null);
-            mobj.insert("safeMm".into(), Value::Null);
-            mobj.insert("finalMm".into(), Value::Null);
+            for clear_key in [
+                "reading1",
+                "reading2",
+                "reading3",
+                "minMm",
+                "maxMm",
+                "meanMm",
+                "medianMm",
+                "spreadMm",
+                "asBuiltMm",
+                "safeMm",
+                "finalMm",
+                "adoptedValueMm",
+                "adoptionMethod",
+                "adoptionReason",
+                "alertAcknowledgedSignature",
+                "alertAcknowledgedAt",
+            ] {
+                if mobj.contains_key(clear_key)
+                    || matches!(
+                        clear_key,
+                        "asBuiltMm" | "safeMm" | "finalMm" | "adoptedValueMm"
+                    )
+                {
+                    mobj.insert(clear_key.into(), Value::Null);
+                }
+            }
+            mobj.insert("needsRecollect".into(), json!(false));
+        } else if is_uncollected_status {
+            for clear_key in ["asBuiltMm", "safeMm", "finalMm", "adoptedValueMm"] {
+                mobj.insert(clear_key.into(), Value::Null);
+            }
         } else if let Some(as_built) = mobj.get("asBuiltMm").and_then(Value::as_f64) {
             if mobj.get("finalMm").is_none_or(Value::is_null) {
                 mobj.insert("finalMm".into(), json!(as_built));
             }
-            let min_mm = mobj
-                .get("minMm")
-                .and_then(Value::as_f64)
-                .unwrap_or(as_built);
-            let cur_safe = mobj.get("safeMm").and_then(Value::as_f64);
-            let capped = match cur_safe {
-                Some(s) => s.min(min_mm).min(as_built),
-                None => min_mm.min(as_built),
-            };
-            mobj.insert("safeMm".into(), json!(round_tenth_mm(capped)));
+            if is_signed_measure_id(&mkey) {
+                let cur_safe = mobj
+                    .get("safeMm")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(as_built);
+                mobj.insert("safeMm".into(), json!(round_tenth_mm(cur_safe)));
+            } else if is_obstacle_extent_measure_id(&mkey) {
+                let max_mm = mobj
+                    .get("maxMm")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(as_built);
+                let cur_safe = mobj.get("safeMm").and_then(Value::as_f64);
+                let conservative = match cur_safe {
+                    Some(s) => s.max(max_mm).max(as_built),
+                    None => max_mm.max(as_built),
+                };
+                mobj.insert("safeMm".into(), json!(round_tenth_mm(conservative)));
+            } else {
+                let min_mm = mobj
+                    .get("minMm")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(as_built);
+                let cur_safe = mobj.get("safeMm").and_then(Value::as_f64);
+                let capped = match cur_safe {
+                    Some(s) => s.min(min_mm).min(as_built),
+                    None => min_mm.min(as_built),
+                };
+                mobj.insert("safeMm".into(), json!(round_tenth_mm(capped)));
+            }
         }
 
         mobj.insert(
@@ -1536,6 +1610,56 @@ pub fn entry_from_session(session: &Value) -> Value {
     Value::Object(out)
 }
 
+fn is_signed_measure_id(id: &str) -> bool {
+    let field = id.split("::").last().unwrap_or(id);
+    field == "plumb"
+        || field.ends_with("_plumb")
+        || field.ends_with("_delta_x")
+        || field.ends_with("_plumb_delta")
+        || field.starts_with("flatness_")
+        || field == "surface_regularity"
+        || field == "support_level"
+}
+
+fn is_obstacle_extent_measure_id(id: &str) -> bool {
+    let field = id.split("::").last().unwrap_or(id);
+    if field.starts_with("baseboard_")
+        || field.contains("_baseboard_")
+        || field.starts_with("obstacle_")
+            && matches!(
+                field.rsplit('_').next().unwrap_or(""),
+                "width" | "height" | "depth" | "projection"
+            )
+        || field.ends_with("_plate")
+        || field.ends_with("_plate_height")
+    {
+        return true;
+    }
+    if (field.starts_with("bowl_")
+        || field.starts_with("trap_")
+        || field.starts_with("pipe_")
+        || field.starts_with("support_"))
+        && (field.ends_with("_width") || field.ends_with("_depth"))
+    {
+        return true;
+    }
+    if id.starts_with("pillar_") && (id.ends_with("_width") || id.ends_with("_depth")) {
+        return true;
+    }
+    if id.starts_with("pro_pillar_")
+        || id.starts_with("pro_beam_")
+        || id.starts_with("pro_shaft_")
+        || id.starts_with("pro_ac_unit_")
+        || id.starts_with("pro_electrical_panel_")
+    {
+        return id.ends_with("_width") || id.ends_with("_height") || id.ends_with("_depth");
+    }
+    if id.contains("ceiling_drop") && (id.ends_with("_depth") || id.ends_with("_projection")) {
+        return true;
+    }
+    false
+}
+
 pub fn lean_mirror_session(session: &Value) -> Value {
     let Some(mut obj) = session.as_object().cloned() else {
         return session.clone();
@@ -1547,6 +1671,24 @@ pub fn lean_mirror_session(session: &Value) -> Value {
         for mval in measures.values_mut() {
             if let Some(mobj) = mval.as_object_mut() {
                 mobj.insert("attachments".into(), json!([]));
+            }
+        }
+    }
+    if let Some(conflicts) = obj
+        .get_mut("measureConflicts")
+        .and_then(Value::as_object_mut)
+    {
+        for cval in conflicts.values_mut() {
+            if let Some(variants) = cval
+                .as_object_mut()
+                .and_then(|c| c.get_mut("variants"))
+                .and_then(Value::as_array_mut)
+            {
+                for variant in variants.iter_mut() {
+                    if let Some(vobj) = variant.as_object_mut() {
+                        vobj.insert("attachments".into(), json!([]));
+                    }
+                }
             }
         }
     }
@@ -1817,6 +1959,87 @@ mod tests {
                 .unwrap()
                 .len(),
             1
+        );
+    }
+
+    #[test]
+    fn hydrate_preserves_obstacle_max_and_signed_plumb_and_cleans_na_uncollected() {
+        let raw = json!({
+            "id": "sess_v225_parity",
+            "surveyProjects": [
+                {
+                    "id": "p_curtain",
+                    "name": "Cortina Sala",
+                    "kind": "curtain",
+                    "archived": false,
+                    "mounting": "ceiling"
+                }
+            ],
+            "measures": {
+                "target_p_curtain::obstacle_1_depth": {
+                    "reading1": 40,
+                    "reading2": 45,
+                    "reading3": 42,
+                    "minMm": 40,
+                    "maxMm": 45,
+                    "asBuiltMm": 42,
+                    "safeMm": 45,
+                    "status": "ok"
+                },
+                "target_p_curtain::plumb": {
+                    "reading1": -8,
+                    "reading2": -6,
+                    "reading3": -7,
+                    "minMm": -8,
+                    "maxMm": -6,
+                    "asBuiltMm": -7,
+                    "safeMm": -7,
+                    "status": "ok"
+                },
+                "target_p_curtain::baseboard_height": {
+                    "reading1": 70,
+                    "minMm": 70,
+                    "asBuiltMm": 70,
+                    "notApplicable": true,
+                    "status": "absent",
+                    "alertAcknowledgedSignature": "sig_old"
+                },
+                "target_p_curtain::width_1": {
+                    "asBuiltMm": 1800,
+                    "safeMm": 1798,
+                    "status": "later"
+                }
+            },
+            "measureConflicts": {
+                "target_p_curtain::width_2": {
+                    "variants": [
+                        {
+                            "asBuiltMm": 1800,
+                            "attachments": [{"id": "att_c1", "dataUrl": "data:image/png;base64,AAAA"}]
+                        }
+                    ]
+                }
+            }
+        });
+        let hydrated = hydrate_session(&raw).unwrap();
+        let m = hydrated["measures"].as_object().unwrap();
+        assert_eq!(
+            m["target_p_curtain::obstacle_1_depth"]["safeMm"],
+            json!(45.0)
+        );
+        assert_eq!(m["target_p_curtain::plumb"]["safeMm"], json!(-7.0));
+        assert!(m["target_p_curtain::baseboard_height"]["reading1"].is_null());
+        assert!(m["target_p_curtain::baseboard_height"]["alertAcknowledgedSignature"].is_null());
+        assert!(m["target_p_curtain::width_1"]["asBuiltMm"].is_null());
+        assert!(m["target_p_curtain::width_1"]["safeMm"].is_null());
+        let projs = list_survey_projects(&hydrated, false);
+        assert_eq!(projs.len(), 1);
+        assert_eq!(projs[0]["status"], json!("in_progress"));
+
+        let lean = lean_mirror_session(&hydrated);
+        assert_eq!(
+            lean["measureConflicts"]["target_p_curtain::width_2"]["variants"][0]["attachments"],
+            json!([])
         );
     }
 }

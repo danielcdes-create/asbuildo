@@ -69,7 +69,19 @@ export function catalogFaceMeasureId(measureId) {
 }
 
 export function faceAppliesToMeasure(measureId) {
-  const id = catalogFaceMeasureId(measureId);
+  const rawId = String(measureId || '');
+  const focusedMatch = rawId.match(/^target_[a-zA-Z0-9_-]+(?:::|_)(.+)$/);
+  if (focusedMatch) {
+    const field = focusedMatch[1];
+    return (
+      /^(?:width|depth)_[123]$/.test(field) ||
+      /^back_depth_(?:lower|upper)_(?:left|center|right)$/.test(field) ||
+      /^recess_(?:length|width|depth)_[123]$/.test(field) ||
+      /^diagonal_[ab]$/.test(field) ||
+      /^opening_\d+_(?:width|height)$/.test(field)
+    );
+  }
+  const id = catalogFaceMeasureId(rawId);
   if (!id) return false;
 
   // Explicitamente sem face

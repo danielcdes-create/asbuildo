@@ -134,7 +134,7 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   bounds.width = bounds.maxX - bounds.minX;
   bounds.height = bounds.maxY - bounds.minY;
   const titleH = 48;
-  const pad = 36;
+  const pad = 44;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ x, /** @type {number} */ y) => toSvg({ x, y }, shiftedT);
@@ -263,7 +263,11 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
           (opts.interactive
             ? ' tabindex="0" role="button" aria-label="Abrir coleta de ' + escapeXml(o.label) + '"'
             : '') +
-          '><circle class="pev-point" cx="' +
+          '>' +
+          (opts.interactive
+            ? `<rect x="${(at.x - 44).toFixed(1)}" y="${(at.y - 44).toFixed(1)}" width="88" height="88" fill="transparent"/>`
+            : '') +
+          '<circle class="pev-point" cx="' +
           at.x.toFixed(1) +
           '" cy="' +
           at.y.toFixed(1) +
@@ -286,7 +290,14 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
       const color = drawingColor(o.typeId, opts.theme);
       const w = (o.x1 - o.x0) * shiftedT.scale;
       const h = (o.y1 - o.y0) * shiftedT.scale;
-      return `<g data-elevation-element="${escapeXml(o.id)}" ${opts.interactive ? `tabindex="0" role="button" aria-label="Abrir coleta de ${escapeXml(o.label)}"` : ''}><rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="pev-opening" style="stroke:${color};${o.issues.length ? 'stroke-dasharray:5 3;' : ''}"><title>${escapeXml(o.label)} — ${escapeXml(o.details.join('; '))}</title></rect><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">${model.items.indexOf(o) + 1}${o.issues.length ? ' !' : ''}</text></g>`;
+      const hitW = Math.max(w, 88);
+      const hitH = Math.max(h, 88);
+      const hitX = top.x + w / 2 - hitW / 2;
+      const hitY = top.y + h / 2 - hitH / 2;
+      const hitRect = opts.interactive
+        ? `<rect x="${hitX.toFixed(1)}" y="${hitY.toFixed(1)}" width="${hitW.toFixed(1)}" height="${hitH.toFixed(1)}" fill="transparent"/>`
+        : '';
+      return `<g data-elevation-element="${escapeXml(o.id)}" ${opts.interactive ? `tabindex="0" role="button" aria-label="Abrir coleta de ${escapeXml(o.label)}"` : ''}>${hitRect}<rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="pev-opening" style="stroke:${color};${o.issues.length ? 'stroke-dasharray:5 3;' : ''}"><title>${escapeXml(o.label)} — ${escapeXml(o.details.join('; '))}</title></rect><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">${model.items.indexOf(o) + 1}${o.issues.length ? ' !' : ''}</text></g>`;
     });
   let dropMark = '';
   if (drop) {
@@ -373,7 +384,7 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
       const base = P(0, 0);
       const top = P(Math.min(lengthMm, Math.abs(deltaMm) * PLUMB_AMPLIFY), refHeightMm);
       plumbMark = `<line x1="${base.x.toFixed(1)}" y1="${base.y.toFixed(1)}" x2="${top.x.toFixed(1)}" y2="${top.y.toFixed(1)}" class="pev-plumb"/>
-  <text x="${top.x.toFixed(1)}" y="${(top.y - 6).toFixed(1)}" class="pev-plumb-label">Δx ${escapeXml(fmtMm(deltaMm))} (${PLUMB_AMPLIFY}× ampliado)</text>`;
+  <text x="${top.x.toFixed(1)}" y="${(top.y - 6).toFixed(1)}" class="pev-plumb-label">Delta x ${escapeXml(fmtMm(deltaMm))} (${PLUMB_AMPLIFY}× ampliado)</text>`;
     }
   }
 
@@ -393,8 +404,8 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">Parede ${wallItem.order} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
   <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de frente · interior · X → · Y ↑</text>
   <circle cx="${P(0, 0).x}" cy="${P(0, 0).y}" r="3" fill="${pal.title}"/>
-  <text x="${P(0, 0).x}" y="${P(0, 0).y + 15}" text-anchor="start" fill="${pal.title}" font-size="10">0 · esquerda / piso</text>
-  <text x="${P(lengthMm, 0).x}" y="${P(lengthMm, 0).y + 15}" text-anchor="end" fill="${pal.title}" font-size="10">direita</text>
+  <text x="${P(0, 0).x}" y="${P(0, 0).y + 26}" text-anchor="start" fill="${pal.title}" font-size="10">0 · esquerda / piso</text>
+  <text x="${P(lengthMm, 0).x}" y="${P(lengthMm, 0).y + (P(lengthMm, 0).x - P(0, 0).x < 165 ? 38 : 26)}" text-anchor="end" fill="${pal.title}" font-size="10">direita</text>
   <polygon class="pev-wall" points="${outline}"/>
   ${surfaceContextLabels(
     'front',
@@ -632,6 +643,11 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
         : '';
     return `${pt.label}${pt.functionLabel ? ` · ${pt.functionLabel}` : ''} · X ${fmtDetail(pt.xMm)} / Y ${fmtDetail(pt.yMm)} mm${size}`;
   });
+  const p00 = P(0, 0);
+  const pW0 = P(wBot, 0);
+  const p0H = P(0, heightMm);
+  const pWH = P(wBot, heightMm);
+  const wallCenter = P(wBot / 2, heightMm / 2);
   const elecSvg = sortedForCallouts
     .map((pt, idx) => {
       const c = P(pt.xMm, pt.yMm);
@@ -645,22 +661,25 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
               return `<rect x="${(c.x - w / 2).toFixed(1)}" y="${(c.y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/>`;
             })()
           : `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="6" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/><line x1="${(c.x - 8).toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${(c.x + 8).toFixed(1)}" y2="${c.y.toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/><line x1="${c.x.toFixed(1)}" y1="${(c.y - 8).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(c.y + 8).toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/>`;
-      const labelY = c.y - (idx % 2 === 0 ? 13 : 26);
-      const leader = `<line x1="${c.x.toFixed(1)}" y1="${(c.y - 5).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(labelY + 2).toFixed(1)}" stroke="${elecColor}" stroke-width="1"/>`;
+      const upDist = idx % 2 === 0 ? 14 : 26;
+      const downDist = idx % 2 === 0 ? 18 : 30;
+      const flipDown = c.y - upDist < p0H.y + 8;
+      let labelY = flipDown ? c.y + downDist : c.y - upDist;
+      if (Math.abs(c.x - wallCenter.x) < 34 && Math.abs(labelY - wallCenter.y) < 14) {
+        labelY += labelY <= wallCenter.y ? -15 : 15;
+      }
+      const leaderY1 = flipDown ? c.y + 5 : c.y - 5;
+      const leaderY2 = flipDown ? labelY - 8 : labelY + 2;
+      const leader = `<line x1="${c.x.toFixed(1)}" y1="${leaderY1.toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${leaderY2.toFixed(1)}" stroke="${elecColor}" stroke-width="1"/>`;
       const stepAttr = pt.stepId ? ` data-step-id="${escapeXml(pt.stepId)}"` : '';
       return `<g data-front-electrical="${pt.index}"${stepAttr}><title>${escapeXml(electricalDetails[idx])}</title>${shape}${leader}<text x="${c.x.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${pal.title}" stroke="${pal.bg}" stroke-width="3" paint-order="stroke fill" font-size="10" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(pt.label)}</text></g>`;
     })
     .join('');
-
-  const p00 = P(0, 0);
-  const pW0 = P(wBot, 0);
-  const p0H = P(0, heightMm);
-  const pWH = P(wBot, heightMm);
   const dimLines = [
     svgDimLineH(
       p00.x,
       pW0.x,
-      p00.y + 28,
+      p00.y + 36,
       `L mín. ${fmtMm(lengthMm)}`,
       dimStroke,
       pal.title,
@@ -714,8 +733,8 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const datumSvg = `<g class="pev-datum" transform="translate(${p00.x.toFixed(1)}, ${p00.y.toFixed(1)})">
     <circle r="3.5" fill="${pal.plumb}"/>
     <path d="M0,-20 V0 H20 M-2.5,-16.5 L0,-20 L2.5,-16.5 M16.5,-2.5 L20,0 L16.5,2.5" fill="none" stroke="${pal.plumb}" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="4" y="-12" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">+Y</text>
-    <text x="14" y="-3" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">+X</text>
+    <text x="5" y="-15" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">+Y</text>
+    <text x="23" y="3" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">+X</text>
     <title>${escapeXml(datumOriginLabel)}</title>
   </g>`;
 
@@ -789,7 +808,7 @@ export function generateCatalogProfileSvg(env, opts = {}) {
     height: heightMm,
   };
   const titleH = 48;
-  const pad = 36;
+  const pad = 44;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ z, /** @type {number} */ y) => toSvg({ x: z, y }, shiftedT);
@@ -900,7 +919,7 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
   const viewZ = Math.max(maxZ, 120);
   const bounds = { minX: 0, minY: 0, maxX: viewZ, maxY: heightMm, width: viewZ, height: heightMm };
   const titleH = 48;
-  const pad = 36;
+  const pad = 44;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ z, /** @type {number} */ y) => toSvg({ x: z, y }, shiftedT);

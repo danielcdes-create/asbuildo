@@ -4,6 +4,24 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.5] - 2026-12-06
+
+### Fixed
+- **Fonte única de verdade, paridade das 6 tipologias e isolamento multi-projeto (`P0-01`..`P0-07`, `P1-01`..`P1-06`, `P1-08`..`P1-09`, `P2-01`..`P2-06`, `P3-01`):**
+  - **Paridade das 6 tipologias (`room`, `wall`, `niche`, `sink`, `curtain`, `blind`):** unificados `LINING_HEIGHT_STATIONS` e `STONE_UNDERSIDE_STATIONS` em `openingControl.js`/`geometricIntelligence.js` (destravando envelope vertical e aprovação em `sink`), integrado `criticalTreatmentSize` e travas de `mounting`/`ceiling` em `curtain`/`blind`, habilitado `approveSessionForFabrication` em `room` (`defaultMeasureStepsForReadiness` + guarda `envelopes.applicable`) e agrupado `obstacle_N_left`/`bottom`/`projection` em `listInterferencesFromSession` (destravando aprovação de projetos focados com `obstacleCount >= 1`).
+  - **Isolamento estrito entre projetos do mesmo cômodo:** isolado `docRevisionState` (`surveyRevision`, `documentStatus`, `technicalReviewStatus`, `fabricationApproval`, `frozenRevisionId`, `frozenSnapshot`, `documentRevisions`) por projeto em `surveyProjects.js`/`surveyDocument.js`, congelado formalmente `documentStatus: 'frozen'` na aprovação de fabricação, eliminado salto duplo `v1 -> v3` em `reopenSurveyRevision` e escopadas `planningZones`, `collectRuleResults`, `listInterferences`, `listWallPlumbResults` e `listOpeningSquareProofs` pelo projeto ativo.
+  - **Consistência metrológica e separação `Pendências` vs. `Alertas`:** `setMeasureInstrument` recalcula `finalizeTriple` ao trocar o instrumento quando as 3 leituras existem (preservando `DG08` em `evaluateRepeatRule`); itens obrigatórios bloqueantes (`recollect`, `unmeasured`, `conflict`) permanecem exclusivamente em `listReviewPendencies`; `auditAndRepairSession` preserva `status: 'ok'` em etapas não numéricas (`recordStepNote`), enquanto `addStepAttachment` não promove etapas numéricas `'pending'`; `exportCadBimJson` higieniza `readings_mm`/`station_mm` em itens não coletados (`later`/`absent`).
+- **Reconciliação 3-vias de tombstones e ciclo de vida de UI/Feedback (`P0-08`, `P1-10`..`P1-11`, `P2-07`):**
+  - **Álgebra direcional de tombstones (`reconcileSessionRevision` + `libraryController.persist`):** corrigida a reconciliação 3-vias (`inLocal || (!inBase && inRemote)`) para honrar `Desfazer` local em inclinações (`slopeRemovedIds`), zonas de projeto (`planningZoneRemovedIds`), painéis de teto (`ceilingPanelRemovedIds`), itens Pro (`proSequenceRemovedIds`) e projetos (`surveyProjectRemovedIds`) sem ressuscitar réplicas obsoletas na nuvem.
+  - **Feedback e limpeza entre projetos/telas:** corrigida exibição de `#copy-msg` ao baixar pacote ZIP pós-troca de projeto, reset completo de filtros/rascunhos/`closePhotoOverlayEditors()` ao alternar projeto no mesmo cômodo, sincronização automática de `#panel-settings` em import/sync/wipe e adição de `pushSessionSnapshot` + toast `"Desfazer"` na remoção de inclinações e zonas.
+- **Qualidade visual de SVGs/PDF, temas (`Escuro`/`Claro`/`Modo sol`) e ergonomia mobile `320px`/`390px`/`1440px` (`P1-12`..`P1-14`, `P2-08`..`P2-10`):**
+  - Eliminadas todas as colisões de rótulos SVG nas vistas frontal/perfil (`"0 · esquerda / piso"`, `"L mín."`, `"E1"`, `"+Y"`/`"+X"` e `Delta x`), omitida dinamicamente a coluna derivada `Delta` quando `hasAnyDesignMm === false` no PDF, reorganizada `.app-topbar` em `320×844` (`0` overflow horizontal), corrigidos contrastes AA em `Claro`/`Modo sol` (incluindo `color-scheme: dark` em `:root` e seletor `button.secondary:not([aria-checked='true'])...`) e padronizados alvos interativos `>= 44×44 px` sem afetar `.sr-only`/`.sr-only-action`.
+- **Paridade Rust (`asbuildo-core` / `asbuildo-server`), MongoDB DDL v7 e Android (`P1-07`, `P1-16`, `P2-11`..`P2-12`, `P3-02`..`P3-03`):**
+  - Alinhados `hydrate_session`, `normalize_survey_projects` e `lean_mirror_session` (`measureConflicts` variants) em `crates/asbuildo-core/src/session.rs`, incluído `js/themeBoot.js` em `asbuildo-server/src/services/pwa_builder.rs`, espelhados os campos opcionais de `surveyProjectSchema` entre `scripts/ensure-mongo.mjs` e `asbuildo-server/src/mongo_docs.rs`, e limpa `SharedPreferences("asbuildo_ui_prefs")` em `AsbuildoAndroidBridge.clearPrivateCaches()`.
+
+### Added
+- Suítes permanentes de regressão matricial cobrindo as 6 tipologias × todos os formatos de exportação (`test/v225-definitive-audit.test.js`) e `320px`/`390px`/`1440px` × `Escuro`/`Claro`/`Modo sol` × `pt-BR`/`en-US` + SVGs/PDF/Undo em Playwright (`test/v225-definitive-audit-browser.test.js`).
+
 ## [2.2.4] - 2026-12-05
 
 ### Added

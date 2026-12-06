@@ -1790,6 +1790,7 @@ export function createLibraryUi(api, opts = {}) {
             showStorageError(saved?.error || 'Não foi possível salvar.');
             return;
           }
+          closePhotoAnnotator();
         } else {
           const saved = ctx.storage.upsertSessionInLibrary(next);
           if (!saved.ok) {

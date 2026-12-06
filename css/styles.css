@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --pro-scroll-offset: 0px;
   --app-topbar-height: 88px;
   --panel: var(--surface);
@@ -49,9 +50,14 @@
   left: 0.75rem;
   top: 0.5rem;
   z-index: 100;
-  padding: 0.4rem 0.7rem;
-  background: var(--accent);
-  color: #0f1419;
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+  font-weight: 600;
   border-radius: 8px;
   transform: translateY(-150%);
   pointer-events: none;
@@ -65,6 +71,8 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   margin: -1px;
   overflow: hidden;
@@ -372,28 +380,53 @@ main#app-main > section.card:not(.hidden):not([hidden]) {
   .app-topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    align-items: center;
     gap: 0.35rem 0.5rem;
   }
 
   .app-topbar-main {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.15rem 0.4rem;
+    display: contents;
+  }
+
+  .app-topbar-brand {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    align-self: center;
+    min-height: 44px;
+  }
+
+  .app-topbar-actions {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
   }
 
   .app-topbar-context {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
     max-width: none;
     min-height: 44px;
   }
 
+  .app-topbar-progress {
+    grid-column: 1;
+    grid-row: 3;
+    align-self: center;
+  }
+
   .app-topbar-save {
+    grid-column: 2;
+    grid-row: 3;
     justify-self: end;
     align-self: center;
   }
 
   .app-topbar-stages {
     grid-column: 1 / -1;
+    grid-row: 4;
     gap: 0.35rem;
   }
 
@@ -464,7 +497,8 @@ main#app-main > section.card:not(.hidden):not([hidden]) {
 
 .standards-chip-btn {
   margin: 0 !important;
-  padding: 0.4rem 0.75rem;
+  min-height: 44px;
+  padding: 0.45rem 0.85rem;
   font-size: 0.82rem;
 }
 
@@ -760,6 +794,8 @@ button,
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
+  min-width: 44px;
+  min-height: 44px;
   border: none;
   border-radius: 8px;
   padding: 0.7rem 1.1rem;
@@ -839,15 +875,6 @@ button.danger {
 }
 
 .measure-na-row .info-tip-btn {
-  margin: 0;
-  flex: 0 0 1.75rem;
-  width: 1.75rem;
-  height: 1.75rem;
-  min-width: 1.75rem;
-  min-height: 0;
-  max-height: 1.75rem;
-  padding: 0;
-  aspect-ratio: 1;
   align-self: center;
 }
 
@@ -1130,9 +1157,9 @@ button.danger {
   height: 24px;
   padding: 0 0.35rem;
   border-radius: 999px;
-  background: rgba(15, 20, 25, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: var(--accent);
+  background: rgba(15, 20, 25, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
   font-size: 0.72rem;
   font-weight: 700;
   display: inline-flex;
@@ -1147,9 +1174,6 @@ button.danger {
   right: 0;
   z-index: 2;
   margin: 0;
-  /* Alvo de toque real ≥44x44px ancorado dentro do canto da miniatura, com
-     selo circular de 24x24px em ::before (simétrico ao índice 1 no canto oposto)
-     para não transbordar nem ser cortado por contêineres. */
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1157,43 +1181,27 @@ button.danger {
   height: 44px;
   min-width: 44px;
   min-height: 44px;
-  padding: 4px 4px 16px 16px;
+  padding: 0;
   box-sizing: border-box;
-  font-size: 0.95rem;
-  font-weight: 600;
-  line-height: 1;
-  border-radius: 0 8px 0 12px;
-  background: transparent;
-  color: #fff;
-  border: 0;
-}
-
-.wide-photo-remove::before {
-  content: '';
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 24px;
-  height: 24px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 4px 4px 16px 16px;
+  background-clip: padding-box;
+  background-color: rgba(15, 20, 25, 0.88);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26);
   border-radius: 999px;
-  background: rgba(15, 20, 25, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  z-index: -1;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.wide-photo-remove:hover::before,
-.wide-photo-remove:focus-visible::before {
-  background: var(--danger);
-  border-color: var(--danger);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  cursor: pointer;
 }
 
 .wide-photo-remove:hover,
 .wide-photo-remove:focus-visible {
-  background: transparent;
-  color: #1a1010;
+  background-color: #b91c1c;
+  box-shadow: inset 0 0 0 1px #fca5a5;
+  color: #ffffff;
 }
 
 .ai-clarified-thumb {
@@ -1874,9 +1882,9 @@ body:has(.pro-action-bar:not(.hidden):not([hidden])) #panel-guide:not(.hidden) {
 
 .btn-step-understand {
   margin: 0.35rem 0 0.5rem !important;
-  padding: 0.4rem 0.7rem;
+  padding: 0.45rem 0.75rem;
   font-size: 0.82rem;
-  min-height: 2.5rem;
+  min-height: 44px;
 }
 
 .step-didactic-extra.hidden {
@@ -1969,8 +1977,8 @@ body.sun-mode .app-topbar {
   background: var(--card);
 }
 
-html[data-theme='light'] button.secondary,
-body.sun-mode button.secondary {
+html[data-theme='light'] button.secondary:not([aria-checked='true']):not([aria-pressed='true']):not(.is-active),
+body.sun-mode button.secondary:not([aria-checked='true']):not([aria-pressed='true']):not(.is-active) {
   color: var(--text);
 }
 
@@ -2025,8 +2033,8 @@ body.sun-mode .pro-item-remove-opening {
 html[data-theme='light'] button.info-tip-btn[aria-expanded='true'],
 body.sun-mode button.info-tip-btn[aria-expanded='true'] {
   color: var(--btn-primary-fg);
-  background: var(--accent-fill);
-  border-color: var(--accent-fill);
+  background-color: var(--accent-fill);
+  box-shadow: inset 0 0 0 1px var(--accent-fill);
 }
 
 html[data-theme='light'] .pro-chip-edit,
@@ -2133,6 +2141,8 @@ body.sun-mode .pro-chip-edit {
   position: absolute;
   width: 1px;
   height: 1px;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   margin: -1px;
   overflow: hidden;
@@ -2522,19 +2532,21 @@ button.info-tip-btn {
   justify-content: center;
   position: relative;
   box-sizing: border-box;
-  width: 1.75rem !important;
-  height: 1.75rem !important;
-  min-width: 1.75rem !important;
-  min-height: 0 !important;
-  max-height: 1.75rem !important;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
   padding: 0 !important;
-  margin: 0 !important;
+  margin: -8px !important;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.72rem;
+  border: 8px solid transparent !important;
+  background-clip: padding-box;
+  background-color: var(--surface2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font-size: 0.74rem;
   font-weight: 700;
   font-style: italic;
   font-family: Georgia, 'Times New Roman', serif;
@@ -2542,31 +2554,22 @@ button.info-tip-btn {
   cursor: pointer;
   vertical-align: middle;
   flex-shrink: 0;
-  flex: 0 0 1.75rem;
+  flex: 0 0 44px;
   user-select: none;
 }
 
-/* Alvo de toque real ~40px mesmo com o círculo visível pequeno (44 buttons
-   no app inteiro — achado de auditoria mobile: 19px originais ficavam
-   abaixo até do mínimo WCAG 2.5.8 AA de 24px, sem chance num touchscreen). */
-.info-tip-btn::before {
-  content: '';
-  position: absolute;
-  inset: -0.4rem;
+button.info-tip-btn[aria-expanded='true'] {
+  background-color: var(--accent-fill, var(--accent));
+  box-shadow: inset 0 0 0 1px var(--accent-fill, var(--accent));
+  color: var(--btn-primary-fg, #0f1419);
 }
 
 .info-tip-btn:hover,
 .info-tip-btn:focus-visible {
   color: var(--accent);
-  border-color: var(--accent);
-  background: var(--surface2, rgba(255, 255, 255, 0.06));
+  background-color: var(--surface2, rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
   outline: none;
-}
-
-button.info-tip-btn[aria-expanded='true'] {
-  color: var(--btn-primary-fg, #0f1419);
-  background: var(--accent-fill, var(--accent));
-  border-color: var(--accent-fill, var(--accent));
 }
 
 .info-tip-panel {
@@ -2574,7 +2577,7 @@ button.info-tip-btn[aria-expanded='true'] {
   color: var(--muted);
   border-left: 3px solid var(--accent);
   padding: 0.55rem 0.75rem;
-  margin: 0.4rem 0 0.65rem;
+  margin: 0.55rem 0 0.65rem;
   background: var(--surface2, rgba(255, 255, 255, 0.03));
   border-radius: 0 8px 8px 0;
   line-height: 1.45;
@@ -2772,9 +2775,9 @@ footer {
 
 .module-qty select {
   width: auto;
-  min-width: 3.2rem;
-  min-height: 2.4rem;
-  padding: 0.35rem 0.45rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.35rem 0.5rem;
   margin: 0;
   cursor: pointer;
 }
@@ -2891,7 +2894,9 @@ footer {
 
 .multi-tab-banner-dismiss {
   margin: 0 !important;
-  padding: 0.3rem 0.7rem !important;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.45rem 0.8rem !important;
   font-size: 0.8rem !important;
   font-weight: 700;
   background: transparent;
@@ -2923,9 +2928,12 @@ footer {
 }
 
 .missing-checklist-list .checklist-go {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   cursor: pointer;
   border-radius: 6px;
-  padding: 0.2rem 0.25rem;
+  padding: 0.35rem 0.45rem;
   margin-left: -0.25rem;
 }
 
@@ -3899,26 +3907,36 @@ footer {
 
 .step-photo-thumb button {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  /* achado de auditoria mobile: 23.2px original era pequeno demais junto de
-     uma miniatura maior (também clicável) — mesmo raciocínio de
-     .wide-photo-remove */
-  width: 1.75rem;
-  height: 1.75rem;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   margin: 0;
-  border: none;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 4px 4px 16px 16px;
+  background-clip: padding-box;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
-  font-size: 0.85rem;
+  background-color: rgba(15, 20, 25, 0.88);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
   line-height: 1;
   cursor: pointer;
 }
 
-.step-photo-thumb button:hover {
-  background: var(--danger, #c0392b);
+.step-photo-thumb button:hover,
+.step-photo-thumb button:focus-visible {
+  background-color: #b91c1c;
+  color: #ffffff;
 }
 
 .step-photo-empty {
@@ -4867,6 +4885,8 @@ input.sr-only[type='text'] {
   position: absolute;
   width: 1px;
   height: 1px;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   margin: -1px;
   overflow: hidden;
@@ -6013,10 +6033,12 @@ input.sr-only[type='text'] {
 
 /* Ajuda complementar recolhida; summary funciona por toque e teclado. */
 .context-help > summary {
+  display: flex;
+  align-items: center;
   cursor: pointer;
   color: var(--muted, #9baabd);
   padding: 8px 0;
-  min-height: 24px;
+  min-height: 44px;
 }
 .context-help > summary:focus-visible {
   outline: 2px solid var(--accent, #379deb);
@@ -7087,6 +7109,7 @@ body[data-view='guided_measure'] .toast-host {
 .review-group-tab[aria-selected='true'],
 .review-group-tab.active,
 .instrument-chip[aria-pressed='true'],
+.theme-mode-btn[aria-checked='true'],
 #btn-laser-reading[aria-pressed='true'],
 .pro-action-btn:not(.secondary),
 .pro-coach-cta {
@@ -7323,7 +7346,20 @@ body.sun-mode .po-reference-note {
 .review-design-input {
   inline-size: 7ch;
   min-inline-size: 4.5rem;
+  min-height: 44px;
   font-variant-numeric: tabular-nums;
+}
+
+button.review-row-step-btn,
+button.slope-del {
+  margin: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem 0.65rem;
+  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .review-table-toolbar {

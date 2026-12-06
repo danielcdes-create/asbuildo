@@ -140,16 +140,22 @@ export function buildTechnicalDiagnostics(session, steps = null) {
   const corr = geo.correlation;
   if (corr.widths && corr.widths.stations.length >= 2 && corr.widths.totalObservedAmplitudeMm > 5) {
     const varMm = corr.widths.totalObservedAmplitudeMm;
+    const stationSpreadMm = corr.widths.spatialDiffBetweenMeansMm ?? 0;
     const minW = corr.widths.minObservedMm;
     const maxW = corr.widths.maxObservedMm;
     const sev = varMm > 20 ? 'high' : varMm > 10 ? 'medium' : 'low';
     const srcIds = corr.widths.stations.map((s) => s.measureId);
+    const isIntraOnly = stationSpreadMm <= 1;
     push({
       finding_id: 'dim_width_taper',
       category: 'dimensional_variation',
       severity: sev,
-      title: `Variação de largura entre estações (${fmtPt(varMm)} mm)`,
-      description: corr.widths.interpretationPtBr,
+      title: isIntraOnly
+        ? `Amplitude entre leituras de largura (${fmtPt(varMm)} mm)`
+        : `Variação de largura entre estações (${fmtPt(varMm)} mm)`,
+      description: isIntraOnly
+        ? `Médias uniformes entre estações, porém amplitude total observada de ${fmtPt(varMm)} mm entre leituras individuais (mín. ${fmtPt(minW)} mm, máx. ${fmtPt(maxW)} mm).`
+        : corr.widths.interpretationPtBr,
       source_measurements: srcIds,
       target_step_id: srcIds[0] || null,
       potential_impact:
@@ -168,15 +174,22 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     corr.heights.totalObservedAmplitudeMm > 5
   ) {
     const varH = corr.heights.totalObservedAmplitudeMm;
+    const stationSpreadH = corr.heights.spatialDiffBetweenMeansMm ?? 0;
     const minH = corr.heights.minObservedMm;
+    const maxH = corr.heights.maxObservedMm;
     const sev = varH > 20 ? 'high' : varH > 10 ? 'medium' : 'low';
     const srcIds = corr.heights.stations.map((s) => s.measureId);
+    const isIntraOnlyH = stationSpreadH <= 1;
     push({
       finding_id: 'dim_height_variation',
       category: 'dimensional_variation',
       severity: sev,
-      title: `Variação de altura entre estações (${fmtPt(varH)} mm)`,
-      description: corr.heights.interpretationPtBr,
+      title: isIntraOnlyH
+        ? `Amplitude entre leituras de altura (${fmtPt(varH)} mm)`
+        : `Variação de altura entre estações (${fmtPt(varH)} mm)`,
+      description: isIntraOnlyH
+        ? `Médias uniformes entre estações, porém amplitude total observada de ${fmtPt(varH)} mm entre leituras individuais (mín. ${fmtPt(minH)} mm, máx. ${fmtPt(maxH)} mm).`
+        : corr.heights.interpretationPtBr,
       source_measurements: srcIds,
       target_step_id: srcIds[0] || null,
       potential_impact:
@@ -258,7 +271,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       source_measurements: geo.plumb.items.map((p) => p.measureId),
       target_step_id: regStep?.id || null,
       potential_impact:
-        'Um desaprumo acima de 20 mm pode vir acompanhado de barriga ou concavidade local que demanda calços na montagem.',
+        'Um desaprumo a partir de 15 mm pode vir acompanhado de barriga ou concavidade local que demanda calços na montagem.',
       recommended_action:
         'Recomendação opcional de montagem: conferir regularidade com régua rígida ou prever tarugo/calços reguláveis na instalação.',
       limitations: 'Etapa opcional não coletada; não bloqueia aprovação nem fabricação.',
@@ -293,11 +306,15 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       limitations: 'Verificação opcional não bloqueante.',
     });
   } else if (corr.diagonals?.measured && corr.diagonals.outOfSquareIndication) {
+    const diagDiff = corr.diagonals.differenceMm ?? 0;
     push({
       finding_id: 'geo_out_of_square',
       category: 'geometric_deviation',
-      severity: (corr.diagonals.differenceMm ?? 0) >= 15 ? 'high' : 'medium',
-      title: `Indício de falta de esquadro: |D1 − D2| = ${fmtPt(corr.diagonals.differenceMm)} mm`,
+      severity: diagDiff >= 15 ? 'high' : 'medium',
+      title:
+        diagDiff > 5
+          ? `Indício de falta de esquadro: |D1 − D2| = ${fmtPt(diagDiff)} mm`
+          : 'Indício de contorno não retangular (variação entre lados com diagonais próximas)',
       description: corr.diagonals.notePtBr,
       source_measurements: measureSteps.filter((st) => /diagonal/.test(st.id)).map((st) => st.id),
       target_step_id: measureSteps.find((st) => /diagonal/.test(st.id))?.id || null,

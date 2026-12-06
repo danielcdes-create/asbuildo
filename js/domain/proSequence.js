@@ -768,8 +768,17 @@ export function reopenProSequence(session) {
  * }} ProWalkResult
  */
 
-/** Limite de |início + vão + trecho final − comprimento da parede|. */
+/** Limite padrão de |início + vão + trecho final − comprimento da parede|. */
 export const OPENING_WALL_RUN_MM = 15;
+
+/**
+ * Tolerância efetiva de fechamento de vão na parede-anfitriã (mínimo 15 mm, respeitando session.toleranceMm maior).
+ * @param {import('./session.js').Session|null|undefined} session
+ */
+export function openingWallRunTolMm(session) {
+  const fromSession = Number(session?.toleranceMm);
+  return Math.max(OPENING_WALL_RUN_MM, Number.isFinite(fromSession) ? fromSession : 0);
+}
 
 /** | |Σ signedTurn| − 360° | acima disto, fecho Pro fechado emite finding (X06). */
 export const PRO_TURN_SUM_TOL_DEG = 2;
@@ -831,6 +840,7 @@ export function listOpeningWallRuns(session) {
    *   ok: boolean,
    * }[]} */
   const out = [];
+  const wallRunTol = openingWallRunTolMm(session);
   for (const item of sequence) {
     if (item.kind !== 'opening') continue;
     if (item.position3d) continue;
@@ -851,6 +861,7 @@ export function listOpeningWallRuns(session) {
       widthMm,
       endOffsetMm,
       wallMm,
+      tolMm: wallRunTol,
     });
   }
   const measures = session?.measures || {};
@@ -873,6 +884,7 @@ export function listOpeningWallRuns(session) {
       widthMm,
       endOffsetMm: null,
       wallMm,
+      tolMm: wallRunTol,
     });
   }
   return out;
@@ -897,11 +909,14 @@ export function listOpeningWallRuns(session) {
  *   widthMm: number|null,
  *   endOffsetMm: number|null,
  *   wallMm: number|null,
+ *   tolMm?: number,
  * }} row
  */
 function pushOpeningHostRun(out, row) {
   if (row.widthMm == null || row.wallMm == null) return;
   const { widthMm, wallMm, offsetMm, endOffsetMm } = row;
+  const tolMm =
+    typeof row.tolMm === 'number' && Number.isFinite(row.tolMm) ? row.tolMm : OPENING_WALL_RUN_MM;
   const trio = offsetMm != null && endOffsetMm != null;
   const sumMm = trio
     ? offsetMm + widthMm + endOffsetMm
@@ -913,10 +928,9 @@ function pushOpeningHostRun(out, row) {
     : offsetMm != null
       ? offsetMm + widthMm - wallMm
       : widthMm - wallMm;
-  const widthOk = widthMm - wallMm <= OPENING_WALL_RUN_MM;
-  const offsetOk = offsetMm == null || offsetMm + widthMm - wallMm <= OPENING_WALL_RUN_MM;
-  const trioOk =
-    !trio || Math.abs(offsetMm + widthMm + endOffsetMm - wallMm) <= OPENING_WALL_RUN_MM;
+  const widthOk = widthMm - wallMm <= tolMm;
+  const offsetOk = offsetMm == null || offsetMm + widthMm - wallMm <= tolMm;
+  const trioOk = !trio || Math.abs(offsetMm + widthMm + endOffsetMm - wallMm) <= tolMm;
   out.push({
     label: row.label,
     hostLabel: row.hostLabel,
@@ -1296,6 +1310,7 @@ export function walkProSequence(session) {
       continue;
     }
     const openingWidth = openingBoxSize(op, session.measures).width;
+    const wallRunTol = openingWallRunTolMm(session);
     const warning =
       offsetMm < 0
         ? 'Deslocamento negativo — confira a leitura.'
@@ -1303,11 +1318,11 @@ export function walkProSequence(session) {
           ? `Deslocamento (${Math.round(offsetMm)} mm) maior que a parede-anfitriã (${Math.round(hostSeg.mm)} mm) — confira.`
           : openingWidth != null &&
               Number.isFinite(openingWidth) &&
-              openingWidth - hostSeg.mm > OPENING_WALL_RUN_MM
+              openingWidth - hostSeg.mm > wallRunTol
             ? `Vão (${Math.round(openingWidth)} mm) maior que a parede-anfitriã (${Math.round(hostSeg.mm)} mm) — confira.`
             : openingWidth != null &&
                 Number.isFinite(openingWidth) &&
-                offsetMm + openingWidth - hostSeg.mm > OPENING_WALL_RUN_MM
+                offsetMm + openingWidth - hostSeg.mm > wallRunTol
               ? `Início (${Math.round(offsetMm)} mm) + vão (${Math.round(openingWidth)} mm) ultrapassa a parede-anfitriã (${Math.round(hostSeg.mm)} mm) — confira.`
               : null;
     const clampedMm = Math.min(Math.max(offsetMm, 0), hostSeg.mm);

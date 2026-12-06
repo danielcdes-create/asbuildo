@@ -644,6 +644,9 @@ export function createAiHandlers(api) {
     if (removed.complete === true) {
       const auto = /** @type {HTMLInputElement|null} */ ($('ai-auto-pipeline'));
       if (auto) auto.checked = false;
+      const syncTokenEl = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+      if (syncTokenEl) syncTokenEl.value = '';
+      api.applyThemeAndSync?.({ redraw: false });
     }
     if (!retained)
       store.setState({

@@ -97,7 +97,15 @@ function buildReadyPreliminarySession() {
 
 describe('v2.2.1 — Correção 1: glifo Delta no relatório PDF sem "( )"', () => {
   it('substitui (Δ), cabeçalho Δ e ΔX/ΔY por Delta no HTML do PDF sem deixar parênteses vazios', () => {
-    const pre = buildReadyPreliminarySession();
+    let pre = buildReadyPreliminarySession();
+    const w1Id = Object.keys(pre.measures).find((k) => k.endsWith('::width_1')) || 'width_1';
+    pre = {
+      ...pre,
+      measures: {
+        ...pre.measures,
+        [w1Id]: { ...pre.measures[w1Id], designMm: 2400 },
+      },
+    };
     const approved = approveSessionForFabrication(pre, {
       responsible: 'Eng. Daniel',
       justification: 'Revisão técnica executiva concluída.',

@@ -8,7 +8,7 @@ import { finalizeTriple, DEFAULT_TOLERANCE_MM, resolveSpreadToleranceMm } from '
 import { SAMPLE_SPATIAL, sampleModeForMeasureId } from './sampleStrategy.js';
 import { parseUserLinear } from './units.js';
 import { createProjectSettings } from './settings.js';
-import { resolveCanonicalMeasureId } from './measureIds.js';
+import { resolveCanonicalMeasureId, allowsSignedMeasure } from './measureIds.js';
 import {
   isSurveyDebtStep,
   normalizeAttachments,
@@ -236,19 +236,34 @@ export function markMeasureLater(session, measureId, notes = '') {
     asBuiltMm: null,
     safeMm: null,
     finalMm: null,
+    adoptedValueMm: null,
+    adoptionMethod: null,
+    adoptionReason: null,
     designMm: normalizeDesignMm(prev?.designMm),
     designFace: prev?.designFace === 'int' || prev?.designFace === 'ext' ? prev.designFace : null,
     spreadMm: null,
     usedMedianForOutlier: false,
     needsRecollect: false,
+    spreadAccepted: false,
     notApplicable: false,
     measureLater: true,
     status: /** @type {const} */ ('later'),
+    alertAcknowledgedSignature: null,
+    alertAcknowledgedAt: null,
     notes: noteText,
     customLabel: prev?.customLabel || null,
     face: prev?.face ?? null,
     instrument: prev?.instrument ?? null,
     attachments: normalizeAttachments(prev?.attachments),
+    ...(prev?.syncResolvedRevisionIds
+      ? { syncResolvedRevisionIds: prev.syncResolvedRevisionIds }
+      : {}),
+    ...(Array.isArray(prev?.evidencePhotoIds) && prev.evidencePhotoIds.length
+      ? { evidencePhotoIds: [...prev.evidencePhotoIds] }
+      : {}),
+    ...(Array.isArray(prev?.evidenceLinks) && prev.evidenceLinks.length
+      ? { evidenceLinks: [...prev.evidenceLinks] }
+      : {}),
     updatedAt: new Date().toISOString(),
   };
   return applyFieldControls(
@@ -338,8 +353,68 @@ export function setMeasureInstrument(session, measureId, instrument) {
           instrument: inst,
         }
       : undefined;
+  let consensusPatch = {};
+  if (
+    hasAllThreeReadings &&
+    !prev.notApplicable &&
+    prev.status !== 'absent' &&
+    prev.status !== 'later' &&
+    prev.status !== 'unmeasured'
+  ) {
+    const allowNegative = allowsSignedMeasure(id);
+    const result = finalizeTriple(prev.reading1, prev.reading2, prev.reading3, tol, undefined, {
+      sampleMode,
+      allowNegative,
+    });
+    const canonicalMm = result.ok && result.asBuiltMm != null ? result.asBuiltMm : null;
+    let safePublished =
+      result.safeMm != null && Number.isFinite(Number(result.safeMm))
+        ? Number(result.safeMm)
+        : null;
+    if (canonicalMm != null && safePublished != null && !allowNegative) {
+      const candidates = /** @type {number[]} */ (
+        [
+          safePublished,
+          canonicalMm,
+          result.minMm,
+          prev.reading1,
+          prev.reading2,
+          prev.reading3,
+        ].filter((v) => typeof v === 'number' && Number.isFinite(v))
+      );
+      safePublished = Math.min(...candidates);
+    }
+    consensusPatch = {
+      minMm: result.minMm,
+      maxMm: result.maxMm,
+      meanMm: result.meanMm,
+      medianMm: result.medianMm,
+      spreadMm: result.spreadMm,
+      usedMedianForOutlier: Boolean(result.usedMedianForOutlier),
+      asBuiltMm: canonicalMm,
+      finalMm: canonicalMm,
+      safeMm: safePublished,
+      adoptedValueMm: canonicalMm,
+      adoptionMethod:
+        canonicalMm != null ? (result.usedMedianForOutlier ? 'median' : 'mean') : null,
+      adoptionReason:
+        canonicalMm != null
+          ? result.usedMedianForOutlier
+            ? 'mediana por outlier claro'
+            : 'média das três leituras do mesmo grupo'
+          : null,
+      needsRecollect: result.needsRecollect,
+      spreadAccepted: false,
+      spreadException: null,
+      repeatRuleStatus: undefined,
+      status: /** @type {import('./session.js').MeasureStatus} */ (result.ok ? 'ok' : 'recollect'),
+      alertAcknowledgedSignature: null,
+      alertAcknowledgedAt: null,
+    };
+  }
   const updated = {
     ...prev,
+    ...consensusPatch,
     instrument: inst,
     ...(nextCriterion ? { acquisitionCriterion: nextCriterion } : {}),
     updatedAt: new Date().toISOString(),
@@ -399,7 +474,7 @@ export function listReviewPendencies(session, measureSteps) {
       out.push({ id: m.id, kind: 'later', title, section });
       continue;
     }
-    if (e?.needsRecollect || e?.status === 'recollect') {
+    if (e?.needsRecollect || e?.status === 'recollect' || e?.spreadAccepted) {
       out.push({ id: m.id, kind: 'recollect', title, section });
       continue;
     }
@@ -429,7 +504,7 @@ export function listReviewPendencies(session, measureSteps) {
  * @param {import('./session.js').MeasureEntry|null|undefined} entry
  * @returns {string}
  */
-export function buildReviewAlertSignature(kind, entry) {
+export function buildReviewAlertSignature(kind, entry, designToleranceMm = 5) {
   const r1 = entry?.reading1 ?? '';
   const r2 = entry?.reading2 ?? '';
   const r3 = entry?.reading3 ?? '';
@@ -437,11 +512,21 @@ export function buildReviewAlertSignature(kind, entry) {
   const design = entry?.designMm ?? '';
   const unm = entry?.unmeasuredReason ?? '';
   const plumbH = entry?.plumbBaseHeightMm ?? '';
-  return `${kind}|${r1},${r2},${r3}|${asBuilt}|${design}|${unm}|${plumbH}`;
+  const plumbStart = entry?.plumbStartHeightMm ?? '';
+  const plumbEnd = entry?.plumbEndHeightMm ?? '';
+  const plumbDir = entry?.plumbDirection ?? '';
+  const face = entry?.face ?? '';
+  const designFace = entry?.designFace ?? '';
+  const inst = entry?.instrument ?? '';
+  return `${kind}|${r1},${r2},${r3}|${asBuilt}|${design}|${unm}|${plumbH},${plumbStart},${plumbEnd},${plumbDir}|${face},${designFace}|${inst}|${designToleranceMm}`;
 }
 
 /**
  * Calcula a condição bruta de alerta de uma etapa (antes de filtrar alertas reconhecidos).
+ * Falhas de coleta obrigatórias bloqueantes (`conflict`, `unmeasured`, `recollect`, `spread_accepted`
+ * em itens obrigatórios/condicionais) pertencem exclusivamente a `listReviewPendencies` (Pendências),
+ * nunca a `"Alertas · Informativos · não bloqueantes"`, evitando dupla contagem e impedindo
+ * que `"Manter referência"` oculte um bloqueador real de fabricação.
  * @param {import('./session.js').Session} session
  * @param {{ id: string, title?: string, required?: boolean, section?: string }} step
  */
@@ -450,20 +535,36 @@ export function resolveRawReviewAlert(session, step) {
   if (rm.statuses.collection_status === 'not_applicable') return null;
   const designTol = session?.settings?.designToleranceMm ?? 5;
   const e = session?.measures?.[step.id];
+  const isOptionalOrRecommended =
+    step.required === false ||
+    rm.applicability.classification === 'optional' ||
+    rm.applicability.classification === 'recommended' ||
+    isAlwaysOptionalRefinementId(step.id);
   const hasConflict = Object.values(session?.measureConflicts || {}).some(
     (c) => c.measureId === step.id
   );
   const delta = computeDesignDelta(e, designTol);
   /** @type {'conflict'|'unmeasured'|'recollect'|'spread_accepted'|'design_delta'|'out_of_reference'|null} */
   let kind = null;
-  if (hasConflict) kind = 'conflict';
-  else if (e?.status === 'unmeasured') kind = 'unmeasured';
-  else if (e?.needsRecollect || e?.status === 'recollect') kind = 'recollect';
-  else if (e?.spreadAccepted) kind = 'spread_accepted';
-  else if (delta.exceedsTolerance) kind = 'design_delta';
-  else if (rm.statuses.conformity_status === 'out_of_reference') kind = 'out_of_reference';
+  if (hasConflict) {
+    if (!isOptionalOrRecommended) return null;
+    kind = 'conflict';
+  } else if (e?.status === 'unmeasured') {
+    if (!isOptionalOrRecommended) return null;
+    kind = 'unmeasured';
+  } else if (e?.needsRecollect || e?.status === 'recollect') {
+    if (!isOptionalOrRecommended) return null;
+    kind = 'recollect';
+  } else if (e?.spreadAccepted) {
+    if (!isOptionalOrRecommended) return null;
+    kind = 'spread_accepted';
+  } else if (delta.exceedsTolerance) {
+    kind = 'design_delta';
+  } else if (rm.statuses.conformity_status === 'out_of_reference') {
+    kind = 'out_of_reference';
+  }
   if (!kind) return null;
-  const signature = buildReviewAlertSignature(kind, e);
+  const signature = buildReviewAlertSignature(kind, e, designTol);
   const acknowledged =
     kind !== 'conflict' &&
     typeof e?.alertAcknowledgedSignature === 'string' &&

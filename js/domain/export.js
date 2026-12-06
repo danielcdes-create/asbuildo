@@ -672,8 +672,11 @@ export function exportHumanReport(session, steps) {
   }
 
   // Rodapé: derivados de marcenaria se grupo não listou (parcial) ou multi-trecho
-  const bbHints = deriveBaseboardCabinetryHints(session.measures || {});
-  const baseboardOn = Boolean(scope.modules?.baseboard);
+  const focusedReport = isFocusedProject(session);
+  const bbHints = focusedReport
+    ? { lines: [] }
+    : deriveBaseboardCabinetryHints(session.measures || {});
+  const baseboardOn = !focusedReport && Boolean(scope.modules?.baseboard);
   const hasBbGroup = groups.some((g) => String(g.id || '').startsWith('baseboard'));
   if (baseboardOn && bbHints.lines.length && !hasBbGroup) {
     lines.push('', '--- Rodapé (marcenaria) ---', '');
@@ -681,7 +684,7 @@ export function exportHumanReport(session, steps) {
   }
 
   lines.push('', '--- Inclinações de pé-direito ---', '');
-  const slopes = normalizeSessionSlopes(session.slopes).slopes;
+  const slopes = focusedReport ? [] : normalizeSessionSlopes(session.slopes).slopes;
   if (slopes.length === 0) {
     lines.push('(nenhuma)');
   } else {
@@ -718,7 +721,9 @@ export function exportHumanReport(session, steps) {
   // Desnível de piso e desaprumo: módulo desligado não esconde dados existentes.
   const semantic = existingSemanticSections(session);
   lines.push('', '--- Desnível de piso (pares h1/h2/L · NBR 9050) ---', '');
-  if (!scope.modules.floor_levelness) {
+  if (focusedReport) {
+    lines.push('(não aplicável ao escopo de projeto focado)');
+  } else if (!scope.modules.floor_levelness) {
     const floorExisting = Object.keys(session.measures || {}).filter((id) =>
       /floor_pair|floor_level/.test(id)
     );
@@ -729,8 +734,9 @@ export function exportHumanReport(session, steps) {
     else lines.push('(módulo Desnível de piso desligado neste escopo; nenhum par registrado)');
   }
   if (
-    scope.modules.floor_levelness ||
-    Object.keys(session.measures || {}).some((id) => /floor_pair|floor_level/.test(id))
+    !focusedReport &&
+    (scope.modules.floor_levelness ||
+      Object.keys(session.measures || {}).some((id) => /floor_pair|floor_level/.test(id)))
   ) {
     const floorQty = clampQty(q.floor_pair ?? 1, COUNTABLE_KINDS.floor_pair?.max || MAX_INSTANCE);
     const floors = listFloorLevelResults(session.measures || {}, floorQty).filter(
@@ -837,7 +843,9 @@ export function exportHumanReport(session, steps) {
     );
   }
 
-  const sinkText = sinkAssembliesReportText(session, (mm) => formatLinear(mm, s));
+  const sinkText = focusedReport
+    ? ''
+    : sinkAssembliesReportText(session, (mm) => formatLinear(mm, s));
   if (sinkText) lines.push('', '--- Conjuntos de pia · ficha detalhada ---', sinkText);
   return lines.join('\n');
 }
@@ -851,15 +859,18 @@ export function exportHumanReport(session, steps) {
 function listAllWallBaseboards(session, activeProjectId = null) {
   /** @type {Array<{ tag: string, source: 'pro'|'target'|'catalog', heightMm: number|null, projectionMm: number|null, startMm: number|null, endMm: number|null }>} */
   const out = [];
-  for (const row of listProWallBaseboards(session)) {
-    out.push({
-      tag: `pro_wall_${row.n}`,
-      source: 'pro',
-      heightMm: row.heightMm ?? null,
-      projectionMm: row.projectionMm ?? null,
-      startMm: row.startMm ?? null,
-      endMm: row.endMm ?? null,
-    });
+  const focused = Boolean(activeProjectId && activeProjectId !== 'whole');
+  if (!focused) {
+    for (const row of listProWallBaseboards(session)) {
+      out.push({
+        tag: `pro_wall_${row.n}`,
+        source: 'pro',
+        heightMm: row.heightMm ?? null,
+        projectionMm: row.projectionMm ?? null,
+        startMm: row.startMm ?? null,
+        endMm: row.endMm ?? null,
+      });
+    }
   }
   const measures = session?.measures || {};
   const activeObs = (entry, id) => {
@@ -871,29 +882,32 @@ function listAllWallBaseboards(session, activeProjectId = null) {
       ? entry.asBuiltMm
       : null;
   };
-  const targetPrefixes = new Set();
-  for (const key of Object.keys(measures)) {
-    const tm = key.match(/^target_([A-Za-z0-9_-]+)(::|_)baseboard_(?:height|depth)$/);
-    if (!tm) continue;
-    if (activeProjectId && tm[1] !== activeProjectId) continue;
-    targetPrefixes.add(`target_${tm[1]}${tm[2]}`);
-  }
-  let tIdx = 0;
-  for (const pref of [...targetPrefixes].sort()) {
-    const hId = `${pref}baseboard_height`;
-    const dId = `${pref}baseboard_depth`;
-    const h = activeObs(measures[hId], hId);
-    const d = activeObs(measures[dId], dId);
-    if (h == null && d == null) continue;
-    tIdx += 1;
-    out.push({
-      tag: `target_baseboard_${tIdx}`,
-      source: 'target',
-      heightMm: h,
-      projectionMm: d,
-      startMm: null,
-      endMm: null,
-    });
+  if (focused) {
+    const targetPrefixes = new Set();
+    for (const key of Object.keys(measures)) {
+      const tm = key.match(/^target_([A-Za-z0-9_-]+)(::|_)baseboard_(?:height|depth)$/);
+      if (!tm) continue;
+      if (tm[1] !== activeProjectId) continue;
+      targetPrefixes.add(`target_${tm[1]}${tm[2]}`);
+    }
+    let tIdx = 0;
+    for (const pref of [...targetPrefixes].sort()) {
+      const hId = `${pref}baseboard_height`;
+      const dId = `${pref}baseboard_depth`;
+      const h = activeObs(measures[hId], hId);
+      const d = activeObs(measures[dId], dId);
+      if (h == null && d == null) continue;
+      tIdx += 1;
+      out.push({
+        tag: `target_baseboard_${tIdx}`,
+        source: 'target',
+        heightMm: h,
+        projectionMm: d,
+        startMm: null,
+        endMm: null,
+      });
+    }
+    return out;
   }
   const catOrders = new Set();
   for (const key of Object.keys(measures)) {
@@ -1540,7 +1554,10 @@ export function exportCadBimJson(session, steps) {
     const delta = computeDesignDelta(m, s.designToleranceMm ?? 5);
     const isUncollectedJson =
       rm.statuses.collection_status === 'not_collected' ||
-      rm.statuses.collection_status === 'not_applicable';
+      rm.statuses.collection_status === 'not_applicable' ||
+      m.status === 'later' ||
+      m.status === 'absent' ||
+      Boolean(m.notApplicable);
     const isPlumbStepJson = isPlumbDeviationMeasureId(step.id);
     const plumbEffHeightJson = isPlumbStepJson
       ? resolveEffectivePlumbSpanMm(m, { measureId: step.id, session })
@@ -1555,19 +1572,19 @@ export function exportCadBimJson(session, steps) {
       fromNPA: role.fromNPA && s.heightsFromNPA,
       unit_storage: 'mm',
       instrument: isUncollectedJson ? null : (m.instrument ?? rawM?.instrument ?? null),
-      readings_mm: [m.reading1, m.reading2, m.reading3],
+      readings_mm: isUncollectedJson ? [null, null, null] : [m.reading1, m.reading2, m.reading3],
       design_mm: delta.designMm,
-      as_built_mm: m.asBuiltMm,
-      delta_mm: delta.deltaMm,
-      design_delta_exceeds: delta.exceedsTolerance,
-      mean_mm: m.meanMm,
+      as_built_mm: isUncollectedJson ? null : m.asBuiltMm,
+      delta_mm: isUncollectedJson ? null : delta.deltaMm,
+      design_delta_exceeds: isUncollectedJson ? false : delta.exceedsTolerance,
+      mean_mm: isUncollectedJson ? null : m.meanMm,
       mean_mm_role: 'statistical_evidence',
-      min_mm: m.minMm,
-      max_mm: m.maxMm,
-      median_mm: m.medianMm,
-      std_dev_mm: rm.statistics.stdDevMm ?? null,
-      safe_mm: effectiveSafeMm(m, step.id),
-      legacy_min_mm: m.safeMm,
+      min_mm: isUncollectedJson ? null : m.minMm,
+      max_mm: isUncollectedJson ? null : m.maxMm,
+      median_mm: isUncollectedJson ? null : m.medianMm,
+      std_dev_mm: isUncollectedJson ? null : (rm.statistics.stdDevMm ?? null),
+      safe_mm: isUncollectedJson ? null : effectiveSafeMm(m, step.id),
+      legacy_min_mm: isUncollectedJson ? null : m.safeMm,
       needs_recollect: m.needsRecollect,
       spread_accepted: Boolean(m.spreadAccepted),
       spread_exception: isUncollectedJson ? null : m.spreadException || null,
@@ -1592,10 +1609,10 @@ export function exportCadBimJson(session, steps) {
       evidence_ref: m.evidenceRef || null,
       evidence: (m.attachments || []).map((a) => ({ id: a.id, fileName: a.fileName })),
       notes: m.notes || '',
-      ...(typeof m.stationMm === 'number' && Number.isFinite(m.stationMm)
+      ...(!isUncollectedJson && typeof m.stationMm === 'number' && Number.isFinite(m.stationMm)
         ? { station_mm: m.stationMm, station_axis: step.station?.axis || null }
         : {}),
-      ...(isPlumbStepJson
+      ...(isPlumbStepJson && !isUncollectedJson
         ? {
             plumb_direction: m.plumbDirection || null,
             plumb_signed_mm: formatPlumbDirectionInfo(m.plumbDirection, m.asBuiltMm).signedMm,
@@ -1614,7 +1631,7 @@ export function exportCadBimJson(session, steps) {
                 : null,
           }
         : {}),
-      ...(typeof m.pointFunction === 'string' && m.pointFunction.trim()
+      ...(!isUncollectedJson && typeof m.pointFunction === 'string' && m.pointFunction.trim()
         ? { point_function: m.pointFunction }
         : {}),
       ...(step.resolvedRequirement
@@ -1646,24 +1663,26 @@ export function exportCadBimJson(session, steps) {
   const scope = normalizeSurveyScope(session.surveyScope);
   const q = scope.quantities || {};
   const activeProjJson = isFocusedProject(session) ? activeSurveyProject(session).id : null;
-  const floorPairs = listFloorLevelResults(
-    session.measures || {},
-    clampQty(q.floor_pair ?? 1, COUNTABLE_KINDS.floor_pair?.max || MAX_INSTANCE)
-  )
-    .filter((r) => r.complete && r.result?.ok)
-    .map((row) => ({
-      n: row.n,
-      h1_mm: row.h1Mm,
-      h2_mm: row.h2Mm,
-      L_mm: row.lengthMm,
-      delta_h_mm: row.result.deltaHMm,
-      percent: row.result.percent,
-      ratio: row.result.ratioLabel,
-      degrees: row.result.degrees,
-      abrupt_class: row.result.abruptClass,
-      exceeds_transverse: row.result.exceedsTransverse,
-      exceeds_longitudinal: row.result.exceedsLongitudinal,
-    }));
+  const floorPairs = activeProjJson
+    ? []
+    : listFloorLevelResults(
+        session.measures || {},
+        clampQty(q.floor_pair ?? 1, COUNTABLE_KINDS.floor_pair?.max || MAX_INSTANCE)
+      )
+        .filter((r) => r.complete && r.result?.ok)
+        .map((row) => ({
+          n: row.n,
+          h1_mm: row.h1Mm,
+          h2_mm: row.h2Mm,
+          L_mm: row.lengthMm,
+          delta_h_mm: row.result.deltaHMm,
+          percent: row.result.percent,
+          ratio: row.result.ratioLabel,
+          degrees: row.result.degrees,
+          abrupt_class: row.result.abruptClass,
+          exceeds_transverse: row.result.exceedsTransverse,
+          exceeds_longitudinal: row.result.exceedsLongitudinal,
+        }));
   const wallPlumbs = listWallPlumbResults(
     session.measures || {},
     clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE),
@@ -1719,8 +1738,8 @@ export function exportCadBimJson(session, steps) {
       roomName: session.roomName,
       ...projectReportContext(session),
     },
-    spatial_elements: exportSpatialElements(session),
-    sink_assemblies: exportSinkAssemblies(session),
+    spatial_elements: activeProjJson ? [] : exportSpatialElements(session),
+    sink_assemblies: activeProjJson ? [] : exportSinkAssemblies(session),
     standards: [
       {
         id: 'mm-canonical',
@@ -1736,7 +1755,7 @@ export function exportCadBimJson(session, steps) {
     statistical_value_fields: ['mean_mm', 'min_mm', 'max_mm', 'median_mm'],
     measures,
     element_groups: listFilledElementGroups(session.measures || {}, s, groupOpts(session, steps)),
-    slopes: normalizeSessionSlopes(session.slopes).slopes,
+    slopes: activeProjJson ? [] : normalizeSessionSlopes(session.slopes).slopes,
     floor_level_pairs: floorPairs,
     wall_plumbs: wallPlumbs,
     wall_baseboards: wallBaseboards,
@@ -2749,20 +2768,38 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       });
     }
 
-    return `<tr${rowClass}><td>${escapeHtml(itemTitle)}</td><td>${projetoCell}</td><td>${asBuiltCell}</td><td>${deltaCell}</td><td>${conservativeCell}</td><td>${spreadCell}</td><td>${escapeHtml(collectionCell)}</td><td>${escapeHtml(statusLabel)}</td></tr>`;
+    return {
+      rowClass,
+      itemTitle,
+      projetoCell,
+      asBuiltCell,
+      deltaCell,
+      hasDesign: delta.designMm != null,
+      conservativeCell,
+      spreadCell,
+      collectionCell,
+      statusLabel,
+    };
   });
+
+  const hasAnyDesignMm = measureRows.some((r) => r.hasDesign);
+  const measureRowsHtml = measureRows.map((r) =>
+    hasAnyDesignMm
+      ? `<tr${r.rowClass}><td>${escapeHtml(r.itemTitle)}</td><td>${r.projetoCell}</td><td>${r.asBuiltCell}</td><td>${r.deltaCell}</td><td>${r.conservativeCell}</td><td>${r.spreadCell}</td><td>${escapeHtml(r.collectionCell)}</td><td>${escapeHtml(r.statusLabel)}</td></tr>`
+      : `<tr${r.rowClass}><td>${escapeHtml(r.itemTitle)}</td><td>${r.projetoCell}</td><td>${r.asBuiltCell}</td><td>${r.conservativeCell}</td><td>${r.spreadCell}</td><td>${escapeHtml(r.collectionCell)}</td><td>${escapeHtml(r.statusLabel)}</td></tr>`
+  );
 
   const measuresHtml = `
     <div class="section">
       <h2>Medidas</h2>
-      <p class="muted">Projeto indica a cota nominal informada. O desvio (Delta) corresponde à medida coletada menos a cota de projeto, quando ambas são comparáveis.</p>
+      <p class="muted">${hasAnyDesignMm ? 'Projeto indica a cota nominal informada. ' : 'Coluna derivada Delta omitida por ausência de cota nominal neste escopo. '}O desvio (Delta) corresponde à medida coletada menos a cota de projeto, quando ambas são comparáveis.</p>
       <p class="muted">${escapeHtml(roundingPolicySummary(s))}</p>
       <table>
         <thead>
-          <tr><th>Item</th><th>Projeto</th><th>Valor representativo</th><th>Delta</th><th>Referência conservadora</th><th>Variação</th><th>Coleta</th><th>Status</th></tr>
+          ${hasAnyDesignMm ? '<tr><th>Item</th><th>Projeto</th><th>Valor representativo</th><th>Delta</th><th>Referência conservadora</th><th>Variação</th><th>Coleta</th><th>Status</th></tr>' : '<tr><th>Item</th><th>Projeto</th><th>Valor representativo</th><th>Referência conservadora</th><th>Variação</th><th>Coleta</th><th>Status</th></tr>'}
         </thead>
         <tbody>
-          ${measureRows.join('\n          ') || '<tr><td colspan="8">(nenhuma medida)</td></tr>'}
+          ${measureRowsHtml.join('\n          ') || `<tr><td colspan="${hasAnyDesignMm ? 8 : 7}">(nenhuma medida)</td></tr>`}
         </tbody>
       </table>
     </div>
@@ -2861,7 +2898,8 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   }
 
   // --- Inclinações de pé-direito ---
-  const slopes = normalizeSessionSlopes(session.slopes).slopes;
+  const focusedPdf = isFocusedProject(session);
+  const slopes = focusedPdf ? [] : normalizeSessionSlopes(session.slopes).slopes;
   let slopesHtml = '';
   if (slopes.length > 0) {
     const blocks = slopes
@@ -2903,7 +2941,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
 
   // --- Desnível de piso (NBR 9050) ---
   let floorLevelHtml = '';
-  if (scope.modules.floor_levelness) {
+  if (!focusedPdf && scope.modules.floor_levelness) {
     const q = scope.quantities || {};
     const floorQty = clampQty(q.floor_pair ?? 1, COUNTABLE_KINDS.floor_pair?.max || MAX_INSTANCE);
     const floors = listFloorLevelResults(session.measures || {}, floorQty).filter(
@@ -2934,15 +2972,25 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   {
     const q = scope.quantities || {};
     const plumbQty = clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE);
-    const plumbs = listWallPlumbResults(session.measures || {}, plumbQty).filter(
-      (r) => r.complete && (scope.modules.wall_plumb || r.source === 'pro')
+    const plumbs = listWallPlumbResults(session.measures || {}, plumbQty, {
+      session,
+      activeProjectId: focusedPdf ? activeSurveyProject(session).id : 'whole',
+    }).filter(
+      (r) =>
+        r.complete &&
+        (focusedPdf ? r.source === 'target' : scope.modules.wall_plumb || r.source === 'pro')
     );
     if (plumbs.length > 0) {
       const blocks = plumbs
         .map((row) =>
           escapeHtml(
             formatWallPlumbReport(row.result, {
-              wallLabel: row.source === 'pro' ? `Parede ${row.n}` : `Pano ${row.n}`,
+              wallLabel:
+                row.source === 'pro'
+                  ? `Parede ${row.n}`
+                  : row.source === 'target'
+                    ? activeSurveyProject(session).name || `Alvo ${row.n}`
+                    : `Pano ${row.n}`,
               directionNote: row.notes || undefined,
             })
           )

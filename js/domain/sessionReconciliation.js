@@ -67,6 +67,25 @@ function reconcileEntityListById(baseItems, localItems, remoteItems, mergedItems
     });
 }
 
+function reconcileTombstoneIds(baseIds, localIds, remoteIds) {
+  const lSet = new Set((localIds || []).filter((id) => typeof id === 'string' && id));
+  const rSet = new Set((remoteIds || []).filter((id) => typeof id === 'string' && id));
+  if (!Array.isArray(baseIds)) {
+    return [...new Set([...lSet, ...rSet])];
+  }
+  const bSet = new Set(baseIds.filter((id) => typeof id === 'string' && id));
+  const out = [];
+  for (const id of new Set([...bSet, ...lSet, ...rSet])) {
+    const inBase = bSet.has(id);
+    const inLocal = lSet.has(id);
+    const inRemote = rSet.has(id);
+    if (inLocal || (!inBase && inRemote)) {
+      out.push(id);
+    }
+  }
+  return out;
+}
+
 export function reconcileSessionRevision(base, local, remote) {
   if (local.id !== remote.id) throw new Error('Não é possível reconciliar cômodos diferentes.');
   const normalizePosition = (session) =>
@@ -74,7 +93,42 @@ export function reconcileSessionRevision(base, local, remote) {
   if (base) base = normalizePosition(base);
   local = normalizePosition(local);
   remote = normalizePosition(remote);
-  const merged = mergeSessionBodies(local, remote).session;
+  const reconciledTombstones = base
+    ? {
+        slopeRemovedIds: reconcileTombstoneIds(
+          base.slopeRemovedIds,
+          local.slopeRemovedIds,
+          remote.slopeRemovedIds
+        ),
+        planningZoneRemovedIds: reconcileTombstoneIds(
+          base.planningZoneRemovedIds,
+          local.planningZoneRemovedIds,
+          remote.planningZoneRemovedIds
+        ),
+        ceilingPanelRemovedIds: reconcileTombstoneIds(
+          base.ceilingPanelRemovedIds,
+          local.ceilingPanelRemovedIds,
+          remote.ceilingPanelRemovedIds
+        ),
+        proSequenceRemovedIds: reconcileTombstoneIds(
+          base.proSequenceRemovedIds,
+          local.proSequenceRemovedIds,
+          remote.proSequenceRemovedIds
+        ),
+        surveyProjectRemovedIds: reconcileTombstoneIds(
+          base.surveyProjectRemovedIds,
+          local.surveyProjectRemovedIds,
+          remote.surveyProjectRemovedIds
+        ),
+        ...((local.wholeResetAt || null) !== (base.wholeResetAt || null) &&
+        (remote.wholeResetAt || null) === (base.wholeResetAt || null)
+          ? { wholeResetAt: local.wholeResetAt || null }
+          : {}),
+      }
+    : null;
+  const localForMerge = reconciledTombstones ? { ...local, ...reconciledTombstones } : local;
+  const remoteForMerge = reconciledTombstones ? { ...remote, ...reconciledTombstones } : remote;
+  const merged = mergeSessionBodies(localForMerge, remoteForMerge).session;
   merged.planningZones = reconcileEntityListById(
     base?.planningZones,
     local.planningZones,

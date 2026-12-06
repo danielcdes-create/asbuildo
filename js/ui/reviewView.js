@@ -35,7 +35,11 @@ import {
   resolveRawReviewAlert,
 } from '../domain/measureField.js';
 import { buildPhotoEvidenceCoverage } from '../domain/photoEvidenceCoverage.js';
-import { projectReportContext } from '../domain/surveyProjects.js';
+import {
+  activeSurveyProject,
+  isFocusedProject,
+  projectReportContext,
+} from '../domain/surveyProjects.js';
 import { t, tMeasureLabel } from '../domain/i18n.js';
 import { systemText, uiText } from '../domain/uiSystemText.js';
 import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
@@ -657,20 +661,25 @@ export function renderReviewStage(ctx) {
         safe = formatSafeReadingLine(e, m.id, s, session.settings?.locale);
         stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
       }
-      const hasAlert = !notApplicable && activeAlertIds.has(m.id);
       const isCollected =
         !notApplicable &&
         !hasConflict &&
         e?.status !== 'unmeasured' &&
+        e?.status !== 'later' &&
+        !e?.measureLater &&
         !e?.needsRecollect &&
         (e?.asBuiltMm != null || hasConfirmedFunction);
-      const rowBucket = hasAlert
-        ? 'alert'
-        : isCollected
-          ? 'collected'
-          : notApplicable || complementary
-            ? 'reference'
-            : 'pending';
+      const isMandatoryPending = !notApplicable && !complementary && !isCollected;
+      const hasAlert = !notApplicable && !isMandatoryPending && activeAlertIds.has(m.id);
+      const rowBucket = isMandatoryPending
+        ? 'pending'
+        : hasAlert
+          ? 'alert'
+          : isCollected
+            ? 'collected'
+            : notApplicable || complementary
+              ? 'reference'
+              : 'pending';
       if (hasAlert) kpiAlert += 1;
       if (isCollected) kpiCollected += 1;
       else if (rowBucket === 'pending') kpiPending += 1;
@@ -763,7 +772,7 @@ export function renderReviewStage(ctx) {
         const expDetails = document.createElement('details');
         expDetails.className = 'calc-explain';
         expDetails.style.cssText = 'margin-top:0.2rem;font-size:0.76rem;color:var(--muted)';
-        expDetails.innerHTML = `<summary style="cursor:pointer">${escapeHtml(uiText('Como calculamos', 'How calculated', s.locale))}</summary><div>${escapeHtml(rm.explanation.roleLabel)} · ${escapeHtml(rm.explanation.ruleApplied)} (${escapeHtml(rm.explanation.observationsText)})</div>`;
+        expDetails.innerHTML = `<summary style="cursor:pointer;display:inline-flex;align-items:center;min-height:44px;min-width:44px">${escapeHtml(uiText('Como calculamos', 'How calculated', s.locale))}</summary><div>${escapeHtml(rm.explanation.roleLabel)} · ${escapeHtml(rm.explanation.ruleApplied)} (${escapeHtml(rm.explanation.observationsText)})</div>`;
         td2.appendChild(expDetails);
       }
       const td3 = document.createElement('td');
@@ -986,11 +995,18 @@ function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml, $) {
  * @param {import('../domain/session.js').Session} session
  */
 function wallPlumbSectionShouldShow(session) {
-  if (session.surveyScope?.modules?.wall_plumb) return true;
+  const focused = isFocusedProject(session);
+  const activeProjId = focused ? activeSurveyProject(session).id : 'whole';
   const qty = session.surveyScope?.quantities?.wall_plumb || 1;
-  return listWallPlumbResults(session.measures || {}, qty).some(
-    (r) => r.complete && r.source === 'pro'
-  );
+  const rows = listWallPlumbResults(session.measures || {}, qty, {
+    session,
+    activeProjectId: activeProjId,
+  });
+  if (focused) {
+    return rows.some((r) => r.complete && r.source === 'target');
+  }
+  if (session.surveyScope?.modules?.wall_plumb) return true;
+  return rows.some((r) => r.complete && r.source === 'pro');
 }
 
 /**
@@ -1001,15 +1017,28 @@ function wallPlumbSectionShouldShow(session) {
  */
 function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml, $) {
   if (!panel) return;
+  const focused = isFocusedProject(session);
+  const activeProjId = focused ? activeSurveyProject(session).id : 'whole';
   const qty = session.surveyScope?.quantities?.wall_plumb || 1;
-  const rows = listWallPlumbResults(session.measures || {}, qty);
+  const rows = listWallPlumbResults(session.measures || {}, qty, {
+    session,
+    activeProjectId: activeProjId,
+  });
   const complete = rows.filter(
-    (r) => r.complete && (session.surveyScope?.modules?.wall_plumb || r.source === 'pro')
+    (r) =>
+      r.complete &&
+      (focused
+        ? r.source === 'target'
+        : session.surveyScope?.modules?.wall_plumb || r.source === 'pro')
   );
   const countEl =
     $?.('wall-plumb-count') || panel.ownerDocument?.getElementById?.('wall-plumb-count');
   if (countEl) countEl.textContent = `(${complete.length})`;
-  if (!session.surveyScope?.modules?.wall_plumb && !complete.some((r) => r.source === 'pro')) {
+  if (
+    !focused &&
+    !session.surveyScope?.modules?.wall_plumb &&
+    !complete.some((r) => r.source === 'pro')
+  ) {
     panel.innerHTML =
       '<p style="color:var(--muted);font-size:0.9rem">Módulo Desnível de parede (desaprumo) desligado neste levantamento.</p>';
     return;
@@ -1023,7 +1052,12 @@ function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml, $) {
     .map((row) => {
       const r = row.result;
       const flag = r?.exceedsMmPerM || r?.exceedsAbs;
-      const wallLabel = row.source === 'pro' ? `Parede ${row.n}` : `Pano ${row.n}`;
+      const wallLabel =
+        row.source === 'pro'
+          ? `Parede ${row.n}`
+          : row.source === 'target'
+            ? activeSurveyProject(session).name || `Alvo ${row.n}`
+            : `Pano ${row.n}`;
       const report = formatWallPlumbReport(r, {
         wallLabel,
         directionNote: row.notes || undefined,

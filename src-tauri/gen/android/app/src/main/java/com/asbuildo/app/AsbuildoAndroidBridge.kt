@@ -909,6 +909,10 @@ class AsbuildoAndroidBridge(
                         .toString()
                 }
             }
+            activity.getSharedPreferences("asbuildo_ui_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+            if (activity is MainActivity) {
+                activity.runOnUiThread { activity.applySavedNativeTheme() }
+            }
             JSONObject().put("ok", true).toString()
         } catch (t: Throwable) {
             JSONObject()

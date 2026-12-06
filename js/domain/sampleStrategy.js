@@ -53,16 +53,18 @@ export function spatialFamilyForMeasureId(measureId) {
   }
 
   if (
-    /^(door|window|niche|curtain)_\d+_width$/.test(id) ||
-    /^pro_(door|window|niche|curtain|sink|counter)_\d+_width$/.test(id)
+    /^(door|window|niche|curtain)_\d+_(width|opening_width)$/.test(id) ||
+    /^pro_(door|window|niche|curtain|sink|counter)_\d+_(width|opening_width)$/.test(id) ||
+    /^target_[a-zA-Z0-9_-]+(?:::|_)opening_\d+_width$/.test(id)
   ) {
     return 'opening-width';
   }
 
   if (
-    /^(door|window|niche)_\d+_(height|opening_height)$/.test(id) ||
-    /^pro_(door|window|niche|curtain|sink|counter)_\d+_height$/.test(id) ||
-    /^curtain_\d+_drop$/.test(id)
+    /^(door|window|niche|curtain)_\d+_(height|opening_height)$/.test(id) ||
+    /^pro_(door|window|niche|curtain|sink|counter)_\d+_(height|opening_height)$/.test(id) ||
+    /^curtain_\d+_drop$/.test(id) ||
+    /^target_[a-zA-Z0-9_-]+(?:::|_)opening_\d+_height$/.test(id)
   ) {
     return 'opening-height';
   }

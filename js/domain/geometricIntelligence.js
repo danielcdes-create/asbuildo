@@ -14,18 +14,24 @@ import { roundMm } from './consensus.js';
 import { AXIS_CONVENTION } from './coordinateAxes.js';
 import {
   activeSurveyProject,
+  extractSessionProjectDocState,
   isFocusedProject,
   projectMeasureId,
   projectSteps,
+  updateSurveyProject,
 } from './surveyProjects.js';
 import {
   BACK_DEPTH_PLACES,
   DEPTH_STATIONS,
   HEIGHT_STATIONS,
+  LINING_HEIGHT_STATIONS,
+  STONE_UNDERSIDE_STATIONS,
   WIDTH_STATIONS,
+  criticalTreatmentSize,
   synthesizeProjectAxes,
 } from './openingControl.js';
-import { listFloorLevelResults } from './audit.js';
+import { OPENING_DIAGONAL_SPREAD_MM, listFloorLevelResults } from './audit.js';
+import { planningZonesForActiveScope } from './planningZones.js';
 import {
   computeWallPlumb,
   isPlumbDeviationMeasureId,
@@ -47,7 +53,19 @@ import {
   evaluateIntervention,
   isAlwaysOptionalRefinementId,
 } from './interventionChecklist.js';
-import { walkProSequence } from './proSequence.js';
+import { stepsFromProSequence, walkProSequence } from './proSequence.js';
+import { GUIDE_STEPS } from './guide.js';
+import { isStepActive, normalizeSurveyScope } from './profiles.js';
+
+function defaultMeasureStepsForReadiness(session) {
+  const projSteps = projectSteps(session);
+  if (projSteps) return projSteps.filter((s) => !s.kind || s.kind === 'measure');
+  if (Array.isArray(session?.proSequence) && session.proSequence.length > 0) {
+    return stepsFromProSequence(session).filter((s) => !s.kind || s.kind === 'measure');
+  }
+  const scope = normalizeSurveyScope(session?.surveyScope);
+  return GUIDE_STEPS.filter((s) => s.kind === 'measure' && isStepActive(s.id, scope));
+}
 
 function finiteNum(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -732,7 +750,10 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
   }
 
   const widths = reduceDetailedAxis(session, project, WIDTH_STATIONS);
-  const heights = reduceDetailedAxis(session, project, HEIGHT_STATIONS);
+  const heights =
+    reduceDetailedAxis(session, project, HEIGHT_STATIONS) ??
+    reduceDetailedAxis(session, project, LINING_HEIGHT_STATIONS) ??
+    reduceDetailedAxis(session, project, STONE_UNDERSIDE_STATIONS);
 
   const widthTrendPtBr = !widths
     ? 'Larguras não medidas.'
@@ -847,7 +868,8 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
       diff > 5 ||
       widthVar > 5 ||
       heightVar > 5 ||
-      (hypRef != null && Math.max(Math.abs(d1Mm - hypRef), Math.abs(d2Mm - hypRef)) > 15);
+      (hypRef != null &&
+        Math.max(Math.abs(d1Mm - hypRef), Math.abs(d2Mm - hypRef)) > OPENING_DIAGONAL_SPREAD_MM);
     diagonals = {
       state: 'valid',
       measured: true,
@@ -861,8 +883,8 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
       uniqueGeometryReconstructable: false,
       outOfSquareIndication: outOfSquare,
       notePtBr:
-        diff === 0 && (widthVar > 5 || heightVar > 5)
-          ? `Diagonais iguais (${fmtPt(d1Mm)} mm), porém larguras/alturas variam (${fmtPt(widthVar)}/${fmtPt(heightVar)} mm — possível trapézio isósceles; diagonais iguais não provam retângulo).`
+        diff <= 5 && (widthVar > 5 || heightVar > 5)
+          ? `Diagonais compatíveis entre si (|D1 − D2| = ${fmtPt(diff)} mm), porém larguras/alturas variam (${fmtPt(widthVar)}/${fmtPt(heightVar)} mm — possível trapézio; diagonais próximas não provam retângulo).`
           : outOfSquare
             ? `Indício de falta de esquadro / distorção angular (|D1 − D2| = ${fmtPt(diff)} mm).`
             : `Diagonais compatíveis entre si (|D1 − D2| = ${fmtPt(diff)} mm); hipótese retangular requer confirmação de pontos/plano (diagonais iguais isoladas não provam geometria retangular universal).`,
@@ -1409,9 +1431,11 @@ function hasSeparateInstallationSignoff(project) {
  */
 function hasValidFabricationApproval(session) {
   const fabApproval = session?.fabricationApproval;
+  const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
   return Boolean(
     fabApproval &&
     fabApproval.surveyRevision === (session?.surveyRevision || 1) &&
+    (!fabApproval.projectId || fabApproval.projectId === activeProjId) &&
     typeof fabApproval.responsible === 'string' &&
     fabApproval.responsible.trim() &&
     typeof fabApproval.justification === 'string' &&
@@ -1543,15 +1567,33 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
 
   const projSteps = projectSteps(session, project) || [];
   const mandatoryWidthHeightMissing = projSteps.some((st) => {
-    if (!/(?:^|::|_)(?:width|height)_[123]$/.test(st.id)) return false;
+    if (!/(?:^|::|_)(?:width|height|lining_height|stone_underside)_[123]$/.test(st.id))
+      return false;
     if (st.dispensed || !st.required) return false;
     const m = session?.measures?.[st.id];
     return !m || m.status !== 'ok' || m.needsRecollect === true;
   });
 
+  const isTreatmentKind = project.kind === 'curtain' || project.kind === 'blind';
+  const treatmentSize = isTreatmentKind ? criticalTreatmentSize(session, project) : null;
+
   const missingDesign = [];
   if (minWidthMm == null || minHeightMm == null || mandatoryWidthHeightMissing) {
     missingDesign.push('Larguras ou alturas obrigatórias pendentes');
+  }
+  if (isTreatmentKind) {
+    if (!project.mounting || project.mounting === 'unknown') {
+      missingDesign.push('Tipo de instalação (dentro do vão, sobreposta ou no teto) não definido');
+    } else if (
+      project.mounting === 'ceiling' &&
+      (!project.ceiling || project.ceiling === 'unknown')
+    ) {
+      missingDesign.push('Condição do teto/cortineiro não definida para instalação no teto');
+    } else if (treatmentSize && (treatmentSize.widthMm == null || treatmentSize.heightMm == null)) {
+      missingDesign.push(
+        'Transpasse/recolhimento lateral pendente para instalação sobreposta/no teto'
+      );
+    }
   }
   if (explicitInstallClearance == null) {
     missingDesign.push('Folga total de instalação não definida para o projeto');
@@ -1579,23 +1621,21 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
   const canRecommendDesign =
     missingDesign.length === 0 && minWidthMm != null && minHeightMm != null;
   const uMargin = explicitUncertaintyMargin ?? 0;
+  const baseSuggestedWidthMm =
+    isTreatmentKind && treatmentSize?.widthMm != null
+      ? treatmentSize.widthMm
+      : (largestUsableRectangle?.widthMm ?? minWidthMm);
+  const baseSuggestedHeightMm =
+    isTreatmentKind && treatmentSize?.heightMm != null
+      ? treatmentSize.heightMm
+      : (largestUsableRectangle?.heightMm ?? minHeightMm);
   const conservativeDesign = {
     status: canRecommendDesign ? 'recommended' : 'insufficient_verifications',
     suggestedWidthMm: canRecommendDesign
-      ? roundMm(
-          (largestUsableRectangle?.widthMm ?? minWidthMm) -
-            uMargin -
-            explicitFabClearance -
-            explicitInstallClearance
-        )
+      ? roundMm(baseSuggestedWidthMm - uMargin - explicitFabClearance - explicitInstallClearance)
       : null,
     suggestedHeightMm: canRecommendDesign
-      ? roundMm(
-          (largestUsableRectangle?.heightMm ?? minHeightMm) -
-            uMargin -
-            explicitFabClearance -
-            explicitInstallClearance
-        )
+      ? roundMm(baseSuggestedHeightMm - uMargin - explicitFabClearance - explicitInstallClearance)
       : null,
     breakdown: {
       observedMinWidthMm: minWidthMm,
@@ -1647,7 +1687,8 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
       'Condição de forro ainda não conferida: confirmar interface superior antes do fechamento definitivo.'
     );
   }
-  if (!Array.isArray(session?.planningZones) || session.planningZones.length === 0) {
+  const activeZones = planningZonesForActiveScope(session);
+  if (activeZones.length === 0) {
     installationConditions.push(
       'Lista de corte não elaborada nesta revisão: liberação refere-se ao envelope as-built de referência para detalhamento executivo.'
     );
@@ -1699,7 +1740,7 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
   const steps =
     Array.isArray(stepsOverride) && stepsOverride.length
       ? stepsOverride.filter((s) => !s.kind || s.kind === 'measure')
-      : projectSteps(session) || [];
+      : defaultMeasureStepsForReadiness(session);
   const resolvedList = resolveAllCanonicalMeasurements(session, steps);
 
   const totalItems = resolvedList.length;
@@ -1808,10 +1849,13 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
   if (datum.datumRegistered) criticalDone += 1;
   else blockingTechReviewPendencies += 1;
 
+  const activeProjIdForComp = project?.id || 'whole';
   const formalReviewApprovedOnRevision = Boolean(
     session?.technicalReviewStatus === 'approved_for_declared_purpose' &&
     (!session?.fabricationApproval ||
-      session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1)) &&
+      (session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
+        (!session.fabricationApproval.projectId ||
+          session.fabricationApproval.projectId === activeProjIdForComp))) &&
     blockingTechReviewPendencies === 0 &&
     recollectionPendencies === 0
   );
@@ -1853,7 +1897,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   const steps =
     Array.isArray(stepsOverride) && stepsOverride.length
       ? stepsOverride.filter((s) => !s.kind || s.kind === 'measure')
-      : projectSteps(session) || [];
+      : defaultMeasureStepsForReadiness(session);
   const resolvedList = resolveAllCanonicalMeasurements(session, steps);
   const completeness = evaluateSurveyCompleteness(session, steps);
   const datum = evaluateSpatialDatum(session, project);
@@ -1895,6 +1939,29 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
         intakeField: 'lev-placement',
       });
     }
+  } else if (project && (project.kind === 'curtain' || project.kind === 'blind')) {
+    if (!project.mounting || project.mounting === 'unknown') {
+      blockers.push({
+        code: 'intervention_scope_incomplete',
+        category: 'scope',
+        message:
+          'Definição da instalação incompleta: informe se a cortina/persiana será instalada dentro do vão, sobreposta ou no teto.',
+        stepId: null,
+        intakeField: 'survey-project-mounting',
+      });
+    } else if (
+      project.mounting === 'ceiling' &&
+      (!project.ceiling || project.ceiling === 'unknown')
+    ) {
+      blockers.push({
+        code: 'intervention_scope_incomplete',
+        category: 'scope',
+        message:
+          'Definição da instalação no teto incompleta: informe a condição do teto/cortineiro no escopo.',
+        stepId: null,
+        intakeField: 'survey-project-ceiling',
+      });
+    }
   }
 
   // 3. Datum indefinido
@@ -1908,10 +1975,9 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   }
 
   // 4. Recoletas pendentes, conflitos ou exceções metrológicas em itens OBRIGATÓRIOS (RN-02)
+  const scopedZones = planningZonesForActiveScope(session);
   const referencedInZones = new Set(
-    (Array.isArray(session?.planningZones) ? session.planningZones : []).flatMap((z) =>
-      [z?.widthMeasureId, z?.heightMeasureId, z?.depthMeasureId].filter(Boolean)
-    )
+    scopedZones.flatMap((z) => [...z.widthIds, ...z.heightIds, ...z.depthIds].filter(Boolean))
   );
   const badMetro = resolvedList.filter(
     (r) =>
@@ -1951,7 +2017,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   }
 
   // 6. Envelope geométrico básico (apenas cotas determinantes obrigatórias; nunca por falta de diagonais/prumo/planicidade — RN-02)
-  const hasDefinedZones = Array.isArray(session?.planningZones) && session.planningZones.length > 0;
+  const hasDefinedZones = scopedZones.length > 0;
   if (
     envelopes.applicable &&
     (envelopes.observedDimensional?.minWidthMm == null ||
@@ -1959,7 +2025,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   ) {
     const missingBasicStep = resolvedList.find(
       (r) =>
-        /(?:^|::|_)(?:width|height)_[123]$/.test(r.measurementId) &&
+        /(?:^|::|_)(?:width|height|lining_height|stone_underside)_[123]$/.test(r.measurementId) &&
         r.statuses.collection_status !== 'collected'
     );
     blockers.push({
@@ -1970,7 +2036,11 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
       stepId: missingBasicStep?.measurementId || null,
     });
   }
-  if (!hasDefinedZones && envelopes.conservativeDesign?.status !== 'recommended') {
+  if (
+    envelopes.applicable &&
+    !hasDefinedZones &&
+    envelopes.conservativeDesign?.status !== 'recommended'
+  ) {
     blockers.push({
       code: 'project_dimensions_undefined',
       category: 'design',
@@ -1982,9 +2052,11 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
 
   // 10. Revisão técnica e aprovação formal para fabricação ausentes
   const fabApproval = session?.fabricationApproval;
+  const activeProjId = project?.id || 'whole';
   const validApproval = Boolean(
     fabApproval &&
     fabApproval.surveyRevision === (session?.surveyRevision || 1) &&
+    (!fabApproval.projectId || fabApproval.projectId === activeProjId) &&
     typeof fabApproval.responsible === 'string' &&
     fabApproval.responsible.trim() &&
     typeof fabApproval.justification === 'string' &&
@@ -2074,20 +2146,33 @@ export function approveSessionForFabrication(session, meta) {
       blockers: [],
     };
   }
-  const candidate = {
+  const now = new Date().toISOString();
+  const rev = session?.surveyRevision || 1;
+  const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
+  const frozenId = session?.frozenRevisionId || `frozen_${session?.id || 'sess'}_${rev}`;
+  let candidate = {
     ...session,
     documentStatus: 'frozen',
+    frozenRevisionId: frozenId,
+    frozenIssuedAt: session?.frozenIssuedAt || now,
+    evaluationRevisionId: frozenId,
     technicalReviewStatus: 'approved_for_declared_purpose',
     technicalReviewPurpose: 'fabrication',
     technicalReviewResponsible: responsible,
     fabricationApproval: {
-      approvedAt: new Date().toISOString(),
+      approvedAt: now,
       responsible,
-      surveyRevision: session?.surveyRevision || 1,
+      surveyRevision: rev,
+      projectId: activeProjId,
       justification,
       ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
     },
   };
+  if (Array.isArray(candidate.surveyProjects) && candidate.surveyProjects.length > 0) {
+    candidate = updateSurveyProject(candidate, {
+      docRevisionState: extractSessionProjectDocState(candidate),
+    });
+  }
   const gate = evaluateFabricationReadiness(candidate);
   if (!gate.aptForFabrication) {
     return {

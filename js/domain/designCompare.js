@@ -14,6 +14,7 @@ import { defaultFaceForMeasure, faceAppliesToMeasure, normalizeFace } from './in
  *   absDeltaMm: number|null,
  *   exceedsTolerance: boolean,
  *   comparable: boolean,
+ *   faceMismatch?: boolean,
  * }} DesignDelta
  */
 
@@ -116,6 +117,7 @@ export function computeDesignDelta(entry, toleranceMm = 5) {
       absDeltaMm: null,
       exceedsTolerance: false,
       comparable: false,
+      faceMismatch: true,
     };
   }
   if (designMm == null || asBuiltMm == null) {

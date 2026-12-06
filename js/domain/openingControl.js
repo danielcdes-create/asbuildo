@@ -52,6 +52,16 @@ export const HEIGHT_STATIONS = /** @type {const} */ ([
   { field: 'height_2', name: 'centro' },
   { field: 'height_3', name: 'direita' },
 ]);
+export const LINING_HEIGHT_STATIONS = /** @type {const} */ ([
+  { field: 'lining_height_1', name: 'esquerda' },
+  { field: 'lining_height_2', name: 'centro' },
+  { field: 'lining_height_3', name: 'direita' },
+]);
+export const STONE_UNDERSIDE_STATIONS = /** @type {const} */ ([
+  { field: 'stone_underside_1', name: 'esquerda' },
+  { field: 'stone_underside_2', name: 'centro' },
+  { field: 'stone_underside_3', name: 'direita' },
+]);
 export const DEPTH_STATIONS = /** @type {const} */ ([
   { field: 'depth_1', name: 'esquerda' },
   { field: 'depth_2', name: 'centro' },
@@ -146,9 +156,13 @@ export function reduceStations(places, read) {
  */
 export function synthesizeProjectAxes(session, project) {
   const read = (field) => projectStationAsBuilt(session, project, field);
+  const height =
+    reduceStations(HEIGHT_STATIONS, read) ??
+    reduceStations(LINING_HEIGHT_STATIONS, read) ??
+    reduceStations(STONE_UNDERSIDE_STATIONS, read);
   return {
     width: reduceStations(WIDTH_STATIONS, read),
-    height: reduceStations(HEIGHT_STATIONS, read),
+    height,
     depth: reduceStations(DEPTH_STATIONS, read),
     backDepth: reduceStations(BACK_DEPTH_PLACES, read),
   };

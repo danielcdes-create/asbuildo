@@ -54,6 +54,7 @@ import {
 } from '../../domain/surveyDocument.js';
 import { pushSessionSnapshot } from '../../domain/sessionHistory.js';
 import { createSignaturePad } from '../../ui/signaturePad.js';
+import { closePhotoOverlayEditors } from '../../ui/photoOverlayEditor.js';
 import { pickMaxDeltaHeightPair } from '../../domain/slope.js';
 import { renderReviewStage } from '../../ui/reviewView.js';
 import { wireReviewGroupNav } from '../../ui/reviewGroups.js';
@@ -97,10 +98,14 @@ export function createReviewUi(api) {
   let planningZoneDraft = emptyPlanningZoneDraft();
   let aiDiagBusy = false;
   store.subscribe((state, previous) => {
-    if (state.session.id === previous.session.id) return;
+    const curScopeKey = `${state.session.id}::${state.session.activeProjectId || 'whole'}`;
+    const prevScopeKey = `${previous.session.id}::${previous.session.activeProjectId || 'whole'}`;
+    if (curScopeKey === prevScopeKey) return;
+    const sameRoomDiffProject = state.session.id === previous.session.id;
     collapseAllReviewSections($('panel-review'));
     resetPlanningZoneDraft();
-    resetIllustratedReportState();
+    closePhotoOverlayEditors();
+    if (!sameRoomDiffProject) resetIllustratedReportState();
     reviewTableFilter = 'all';
     reviewTableQuery = '';
     reviewTableWall = '';
@@ -453,6 +458,7 @@ export function createReviewUi(api) {
         if (copyMsg) {
           if (res && 'cancelled' in res && res.cancelled) {
             copyMsg.textContent = '';
+            copyMsg.classList.add('hidden');
           } else if (!res?.ok) {
             copyMsg.style.color = 'var(--danger)';
             copyMsg.textContent =
@@ -462,6 +468,8 @@ export function createReviewUi(api) {
                 'Could not save the survey package.',
                 loc()
               );
+            copyMsg.classList.remove('hidden');
+            copyMsg.removeAttribute('hidden');
           } else {
             const savedPath = 'path' in res && res.path ? res.path : fileName;
             copyMsg.style.color = 'var(--ok)';
@@ -470,6 +478,8 @@ export function createReviewUi(api) {
               `File saved to ${savedPath}`,
               loc()
             );
+            copyMsg.classList.remove('hidden');
+            copyMsg.removeAttribute('hidden');
           }
         }
         return res;
@@ -489,6 +499,8 @@ export function createReviewUi(api) {
           `File downloaded: ${fileName}`,
           loc()
         );
+        copyMsg.classList.remove('hidden');
+        copyMsg.removeAttribute('hidden');
       }
       const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 60_000);
       /** @type {any} */ (revokeTimer)?.unref?.();
@@ -498,6 +510,8 @@ export function createReviewUi(api) {
       if (copyMsg) {
         copyMsg.style.color = 'var(--danger)';
         copyMsg.textContent = error;
+        copyMsg.classList.remove('hidden');
+        copyMsg.removeAttribute('hidden');
       }
       return { ok: false, error };
     } finally {
@@ -694,6 +708,7 @@ export function createReviewUi(api) {
       onDelete: (zoneId) => {
         const sessionNow = getSession();
         const prevDraft = planningZoneDraft;
+        pushSessionSnapshot(sessionNow, { reason: 'remove_planning_zone' });
         store.setState({ session: removePlanningZone(sessionNow, zoneId) });
         if (planningZoneDraft.editingId === zoneId) {
           planningZoneDraft = emptyPlanningZoneDraft();
@@ -706,6 +721,15 @@ export function createReviewUi(api) {
           return;
         }
         renderReview();
+        api.toast?.showUndoToast?.({
+          message: uiText('Zona de projeto removida.', 'Planning zone removed.', loc()),
+          onUndo: () => {
+            store.setState({ session: sessionNow });
+            planningZoneDraft = prevDraft;
+            api.persist();
+            renderReview();
+          },
+        });
       },
       onEdit: (zoneId) => {
         const z = normalizePlanningZones(getSession().planningZones).find((x) => x.id === zoneId);
@@ -1028,7 +1052,7 @@ export function createReviewUi(api) {
       <td>${escapeHtml(String(sl.ratioLabel || ''))}</td>
       <td>${escapeHtml(String(sl.degrees))}°</td>
       <td>${escapeHtml(sl.directionNote || '—')}</td>
-      <td><button type="button" class="secondary slope-del" data-id="${escapeHtml(String(sl.id || ''))}" style="margin:0;padding:0.3rem 0.5rem;font-size:0.75rem">${escapeHtml(tr('Remover'))}</button></td>
+      <td><button type="button" class="secondary slope-del" data-id="${escapeHtml(String(sl.id || ''))}">${escapeHtml(tr('Remover'))}</button></td>
     </tr>`;
     }
     html += '</tbody></table>';
@@ -1036,6 +1060,7 @@ export function createReviewUi(api) {
     list.querySelectorAll('.slope-del').forEach((btn) => {
       btn.addEventListener('click', () => {
         const prev = getSession();
+        pushSessionSnapshot(prev, { reason: 'remove_slope' });
         store.setState({ session: removeSlope(prev, btn.getAttribute('data-id') || '') });
         const saved = api.persist();
         if (saved?.ok === false) {
@@ -1044,6 +1069,14 @@ export function createReviewUi(api) {
           return;
         }
         renderReview();
+        api.toast?.showUndoToast?.({
+          message: uiText('Inclinação removida.', 'Slope removed.', loc()),
+          onUndo: () => {
+            store.setState({ session: prev });
+            api.persist();
+            renderReview();
+          },
+        });
       });
     });
   }
@@ -1063,9 +1096,15 @@ export function createReviewUi(api) {
     panel.innerHTML = conflicts
       .map(
         (c) =>
-          '<p class="alert warn">Conflito de medida: ' +
-          escapeHtml(c.measureId) +
-          ' — escolha a versão conferida.</p>' +
+          '<p class="alert warn">' +
+          escapeHtml(
+            uiText(
+              `Conflito de medida: ${c.measureId} — escolha a versão conferida.`,
+              `Measurement conflict: ${c.measureId} — select the verified version.`,
+              loc()
+            )
+          ) +
+          '</p>' +
           c.variants
             .map(
               (m, i) =>
@@ -1246,7 +1285,21 @@ export function createReviewUi(api) {
           responsible: current.surveyorName || 'Responsável técnico',
           justification: 'Revisão executiva completa conferida e liberada na revisão técnica.',
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const copyMsg = $('copy-msg');
+          if (copyMsg) {
+            copyMsg.style.color = 'var(--danger)';
+            copyMsg.textContent = uiText(
+              'Ainda existem pendências obrigatórias antes de aprovar para fabricação.',
+              'Mandatory items are still pending before approving for fabrication.',
+              loc()
+            );
+            copyMsg.classList.remove('hidden');
+            copyMsg.removeAttribute('hidden');
+          }
+          return;
+        }
+        pushSessionSnapshot(current, { reason: 'approve_fabrication' });
         store.setState({
           session: /** @type {import('../../domain/session.js').Session} */ (res.session),
         });
@@ -1256,6 +1309,8 @@ export function createReviewUi(api) {
           return;
         }
         renderReview();
+        api.renderScopeControls?.();
+        api.updateAppChrome?.();
       });
       const reopenBtn = diagPanel.querySelector('[data-action="reopen-survey-revision"]');
       reopenBtn?.addEventListener('click', () => {
@@ -1554,7 +1609,11 @@ export function createReviewUi(api) {
     /** @type {HTMLSelectElement} */ ($('slope-p1')).value = pair.high.id;
     /** @type {HTMLSelectElement} */ ($('slope-p2')).value = pair.low.id;
     msg.className = 'alert success';
-    msg.textContent = `Par máx/mín: Δh = ${fmt(pair.deltaHMm)}. Meça L no piso e calcule.`;
+    msg.textContent = uiText(
+      `Par máx/mín: Δh = ${fmt(pair.deltaHMm)}. Meça L no piso e calcule.`,
+      `Max/min pair: Δh = ${fmt(pair.deltaHMm)}. Measure horizontal span L and calculate.`,
+      loc()
+    );
     msg.classList.remove('hidden');
   }
 
