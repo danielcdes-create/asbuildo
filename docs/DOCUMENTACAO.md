@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.2.6 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.2.7 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -613,7 +613,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 101 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 104 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
 ### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
@@ -903,7 +903,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 |------|----------|
 | **D-S5** — Backend / sync multi-dispositivo | **Consolidado** — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). `asbuildo-server` Rust + Atlas `asbuildo` DDL 7 ACID + Tailscale Serve / **⚙ Ajustes → Sincronização** |
 | **Aplicativos Nativos Tauri v2** | **Consolidado** — Windows `.exe` (WinRT BLE nativo) e Android `.apk` (`BluetoothGatt` BLE nativo, Full Screen imersivo, OTA SHA-256) |
-| **Split arquitetural `session.js` / `domShell.js` / `js/ui/`** | **Consolidado** — `101 módulos` em `js/domain/`, `36 arquivos` em `js/ui/`, `177 arquivos` `@ts-check` (100% do grafo ESM) |
+| **Split arquitetural `session.js` / `domShell.js` / `js/ui/`** | **Consolidado** — `104 módulos` em `js/domain/`, `36 arquivos` em `js/ui/`, `181 arquivos` `@ts-check` (100% do grafo ESM, 0 ciclos) |
 | **Validação leitor de tela / móvel (gates)** | **Consolidado** — checklist humano complementar: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
 
 ### Explicitamente fora de escopo (não planejar como bug)
@@ -931,11 +931,11 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 101 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 104 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.6 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.7 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -950,11 +950,11 @@ asbuildo/
 │   ├── app.js                     # Composition root (~96 linhas) — cria AppContext + DomShell, chama wire()
 │   ├── app/                       # Camada app — único lugar que toca storage/fetch/DOM real (§9.3)
 │   │   ├── createAppContext.js · store.js · sessionHelpers.js
-│   │   ├── adapters/              #   fronteira de I/O (10 arquivos)
+│   │   ├── adapters/              #   fronteira de I/O (11 arquivos)
 │   │   ├── controllers/           #   lógica de app testável sem DOM (12 arquivos)
 │   │   └── shell/                 #   DOM e roteamento (13 arquivos)
 │   ├── ui/                        # Camada ui — views puras, sem storage/fetch (§9.4, 36 arquivos)
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 101 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 104 módulos (§9.2)
 │
 ├── assets/
 │   ├── guide/*.svg                # 48 ilustrações vetoriais do guia de campo
@@ -1201,6 +1201,14 @@ asbuildo/
 - **Eliminação de conflito fantasma entre memória (`structuredClone`) e disco (`JSON.stringify`) em `stablePhotoJson` (`P0-09`).** `stablePhotoJson` (`js/domain/photoDimensionMerge.js`) omite propriedades com valor `undefined` durante a comparação canônica 3-vias de revisões (`mergeMeasureRevisions`), e `setMeasureInstrument` (`js/domain/measureField.js`) remove `repeatRuleStatus` com `delete` ao recalcular `finalizeTriple`, preservando equivalência exata após trocar o chip de instrumento (`Trena` / `D9 Pro`) e regravar leituras (`DG08`).
 - **Alvo interativo `>= 44×44 px` com `<path class="pev-hit-target">` em `proElevationView.js` (`P2-13`).** Mantém a área de toque mínima em aberturas e pontos na vista frontal interativa sem adicionar elementos `<rect>` auxiliares dentro de `[data-elevation-element]`.
 - Android `arm64-v8a`, `versionCode 20206` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 63. Auditoria técnica exaustiva e remediação integral (`ASB-2026-01`..`ASB-2026-28`) na v2.2.7 (07/12/2026)
+
+- **Integridade de fabricação, metrologia conservadora, merge 3-vias e exportações (`ASB-2026-01`, `04`, `05`, `06`, `15`, `16`, `17`, `18`, `23`, `25`, `28`).** Assinatura determinística de conteúdo (`computeFabricationContentSignature` em `documentState.js`) verificada *fail-closed* e invalidação automática de congelamento em todos os mutadores de zonas, projetos, tolerâncias e cota/nota/datum (`MAX_DOCUMENT_REVISIONS = 50`); `effectiveSafeMm` conservador (`maxMm` para obstáculos, `minMm` para vãos) unificado em cota sobre foto, pia, rodapés, lista de corte, CSV/CAD e Rust; desconto de prumo no corpo rígido por `maxMagnitudeMm` e bloqueio de `reading1` quando `needsRecollect === true`; estabilidade numérica em malha de planicidade colinear; auto-sync `409 VERSION_CONFLICT` buscando `includePhoto: true` e reconciliação 3-vias granular para `ceilingPanels`, `proSequence` e `SurveyProject`; exportação DXF R12 binária `ANSI_1252` sem Mojibake, neutralização de fórmulas CSV pós-aspas, limites ZIP32 e grafo `js/domain/` 100% acíclico (`104 módulos`, `0` ciclos Tarjan SCC, zero globals de DOM).
+- **Segurança Tailscale/Funnel, orçamento de memória IA, paridade MongoDB DDL v7 e OTA/BLE nativo (`ASB-2026-02`, `03`, `07`, `08`, `09`, `10`, `11`, `12`, `13`, `14`, `19`, `20`, `21`, `22`, `24`, `26`, `27`).** Restrição de `SyncAuthMode::Session` a loopback direto não-proxiado, bloqueio `403` global para `Tailscale-Funnel-Request` e isolamento de `syncToken` nativo exclusivamente em Rust (`hasSyncToken`); assinatura criptográfica `RSA-4096 PKCS#1 v1.5 SHA-256` obrigatória nos manifestos OTA Windows `.exe` (`manifest_signature`) com chave pública oficial pinada em `asbuildo-core::ota`; barreira monotônica `wipe_generation` / `nativeWipeEpoch` contra ressurreição pós-wipe; guarda monotônica pós-handshake BLE (`security_flag == 0x05`) e priorização de MAC pinado no D9 Pro; parser streaming leve no `XaiClient` + `mem_limit: 384m` + ciclo `/ack` e cota global de disco em `MeasurementPhotoJobs`; preservação de `generation`/`resultHash` em `clarifiedPhotos`, tombstones para `measurementOriginal`/`measurementImagine`, `409 Conflict` em troca de `kind` de asset, paridade 1:1 DDL v7 Rust/Node, conformidade LGPL-3.0 + precache lazy de `heic-to.js` e job `android-kotlin` no CI.
+- Android `arm64-v8a`, `versionCode 20207` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

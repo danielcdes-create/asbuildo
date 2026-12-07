@@ -659,6 +659,7 @@ export function normalizePlanningZoneRemovedIds(raw) {
   return out;
 }
 
+import { invalidateFrozenDocument } from './documentState.js';
 /**
  * Remove uma zona pelo ID e registra tombstone local/remota para reconciliação.
  * @template {{ planningZones?: PlanningZone[], planningZoneRemovedIds?: string[] }} T
@@ -668,16 +669,22 @@ export function normalizePlanningZoneRemovedIds(raw) {
  */
 export function removePlanningZone(session, zoneId) {
   const cleanId = typeof zoneId === 'string' ? zoneId.trim() : '';
-  const nextZones = normalizePlanningZones(session?.planningZones).filter((z) => z.id !== cleanId);
+  const prevZones = normalizePlanningZones(session?.planningZones);
+  const nextZones = prevZones.filter((z) => z.id !== cleanId);
   const removed = normalizePlanningZoneRemovedIds([
     ...(session?.planningZoneRemovedIds || []),
     ...(cleanId ? [cleanId] : []),
   ]);
-  return {
+  const next = /** @type {any} */ ({
     ...session,
     planningZones: nextZones,
     planningZoneRemovedIds: removed,
-  };
+  });
+  return prevZones.length !== nextZones.length
+    ? /** @type {T} */ (
+        /** @type {unknown} */ (invalidateFrozenDocument(next, 'planning_zone_removed'))
+      )
+    : /** @type {T} */ (next);
 }
 
 /**

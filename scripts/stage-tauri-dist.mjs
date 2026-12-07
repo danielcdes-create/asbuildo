@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { checkPrecacheManifest } from './build-pwa.mjs';
 
 export const MANDATORY_STAGE_FILES = ['index.html', 'manifest.webmanifest', 'asbuildo.ico'];
+export const OPTIONAL_STAGE_FILES = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
 export const MANDATORY_STAGE_DIRS = ['css', 'js', 'assets'];
 /** Server/Node-only or test-only shims never loaded by the browser ESM graph (`js/app.js`). */
 export const EXCLUDED_STAGE_REL_PATHS = new Set([
@@ -65,6 +66,22 @@ export async function stageTauriDist(opts = {}) {
     const buf = fsImpl.readFileSync(src);
     expected.add(file);
     inventory.push({ rel: file, buf });
+  }
+
+  for (const file of OPTIONAL_STAGE_FILES) {
+    const src = join(root, file);
+    try {
+      const st = fsImpl.statSync(src);
+      if (st.isFile()) {
+        const buf = fsImpl.readFileSync(src);
+        expected.add(file);
+        inventory.push({ rel: file, buf });
+      }
+    } catch (err) {
+      if (/** @type {any} */ (err)?.code && /** @type {any} */ (err).code !== 'ENOENT') {
+        throw err;
+      }
+    }
   }
 
   for (const dir of MANDATORY_STAGE_DIRS) {

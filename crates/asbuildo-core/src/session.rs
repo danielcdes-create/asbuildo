@@ -108,7 +108,15 @@ pub fn normalize_deleted_media(raw: Option<&Value>) -> Vec<DeletedMediaItem> {
         let Some(kind) = obj.get("kind").and_then(Value::as_str) else {
             continue;
         };
-        if !matches!(kind, "wide" | "clarified" | "attachment" | "legacyWide") {
+        if !matches!(
+            kind,
+            "wide"
+                | "clarified"
+                | "attachment"
+                | "legacyWide"
+                | "measurementOriginal"
+                | "measurementImagine"
+        ) {
             continue;
         }
         let Some(id) = obj
@@ -186,7 +194,62 @@ pub fn apply_deleted_media(session: &Value, extra_deleted: &[DeletedMediaItem]) 
         .filter(|d| d.kind == "clarified")
         .map(|d| d.id.as_str())
         .collect();
+    let meas_orig_ids: HashSet<&str> = combined
+        .iter()
+        .filter(|d| d.kind == "measurementOriginal")
+        .map(|d| d.id.as_str())
+        .collect();
+    let meas_imag_ids: HashSet<&str> = combined
+        .iter()
+        .filter(|d| d.kind == "measurementImagine")
+        .map(|d| d.id.as_str())
+        .collect();
     let has_legacy_wide = combined.iter().any(|d| d.kind == "legacyWide");
+
+    if !meas_orig_ids.is_empty() || !meas_imag_ids.is_empty() {
+        if let Some(assets) = obj
+            .get_mut("measurementPhotoAssets")
+            .and_then(Value::as_object_mut)
+        {
+            assets.retain(|aid, aval| {
+                let akind = aval.get("kind").and_then(Value::as_str).unwrap_or("");
+                if akind == "original" && meas_orig_ids.contains(aid.as_str()) {
+                    return false;
+                }
+                if akind != "original" && meas_imag_ids.contains(aid.as_str()) {
+                    return false;
+                }
+                true
+            });
+        }
+        if let Some(photos) = obj
+            .get_mut("measurementPhotos")
+            .and_then(Value::as_object_mut)
+        {
+            for pval in photos.values_mut() {
+                let Some(pobj) = pval.as_object_mut() else {
+                    continue;
+                };
+                if pobj
+                    .get("originalAssetId")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| meas_orig_ids.contains(id))
+                {
+                    pobj.insert("deleted".into(), json!(true));
+                }
+                if pobj
+                    .get("imagineAssetId")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| meas_imag_ids.contains(id))
+                {
+                    pobj.insert("imagineAssetId".into(), Value::Null);
+                    if pobj.get("activeView").and_then(Value::as_str) == Some("imagine") {
+                        pobj.insert("activeView".into(), json!("original"));
+                    }
+                }
+            }
+        }
+    }
 
     let mut wide_changed = false;
     if let Some(arr) = obj.get_mut("widePhotos").and_then(Value::as_array_mut) {
@@ -474,30 +537,8 @@ pub fn merge_stored_session_media(
         mobj.insert("attachments".into(), Value::Array(merged_atts));
     }
 
-    if merge {
-        let removed_proj_ids = extract_removed_survey_project_ids(&out);
-        let whole_reset_ms = parse_optional_rfc3339_ms(out.get("wholeResetAt"));
-        if let Some(pm) = prev_measures {
-            for (step_id, pm_val) in pm {
-                if is_measure_tombstoned_by_project(
-                    step_id,
-                    pm_val,
-                    &removed_proj_ids,
-                    whole_reset_ms,
-                ) {
-                    continue;
-                }
-                if !measures.contains_key(step_id)
-                    && pm_val
-                        .get("attachments")
-                        .and_then(Value::as_array)
-                        .is_some_and(|a| !a.is_empty())
-                {
-                    measures.insert(step_id.clone(), pm_val.clone());
-                }
-            }
-        }
-    }
+    // ASB-2026-06: never resurrect measures omitted from `incoming.measures` just because they
+    // previously carried photo attachments (prevents resurrecting deleted proSequence/ceilingPanels).
     out.insert("measures".into(), Value::Object(measures));
     Value::Object(out)
 }
@@ -607,6 +648,25 @@ fn parse_canonical_mm(val: Option<&Value>, key: &str) -> Result<Value, DomainErr
     }
 }
 
+fn measure_entry_has_evidence(v: &Value) -> bool {
+    v.get("asBuiltMm").is_some_and(|x| !x.is_null())
+        || v.get("designMm").is_some_and(|x| !x.is_null())
+        || v.get("reading1").is_some_and(|x| !x.is_null())
+        || v.get("reading2").is_some_and(|x| !x.is_null())
+        || v.get("reading3").is_some_and(|x| !x.is_null())
+        || v.get("stationMm").is_some_and(|x| !x.is_null())
+        || v.get("notApplicable").and_then(Value::as_bool) == Some(true)
+        || v.get("pointFunction")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+        || v.get("notes")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+        || v.get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|s| matches!(s, "ok" | "absent" | "unmeasured" | "recollect" | "later"))
+}
+
 fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
     let re = safe_survey_project_re();
     let valid_kinds = ["room", "niche", "wall", "sink", "curtain", "blind"];
@@ -643,15 +703,13 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
             .get("proSequence")
             .and_then(Value::as_array)
             .is_some_and(|a| !a.is_empty())
+            || session_obj
+                .get("ceilingPanels")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty())
             || measures.is_some_and(|m| {
-                m.iter().any(|(k, v)| {
-                    !k.starts_with("target_")
-                        && (v.get("asBuiltMm").is_some_and(|x| !x.is_null())
-                            || v.get("notApplicable").and_then(Value::as_bool) == Some(true)
-                            || v.get("status").and_then(Value::as_str).is_some_and(|s| {
-                                matches!(s, "ok" | "absent" | "unmeasured" | "recollect")
-                            }))
-                })
+                m.iter()
+                    .any(|(k, v)| !k.starts_with("target_") && measure_entry_has_evidence(v))
             }));
 
     let mut out = Vec::new();
@@ -734,27 +792,37 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
             .get("intervention")
             .and_then(Value::as_object)
             .is_some_and(|m| !m.is_empty());
+        let has_counts_or_flags = pobj
+            .get("obstacleCount")
+            .and_then(Value::as_i64)
+            .is_some_and(|n| n > 0)
+            || pobj
+                .get("electricalCount")
+                .and_then(Value::as_i64)
+                .is_some_and(|n| n > 0)
+            || pobj
+                .get("openingCount")
+                .and_then(Value::as_i64)
+                .is_some_and(|n| n > 0)
+            || pobj.get("installationVerified").and_then(Value::as_bool) == Some(true)
+            || pobj
+                .get("reviewedShared")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty())
+            || pobj
+                .get("reviewedShared")
+                .and_then(Value::as_object)
+                .is_some_and(|m| !m.is_empty());
         let has_proj_evidence = if is_whole {
             has_room_evidence
         } else {
             measures.is_some_and(|m| {
-                m.iter().any(|(k, v)| {
-                    k.starts_with(&prefix)
-                        && (v.get("asBuiltMm").is_some_and(|x| !x.is_null())
-                            || v.get("notApplicable").and_then(Value::as_bool) == Some(true)
-                            || v.get("pointFunction")
-                                .and_then(Value::as_str)
-                                .is_some_and(|s| !s.trim().is_empty())
-                            || v.get("notes")
-                                .and_then(Value::as_str)
-                                .is_some_and(|s| !s.trim().is_empty())
-                            || v.get("status").and_then(Value::as_str).is_some_and(|s| {
-                                matches!(s, "ok" | "absent" | "unmeasured" | "recollect" | "later")
-                            }))
-                })
+                m.iter()
+                    .any(|(k, v)| k.starts_with(&prefix) && measure_entry_has_evidence(v))
             }) || ceiling != "unknown"
                 || mounting != "unknown"
                 || has_intervention
+                || has_counts_or_flags
         };
 
         let raw_status = pobj.get("status").and_then(Value::as_str).unwrap_or("");
@@ -812,17 +880,51 @@ pub fn list_survey_projects(session: &Value, include_archived: bool) -> Vec<Valu
         .map(|arr| {
             arr.iter()
                 .filter(|p| {
+                    let id = p.get("id").and_then(Value::as_str).unwrap_or("");
                     let st = p
                         .get("status")
                         .and_then(Value::as_str)
                         .unwrap_or("not_started");
                     let arch = p.get("archived").and_then(Value::as_bool).unwrap_or(false);
-                    st != "not_started" && (include_archived || !arch)
+                    let is_real = st != "not_started" || (id != "whole" && !id.is_empty());
+                    is_real && (include_archived || !arch)
                 })
                 .cloned()
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn migrate_legacy_target_measure_keys(
+    measures: &Map<String, Value>,
+    project_ids: &[String],
+) -> Map<String, Value> {
+    if project_ids.is_empty() {
+        return measures.clone();
+    }
+    let mut out = Map::new();
+    for (k, v) in measures {
+        if k.starts_with("target_") && !k.contains("::") {
+            let mut matches: Vec<&String> = project_ids
+                .iter()
+                .filter(|pid| {
+                    let pfx = format!("target_{pid}_");
+                    k.starts_with(&pfx) && k.len() > pfx.len()
+                })
+                .collect();
+            if matches.len() == 1 {
+                let pid = matches.pop().unwrap();
+                let field = &k[format!("target_{pid}_").len()..];
+                let canonical = format!("target_{pid}::{field}");
+                if !measures.contains_key(&canonical) && !out.contains_key(&canonical) {
+                    out.insert(canonical, v.clone());
+                    continue;
+                }
+            }
+        }
+        out.insert(k.clone(), v.clone());
+    }
+    out
 }
 
 pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
@@ -914,12 +1016,24 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
     }
 
     // Normalize measures + canonical fields + alias migration
+    let known_proj_ids: Vec<String> = obj
+        .get("surveyProjects")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|p| p.get("id").and_then(Value::as_str))
+                .filter(|id| *id != "whole" && safe_survey_project_re().is_match(id))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
     let raw_measures = obj
         .get("measures")
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    let migrated_measures = migrate_measure_ids(&raw_measures);
+    let target_migrated = migrate_legacy_target_measure_keys(&raw_measures, &known_proj_ids);
+    let migrated_measures = migrate_measure_ids(&target_migrated);
     let mut normalized_measures = Map::new();
 
     for (mkey, mval) in migrated_measures {
@@ -945,6 +1059,18 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
             .and_then(Value::as_bool)
             .unwrap_or(false)
             || mobj.get("status").and_then(Value::as_str) == Some("absent");
+        let field_tail = mkey.rsplit("::").next().unwrap_or(&mkey);
+        if field_tail.starts_with("electrical_")
+            && field_tail.ends_with("_function")
+            && mobj.get("status").and_then(Value::as_str) == Some("ok")
+            && mobj.get("asBuiltMm").is_none_or(Value::is_null)
+            && mobj
+                .get("pointFunction")
+                .and_then(Value::as_str)
+                .is_none_or(|s| s.trim().is_empty())
+        {
+            mobj.remove("status");
+        }
         let raw_status = mobj.get("status").and_then(Value::as_str).unwrap_or("");
         let needs_recollect = mobj
             .get("needsRecollect")
@@ -998,26 +1124,18 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
                     .and_then(Value::as_f64)
                     .unwrap_or(as_built);
                 mobj.insert("safeMm".into(), json!(round_tenth_mm(cur_safe)));
-            } else if is_obstacle_extent_measure_id(&mkey) {
-                let max_mm = mobj
-                    .get("maxMm")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(as_built);
-                let cur_safe = mobj.get("safeMm").and_then(Value::as_f64);
-                let conservative = match cur_safe {
-                    Some(s) => s.max(max_mm).max(as_built),
-                    None => max_mm.max(as_built),
-                };
-                mobj.insert("safeMm".into(), json!(round_tenth_mm(conservative)));
             } else {
+                // ASB-2026-16: persisted `entry.safeMm` matches JS canonical `legacy_min_mm`
+                // (`Math.min(minMm, asBuiltMm)`), preventing 75 <-> 70 sync ping-pong; consumers
+                // requiring role-aware conservative values call `effective_safe_mm` / `effectiveSafeMm`.
                 let min_mm = mobj
                     .get("minMm")
                     .and_then(Value::as_f64)
                     .unwrap_or(as_built);
                 let cur_safe = mobj.get("safeMm").and_then(Value::as_f64);
                 let capped = match cur_safe {
-                    Some(s) => s.min(min_mm).min(as_built),
-                    None => min_mm.min(as_built),
+                    Some(s) if !is_obstacle_extent_measure_id(&mkey) => s.min(min_mm).min(as_built),
+                    _ => min_mm.min(as_built),
                 };
                 mobj.insert("safeMm".into(), json!(round_tenth_mm(capped)));
             }
@@ -1217,6 +1335,15 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
                     .and_then(Value::as_str)
                     .is_none_or(|id| !slope_removed.contains(id))
             });
+        }
+    }
+    if let Some(revs) = obj
+        .get_mut("documentRevisions")
+        .and_then(Value::as_array_mut)
+    {
+        if revs.len() > 50 {
+            let drain_count = revs.len() - 50;
+            revs.drain(0..drain_count);
         }
     }
     if !obj.contains_key("locationKind") {
@@ -1596,6 +1723,16 @@ pub fn entry_from_session(session: &Value) -> Value {
         out.insert("projectId".into(), json!(wid));
         out.insert("projectName".into(), json!(wname));
     }
+    let location_kind = match session.get("locationKind").and_then(Value::as_str) {
+        Some("work") => "work",
+        _ => "room",
+    };
+    let room_archived = session
+        .get("archived")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    out.insert("locationKind".into(), json!(location_kind));
+    out.insert("archived".into(), json!(room_archived));
     out.insert("surveyProjectCount".into(), json!(active_projects.len()));
     out.insert("surveyProjects".into(), Value::Array(all_projects));
     out.insert("title".into(), json!(derive_session_title(session)));
@@ -1608,6 +1745,34 @@ pub fn entry_from_session(session: &Value) -> Value {
     );
     out.insert("hasPhoto".into(), json!(has_photo));
     Value::Object(out)
+}
+
+pub fn effective_safe_mm(entry: &Map<String, Value>, id: &str) -> Option<f64> {
+    let as_built = entry.get("asBuiltMm").and_then(Value::as_f64)?;
+    if is_signed_measure_id(id) {
+        return Some(round_tenth_mm(
+            entry
+                .get("safeMm")
+                .and_then(Value::as_f64)
+                .unwrap_or(as_built),
+        ));
+    }
+    if is_obstacle_extent_measure_id(id) {
+        let max_mm = entry
+            .get("maxMm")
+            .and_then(Value::as_f64)
+            .unwrap_or(as_built);
+        return Some(round_tenth_mm(max_mm.max(as_built)));
+    }
+    let min_mm = entry
+        .get("minMm")
+        .and_then(Value::as_f64)
+        .unwrap_or(as_built);
+    let safe_mm = entry
+        .get("safeMm")
+        .and_then(Value::as_f64)
+        .unwrap_or(min_mm);
+    Some(round_tenth_mm(safe_mm.min(min_mm).min(as_built)))
 }
 
 fn is_signed_measure_id(id: &str) -> bool {
@@ -1638,8 +1803,14 @@ fn is_obstacle_extent_measure_id(id: &str) -> bool {
     if (field.starts_with("bowl_")
         || field.starts_with("trap_")
         || field.starts_with("pipe_")
-        || field.starts_with("support_"))
-        && (field.ends_with("_width") || field.ends_with("_depth"))
+        || field.starts_with("support_")
+        || field.starts_with("bracket_"))
+        && (field.ends_with("_width")
+            || field.ends_with("_depth")
+            || field.ends_with("_arm_horizontal")
+            || field.ends_with("_arm_vertical")
+            || field.ends_with("_section_width")
+            || field.ends_with("_section_thickness"))
     {
         return true;
     }
@@ -2025,7 +2196,14 @@ mod tests {
         let m = hydrated["measures"].as_object().unwrap();
         assert_eq!(
             m["target_p_curtain::obstacle_1_depth"]["safeMm"],
-            json!(45.0)
+            json!(40.0)
+        );
+        assert_eq!(
+            effective_safe_mm(
+                m["target_p_curtain::obstacle_1_depth"].as_object().unwrap(),
+                "target_p_curtain::obstacle_1_depth"
+            ),
+            Some(45.0)
         );
         assert_eq!(m["target_p_curtain::plumb"]["safeMm"], json!(-7.0));
         assert!(m["target_p_curtain::baseboard_height"]["reading1"].is_null());

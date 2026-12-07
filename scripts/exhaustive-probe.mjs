@@ -18,6 +18,68 @@ function check(name, cond, detail = '') {
 
 const domain = readdirSync('js/domain').filter((f) => f.endsWith('.js'));
 const ui = readdirSync('js/ui').filter((f) => f.endsWith('.js'));
+
+// Gate de aciclicidade estrita (ADR 0001 / ASB-2026-25): 0 dependências circulares em js/domain/
+{
+  /** @type {Record<string, string[]>} */
+  const edges = {};
+  for (const file of domain) {
+    const raw = readFileSync(join('js/domain', file), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/[^\n]*/g, '');
+    const deps = new Set();
+    const importRe = /(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?['"](\.\/[^'"]+\.js)['"]/g;
+    let m;
+    while ((m = importRe.exec(raw)) !== null) {
+      const target = m[1].slice(2);
+      if (domain.includes(target)) deps.add(target);
+    }
+    edges[file] = [...deps].sort();
+  }
+  /** @type {Record<string, number>} */
+  const idx = {};
+  /** @type {Record<string, number>} */
+  const low = {};
+  /** @type {string[]} */
+  const stack = [];
+  const onStack = new Set();
+  /** @type {string[][]} */
+  const cycles = [];
+  let counter = 0;
+  const dfs = (/** @type {string} */ v) => {
+    idx[v] = low[v] = counter++;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of edges[v] || []) {
+      if (idx[w] === undefined) {
+        dfs(w);
+        low[v] = Math.min(low[v], low[w]);
+      } else if (onStack.has(w)) {
+        low[v] = Math.min(low[v], idx[w]);
+      }
+    }
+    if (low[v] === idx[v]) {
+      const comp = [];
+      while (true) {
+        const w = /** @type {string} */ (stack.pop());
+        onStack.delete(w);
+        comp.push(w);
+        if (w === v) break;
+      }
+      if (comp.length > 1 || (edges[v] || []).includes(v)) {
+        cycles.push(comp.sort());
+      }
+    }
+  };
+  for (const file of domain) {
+    if (idx[file] === undefined) dfs(file);
+  }
+  check(
+    'js/domain acyclic DAG (0 circular SCCs)',
+    cycles.length === 0,
+    cycles.map((c) => c.join(' <-> ')).join(' | ')
+  );
+}
 const importFail = [];
 for (const f of [...domain.map((d) => `../js/domain/${d}`), ...ui.map((u) => `../js/ui/${u}`)]) {
   try {

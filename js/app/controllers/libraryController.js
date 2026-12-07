@@ -35,7 +35,7 @@ import { mergeSnapshotLists } from '../../domain/sessionHistory.js';
 import { createOnlineSyncGate } from './onlineSyncGate.js';
 import { uiText, systemError } from '../../domain/uiSystemText.js';
 import { getDefaultMeasurementMediaAdapter } from '../adapters/measurementMediaAdapter.js';
-import { tauriSyncNativeToken } from '../adapters/tauriNativeBridge.js';
+import { hasNativeSyncToken, tauriSyncNativeToken } from '../adapters/tauriNativeBridge.js';
 
 /**
  * @param {import('../store.js').AppStore} store
@@ -94,6 +94,9 @@ export function createLibraryController(store, deps) {
    * @returns {{ ok: boolean, skipped?: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: any }}
    */
   function persist(opts = {}) {
+    if (store.getState().wipeInProgress) {
+      return { ok: true, skipped: true };
+    }
     let { session } = store.getState();
     const deletionState = checkSessionDeletionState(tokenStore);
     const localDeletionState = deps.storage.checkDeletionState?.();
@@ -132,14 +135,23 @@ export function createLibraryController(store, deps) {
       store.setState({ lastStorageError: error });
       if (!mediaRefresh && deps.storage.prepareSessionMedia) {
         const id = session.id;
+        const refreshWipe = store.getState().wipeEpoch || 0;
         mediaRefresh = deps.storage
           .prepareSessionMedia(id)
           .then(() => {
-            if (store.getState().session.id === id && deps.storage.loadSessionById(id))
+            if (
+              (store.getState().wipeEpoch || 0) === refreshWipe &&
+              !store.getState().wipeInProgress &&
+              store.getState().session.id === id &&
+              deps.storage.loadSessionById(id)
+            )
               persist(opts);
           })
           .catch((cause) => {
-            if (store.getState().session.id === id)
+            if (
+              (store.getState().wipeEpoch || 0) === refreshWipe &&
+              store.getState().session.id === id
+            )
               store.setState({ lastStorageError: cause.message });
           })
           .finally(() => {
@@ -897,13 +909,22 @@ export function createLibraryController(store, deps) {
    * @param {{ title?: string, projectId?: string, projectName?: string } | undefined} localEntry
    */
   async function reconcileRemoteDeletedSession(session, localEntry) {
+    const startWipe = store.getState().wipeEpoch || 0;
+    const isWiped = () =>
+      (store.getState().wipeEpoch || 0) !== startWipe || Boolean(store.getState().wipeInProgress);
     const divergent = await hasDivergentLocalEdits(session);
+    if (isWiped()) {
+      return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
+    }
     /** @type {string | null} */
     let recoveredId = null;
     /** @type {string | null} */
     let recoveredTitle = null;
     if (divergent) {
       const recovered = await deps.storage.importSessionAsNew(session);
+      if (isWiped()) {
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
+      }
       if (!recovered?.ok || !recovered.session?.id) {
         return {
           ok: false,
@@ -926,6 +947,9 @@ export function createLibraryController(store, deps) {
       }
     }
 
+    if (isWiped()) {
+      return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
+    }
     const markRes = markSessionDeleted(session.id, tokenStore);
     if (markRes?.ok === false) {
       return { ok: false, error: markRes.error || 'Falha ao registrar exclusão remota.' };
@@ -1043,7 +1067,7 @@ export function createLibraryController(store, deps) {
    */
   async function resolveSyncCredentials(missingTokenError = 'Cole o token de sync.') {
     const token = loadSyncToken(tokenStore);
-    if (token || sessionSyncAuthorized) return { ok: true, token };
+    if (token || sessionSyncAuthorized || hasNativeSyncToken()) return { ok: true, token };
     const status = await fetchSyncStatus();
     if (status.ok && status.syncEnabled && status.sessionAuth) {
       return { ok: true, token: '' };
@@ -1111,7 +1135,11 @@ export function createLibraryController(store, deps) {
       projectName: localEntry?.projectName || '',
     };
     try {
-      const res = await deps.network.putSyncSession(session.id, envelope, { token, includePhoto });
+      const res = await deps.network.putSyncSession(session.id, envelope, {
+        token,
+        includePhoto,
+        localSession: session,
+      });
       if (isWiped())
         return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       const body = await readSyncJson(res);
@@ -1183,7 +1211,19 @@ export function createLibraryController(store, deps) {
       }
       acknowledgeDeletedMedia(session.id, envelope.deletedMedia, tokenStore);
       return { ok: true, id: body.id, ...mediaSyncResult(body) };
-    } catch {
+    } catch (err) {
+      if (
+        err &&
+        typeof err === 'object' &&
+        'code' in err &&
+        typeof (/** @type {any} */ (err).message) === 'string'
+      ) {
+        return {
+          ok: false,
+          code: String(/** @type {any} */ (err).code),
+          error: /** @type {any} */ (err).message,
+        };
+      }
       return { ok: false, error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).' };
     }
   }
@@ -1333,7 +1373,8 @@ export function createLibraryController(store, deps) {
     if (!status.ok) return status;
     if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
     const token = loadSyncToken(tokenStore);
-    if (!token && !sessionSyncAuthorized) return { ok: false, error: 'Cole o token de sync.' };
+    if (!token && !sessionSyncAuthorized && !hasNativeSyncToken())
+      return { ok: false, error: 'Cole o token de sync.' };
     const deleted = await flushDeletedSessions();
     if (isWiped()) return { ok: false, cancelled: true };
     if (!deleted.ok) return deleted;
@@ -1393,11 +1434,18 @@ export function createLibraryController(store, deps) {
    * @param {string} id
    */
   async function flushDeletedSession(id) {
+    const startWipe = store.getState().wipeEpoch || 0;
     const token = loadSyncToken(tokenStore);
     if ((!token && !sessionSyncAuthorized) || !deps.network?.deleteSyncSession)
       return { ok: false };
     try {
       const res = await deps.network.deleteSyncSession(id, { token });
+      if (
+        (store.getState().wipeEpoch || 0) !== startWipe ||
+        Boolean(store.getState().wipeInProgress)
+      ) {
+        return { ok: false };
+      }
       if (res.ok || res.status === 404) {
         // O tombstone permanece: outra aba/aparelho pode reenviar uma cópia antiga.
         return acknowledgeDeletedSession(id, tokenStore);
@@ -1451,7 +1499,8 @@ export function createLibraryController(store, deps) {
     const startWipe = opts.startWipe ?? (store.getState().wipeEpoch || 0);
     const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const token = loadSyncToken(tokenStore);
-    if (!token && !sessionSyncAuthorized) return { ok: false, error: 'Cole o token de sync.' };
+    if (!token && !sessionSyncAuthorized && !hasNativeSyncToken())
+      return { ok: false, error: 'Cole o token de sync.' };
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     const persisted = persist({ online: false });
     if (!persisted.ok) return persisted;
@@ -1468,7 +1517,7 @@ export function createLibraryController(store, deps) {
     }
     let pushed = 0;
     const missingAssets = [];
-    /** @type {{ error: string, status?: number } | null} */
+    /** @type {{ error: string, status?: number, code?: string } | null} */
     let firstFailure = null;
     for (const id of ids) {
       if (isWiped()) return { ok: false, cancelled: true, pushed };
@@ -1494,6 +1543,7 @@ export function createLibraryController(store, deps) {
         const res = await deps.network.putSyncSession(session.id, envelope, {
           token,
           includePhoto,
+          localSession: session,
         });
         if (isWiped()) return { ok: false, cancelled: true, pushed };
         const body = await readSyncJson(res);
@@ -1569,11 +1619,23 @@ export function createLibraryController(store, deps) {
         acknowledgeDeletedMedia(session.id, envelope.deletedMedia, tokenStore);
         missingAssets.push(...(mediaSyncResult(body).missingAssets || []));
         pushed += 1;
-      } catch {
+      } catch (err) {
         if (!firstFailure) {
-          firstFailure = {
-            error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).',
-          };
+          if (
+            err &&
+            typeof err === 'object' &&
+            'code' in err &&
+            typeof (/** @type {any} */ (err).message) === 'string'
+          ) {
+            firstFailure = {
+              error: /** @type {any} */ (err).message,
+              code: String(/** @type {any} */ (err).code),
+            };
+          } else {
+            firstFailure = {
+              error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).',
+            };
+          }
         }
       }
     }
@@ -1595,7 +1657,8 @@ export function createLibraryController(store, deps) {
     const startWipe = opts.startWipe ?? (store.getState().wipeEpoch || 0);
     const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const token = loadSyncToken(tokenStore);
-    if (!token && !sessionSyncAuthorized) return { ok: false, error: 'Cole o token de sync.' };
+    if (!token && !sessionSyncAuthorized && !hasNativeSyncToken())
+      return { ok: false, error: 'Cole o token de sync.' };
     const listed = await fetchSyncLibrary();
     if (isWiped()) return { ok: false, cancelled: true, pulled: 0 };
     if (!listed.ok) return listed;
@@ -1607,7 +1670,7 @@ export function createLibraryController(store, deps) {
     );
     let pulled = 0;
     const missingAssets = [];
-    /** @type {{ error: string, status?: number } | null} */
+    /** @type {{ error: string, status?: number, code?: string } | null} */
     let firstFailure = null;
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     for (const entry of missing) {
@@ -1699,9 +1762,16 @@ export function createLibraryController(store, deps) {
   }
 
   async function flushDeletedSnapshot(id, token) {
+    const startWipe = store.getState().wipeEpoch || 0;
     if (!deps.network?.deleteSyncSnapshot) return { ok: false };
     try {
       const res = await deps.network.deleteSyncSnapshot(id, { token });
+      if (
+        (store.getState().wipeEpoch || 0) !== startWipe ||
+        Boolean(store.getState().wipeInProgress)
+      ) {
+        return { ok: false };
+      }
       if (!res.ok && res.status !== 404) return { ok: false, status: res.status };
       return deps.storage.acknowledgeDeletedSnapshot?.(id) || { ok: true };
     } catch {

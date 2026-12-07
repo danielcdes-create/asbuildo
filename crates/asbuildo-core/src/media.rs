@@ -192,26 +192,42 @@ pub fn raster_dimensions(bytes: &[u8], mime: &str) -> Result<(u32, u32), DomainE
     ))
 }
 
-pub fn strip_image_metadata_from_data_url(data_url: &str) -> (String, bool) {
-    let Ok(inspected) = inspect_image_data_url(data_url, MAX_MEASUREMENT_IMAGE_BYTES) else {
-        return (data_url.to_string(), false);
-    };
-    let (cleaned, stripped) = match inspected.mime.as_str() {
+pub fn strip_image_metadata_checked(data_url: &str) -> Result<(String, bool), DomainError> {
+    let inspected = inspect_image_data_url(data_url, MAX_MEASUREMENT_IMAGE_BYTES)
+        .map_err(|e| DomainError::bad_request("INVALID_IMAGE", image_validation_message(&e)))?;
+    let parsed = match inspected.mime.as_str() {
         "image/jpeg" => strip_jpeg_app_segments(&inspected.bytes),
         "image/png" => strip_png_metadata_chunks(&inspected.bytes),
         "image/webp" => strip_webp_metadata_chunks(&inspected.bytes),
-        _ => return (inspected.data_url, false),
+        "image/gif" => strip_gif_metadata_extensions(&inspected.bytes),
+        _ => return Ok((inspected.data_url, false)),
+    };
+    let Some((cleaned, stripped)) = parsed else {
+        return Err(DomainError::bad_request(
+            "INVALID_IMAGE",
+            "Estrutura da imagem truncada ou corrompida ao remover metadados.",
+        ));
     };
     if !stripped {
-        return (inspected.data_url, false);
+        return Ok((inspected.data_url, false));
+    }
+    if raster_dimensions(&cleaned, &inspected.mime).is_err() {
+        return Err(DomainError::bad_request(
+            "INVALID_IMAGE",
+            "Imagem inválida após remoção de metadados.",
+        ));
     }
     let encoded = B64_STD.encode(&cleaned);
-    (format!("data:{};base64,{encoded}", inspected.mime), true)
+    Ok((format!("data:{};base64,{encoded}", inspected.mime), true))
 }
 
-fn strip_jpeg_app_segments(bytes: &[u8]) -> (Vec<u8>, bool) {
+pub fn strip_image_metadata_from_data_url(data_url: &str) -> (String, bool) {
+    strip_image_metadata_checked(data_url).unwrap_or_default()
+}
+
+fn strip_jpeg_app_segments(bytes: &[u8]) -> Option<(Vec<u8>, bool)> {
     if bytes.len() < 4 || bytes[0..2] != [0xFF, 0xD8] {
-        return (bytes.to_vec(), false);
+        return None;
     }
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(&[0xFF, 0xD8]);
@@ -219,19 +235,22 @@ fn strip_jpeg_app_segments(bytes: &[u8]) -> (Vec<u8>, bool) {
     let mut stripped = false;
     while i < bytes.len() {
         if bytes[i] != 0xFF {
-            return (bytes.to_vec(), false);
+            return None;
         }
         let mut marker_idx = i + 1;
         while marker_idx < bytes.len() && bytes[marker_idx] == 0xFF {
             marker_idx += 1;
         }
         if marker_idx >= bytes.len() {
-            return (bytes.to_vec(), false);
+            return None;
         }
         let marker = bytes[marker_idx];
-        if marker == 0xDA || marker == 0xD9 {
-            out.extend_from_slice(&bytes[i..]);
-            return (out, stripped);
+        if marker == 0xD9 {
+            out.extend_from_slice(&[0xFF, 0xD9]);
+            if marker_idx + 1 < bytes.len() {
+                stripped = true;
+            }
+            return Some((out, stripped));
         }
         if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
             out.extend_from_slice(&bytes[i..=marker_idx]);
@@ -239,13 +258,43 @@ fn strip_jpeg_app_segments(bytes: &[u8]) -> (Vec<u8>, bool) {
             continue;
         }
         if marker_idx + 2 >= bytes.len() {
-            return (bytes.to_vec(), false);
+            return None;
         }
         let seg_len = u16::from_be_bytes([bytes[marker_idx + 1], bytes[marker_idx + 2]]) as usize;
         if seg_len < 2 || marker_idx + 1 + seg_len > bytes.len() {
-            return (bytes.to_vec(), false);
+            return None;
         }
         let next = marker_idx + 1 + seg_len;
+        if marker == 0xDA {
+            out.extend_from_slice(&bytes[i..next]);
+            let mut scan = next;
+            let mut next_marker_pos: Option<usize> = None;
+            while scan < bytes.len() {
+                if bytes[scan] != 0xFF {
+                    scan += 1;
+                    continue;
+                }
+                let ff_start = scan;
+                scan += 1;
+                while scan < bytes.len() && bytes[scan] == 0xFF {
+                    scan += 1;
+                }
+                if scan >= bytes.len() {
+                    return None;
+                }
+                let m = bytes[scan];
+                if m == 0x00 || (0xD0..=0xD7).contains(&m) {
+                    scan += 1;
+                    continue;
+                }
+                next_marker_pos = Some(ff_start);
+                break;
+            }
+            let mpos = next_marker_pos?;
+            out.extend_from_slice(&bytes[next..mpos]);
+            i = mpos;
+            continue;
+        }
         if (0xE1..=0xEF).contains(&marker) || marker == 0xFE {
             stripped = true;
         } else {
@@ -253,12 +302,12 @@ fn strip_jpeg_app_segments(bytes: &[u8]) -> (Vec<u8>, bool) {
         }
         i = next;
     }
-    (out, stripped)
+    None
 }
 
-fn strip_png_metadata_chunks(bytes: &[u8]) -> (Vec<u8>, bool) {
+fn strip_png_metadata_chunks(bytes: &[u8]) -> Option<(Vec<u8>, bool)> {
     if bytes.len() < 8 || !matches_magic_bytes("image/png", bytes) {
-        return (bytes.to_vec(), false);
+        return None;
     }
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(&bytes[0..8]);
@@ -268,9 +317,9 @@ fn strip_png_metadata_chunks(bytes: &[u8]) -> (Vec<u8>, bool) {
     while i + 12 <= bytes.len() {
         let len = u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize;
         let kind = &bytes[i + 4..i + 8];
-        let total = 12usize.saturating_add(len);
+        let total = 12usize.checked_add(len)?;
         if i + total > bytes.len() {
-            return (bytes.to_vec(), false);
+            return None;
         }
         if matches!(
             kind,
@@ -283,18 +332,21 @@ fn strip_png_metadata_chunks(bytes: &[u8]) -> (Vec<u8>, bool) {
         i += total;
         if kind == b"IEND" {
             saw_iend = true;
+            if i < bytes.len() {
+                stripped = true;
+            }
             break;
         }
     }
     if !saw_iend {
-        return (bytes.to_vec(), false);
+        return None;
     }
-    (out, stripped)
+    Some((out, stripped))
 }
 
-fn strip_webp_metadata_chunks(bytes: &[u8]) -> (Vec<u8>, bool) {
+fn strip_webp_metadata_chunks(bytes: &[u8]) -> Option<(Vec<u8>, bool)> {
     if bytes.len() < 12 || !matches_magic_bytes("image/webp", bytes) {
-        return (bytes.to_vec(), false);
+        return None;
     }
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(&bytes[0..12]);
@@ -302,13 +354,16 @@ fn strip_webp_metadata_chunks(bytes: &[u8]) -> (Vec<u8>, bool) {
     let mut stripped = false;
     let mut vp8x_flags_offset: Option<usize> = None;
 
-    while i + 8 <= bytes.len() {
+    while i < bytes.len() {
+        if i + 8 > bytes.len() {
+            return None;
+        }
         let fourcc = &bytes[i..i + 4];
         let size =
             u32::from_le_bytes([bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]]) as usize;
-        let padded = size + (size % 2);
-        if i + 8 + padded > bytes.len() {
-            return (bytes.to_vec(), false);
+        let padded = size.checked_add(size % 2)?;
+        if i.checked_add(8)?.checked_add(padded)? > bytes.len() {
+            return None;
         }
         if matches!(fourcc, b"EXIF" | b"XMP ") {
             stripped = true;
@@ -328,7 +383,97 @@ fn strip_webp_metadata_chunks(bytes: &[u8]) -> (Vec<u8>, bool) {
         let riff_len = (out.len() - 8) as u32;
         out[4..8].copy_from_slice(&riff_len.to_le_bytes());
     }
-    (out, stripped)
+    Some((out, stripped))
+}
+
+fn skip_gif_sub_blocks(bytes: &[u8], mut pos: usize) -> Option<usize> {
+    while pos < bytes.len() {
+        let block_len = bytes[pos] as usize;
+        pos += 1;
+        if block_len == 0 {
+            return Some(pos);
+        }
+        if pos + block_len > bytes.len() {
+            return None;
+        }
+        pos += block_len;
+    }
+    None
+}
+
+fn strip_gif_metadata_extensions(bytes: &[u8]) -> Option<(Vec<u8>, bool)> {
+    if bytes.len() < 14 || !matches_magic_bytes("image/gif", bytes) {
+        return None;
+    }
+    let mut pos = 13usize;
+    let packed = bytes[10];
+    if (packed & 0x80) != 0 {
+        let gct_bytes = 3usize << ((packed & 0x07) + 1);
+        if pos + gct_bytes > bytes.len() {
+            return None;
+        }
+        pos += gct_bytes;
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    out.extend_from_slice(&bytes[0..pos]);
+    let mut stripped = false;
+
+    while pos < bytes.len() {
+        let introducer = bytes[pos];
+        if introducer == 0x3B {
+            out.push(0x3B);
+            if pos + 1 < bytes.len() {
+                stripped = true;
+            }
+            return Some((out, stripped));
+        }
+        if introducer == 0x21 {
+            if pos + 2 > bytes.len() {
+                return None;
+            }
+            let label = bytes[pos + 1];
+            let next = skip_gif_sub_blocks(bytes, pos + 2)?;
+            let keep = if label == 0xFE {
+                false
+            } else if label == 0xFF {
+                pos + 14 <= next
+                    && bytes[pos + 2] == 11
+                    && matches!(&bytes[pos + 3..pos + 14], b"NETSCAPE2.0" | b"ANIMEXTS1.0")
+            } else {
+                true
+            };
+            if keep {
+                out.extend_from_slice(&bytes[pos..next]);
+            } else {
+                stripped = true;
+            }
+            pos = next;
+            continue;
+        }
+        if introducer == 0x2C {
+            if pos + 10 > bytes.len() {
+                return None;
+            }
+            let local_packed = bytes[pos + 9];
+            let mut after_desc = pos + 10;
+            if (local_packed & 0x80) != 0 {
+                let lct_bytes = 3usize << ((local_packed & 0x07) + 1);
+                if after_desc + lct_bytes > bytes.len() {
+                    return None;
+                }
+                after_desc += lct_bytes;
+            }
+            if after_desc >= bytes.len() {
+                return None;
+            }
+            let next = skip_gif_sub_blocks(bytes, after_desc + 1)?;
+            out.extend_from_slice(&bytes[pos..next]);
+            pos = next;
+            continue;
+        }
+        return None;
+    }
+    None
 }
 
 pub fn raster_content_hash(data_url: &str) -> String {

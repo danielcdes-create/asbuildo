@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 pub const JOB_TTL_SECS: i64 = 86_400;
 pub const MAX_JOB_RESULT_BYTES: usize = 12 * 1024 * 1024;
+pub const MAX_TOTAL_JOBS_DISK_BYTES: u64 = 256 * 1024 * 1024;
 const EXPIRY_SWEEP_BATCH: usize = 8;
 
 pub type JobProviderFn = Arc<
@@ -170,6 +171,7 @@ pub struct MeasurementPhotoJobs {
 struct MeasurementPhotoJobsInner {
     root_dir: PathBuf,
     max_concurrent: usize,
+    upstream_timeout_ms: u64,
     ai_gate: Arc<AiConcurrencyGate>,
     store: Option<SyncBackend>,
     provider: JobProviderFn,
@@ -191,15 +193,41 @@ impl MeasurementPhotoJobs {
         store: Option<SyncBackend>,
         xai_client: XaiClient,
     ) -> Self {
+        Self::with_timeout(
+            root_dir,
+            max_concurrent,
+            ai_gate,
+            store,
+            xai_client,
+            120_000,
+        )
+    }
+
+    pub fn with_timeout(
+        root_dir: PathBuf,
+        max_concurrent: usize,
+        ai_gate: Arc<AiConcurrencyGate>,
+        store: Option<SyncBackend>,
+        xai_client: XaiClient,
+        upstream_timeout_ms: u64,
+    ) -> Self {
+        let timeout_dur = std::time::Duration::from_millis(upstream_timeout_ms.max(1));
         let provider: JobProviderFn = Arc::new(move |data_url, cfg| {
             let client = xai_client.clone();
             Box::pin(async move {
                 client
-                    .clarify_measurement_photo_to_line_drawing(&cfg, &data_url)
+                    .clarify_measurement_photo_with_timeout(&cfg, &data_url, timeout_dur)
                     .await
             })
         });
-        Self::with_provider(root_dir, max_concurrent, ai_gate, store, provider)
+        Self::with_provider_and_timeout(
+            root_dir,
+            max_concurrent,
+            ai_gate,
+            store,
+            provider,
+            upstream_timeout_ms,
+        )
     }
 
     pub fn with_provider(
@@ -209,10 +237,22 @@ impl MeasurementPhotoJobs {
         store: Option<SyncBackend>,
         provider: JobProviderFn,
     ) -> Self {
+        Self::with_provider_and_timeout(root_dir, max_concurrent, ai_gate, store, provider, 120_000)
+    }
+
+    pub fn with_provider_and_timeout(
+        root_dir: PathBuf,
+        max_concurrent: usize,
+        ai_gate: Arc<AiConcurrencyGate>,
+        store: Option<SyncBackend>,
+        provider: JobProviderFn,
+        upstream_timeout_ms: u64,
+    ) -> Self {
         Self {
             inner: Arc::new(MeasurementPhotoJobsInner {
                 root_dir,
                 max_concurrent: max_concurrent.max(1),
+                upstream_timeout_ms: upstream_timeout_ms.max(1),
                 ai_gate,
                 store,
                 provider,
@@ -375,12 +415,31 @@ impl MeasurementPhotoJobs {
                         {
                             let job_key = format!("{}:{}", j.session_id, j.request_id);
                             if j.state == "sending" && !self.is_running(&job_key) {
-                                j.state = "outcome_unknown".to_string();
-                                j.updated_at = now_rfc3339_millis_z();
-                                let _ = self.write_record_raw(&j).await;
-                                let _ = self
-                                    .remove_rasters(&j.session_id, &j.request_id, &["source"])
-                                    .await;
+                                if let Some(recovered_mime) = self
+                                    .try_recover_completed_result(&j.session_id, &j.request_id)
+                                    .await
+                                {
+                                    j.state = "ready".to_string();
+                                    j.result_mime = Some(recovered_mime);
+                                    j.updated_at = now_rfc3339_millis_z();
+                                    let _ = self.write_record_raw(&j).await;
+                                    let _ = self
+                                        .remove_rasters(&j.session_id, &j.request_id, &["source"])
+                                        .await;
+                                    let ts = Utc::now().timestamp();
+                                    idx.ready_deadlines.insert((j.session_id, j.request_id), ts);
+                                } else {
+                                    j.state = "outcome_unknown".to_string();
+                                    j.updated_at = now_rfc3339_millis_z();
+                                    let _ = self.write_record_raw(&j).await;
+                                    let _ = self
+                                        .remove_rasters(
+                                            &j.session_id,
+                                            &j.request_id,
+                                            &["source", "result"],
+                                        )
+                                        .await;
+                                }
                                 dirty = true;
                             } else if j.state == "queued" {
                                 idx.active_by_photo
@@ -489,12 +548,27 @@ impl MeasurementPhotoJobs {
                 }
                 let job_key = format!("{}:{}", j.session_id, j.request_id);
                 if j.state == "sending" && !self.is_running(&job_key) {
-                    j.state = "outcome_unknown".to_string();
-                    j.updated_at = now_rfc3339_millis_z();
-                    let _ = self.write_record_raw(&j).await;
-                    let _ = self
-                        .remove_rasters(&j.session_id, &j.request_id, &["source"])
-                        .await;
+                    if let Some(recovered_mime) = self
+                        .try_recover_completed_result(&j.session_id, &j.request_id)
+                        .await
+                    {
+                        j.state = "ready".to_string();
+                        j.result_mime = Some(recovered_mime);
+                        j.updated_at = now_rfc3339_millis_z();
+                        let _ = self.write_record_raw(&j).await;
+                        let _ = self
+                            .remove_rasters(&j.session_id, &j.request_id, &["source"])
+                            .await;
+                        let ts = Utc::now().timestamp();
+                        idx.ready_deadlines.insert((j.session_id, j.request_id), ts);
+                    } else {
+                        j.state = "outcome_unknown".to_string();
+                        j.updated_at = now_rfc3339_millis_z();
+                        let _ = self.write_record_raw(&j).await;
+                        let _ = self
+                            .remove_rasters(&j.session_id, &j.request_id, &["source", "result"])
+                            .await;
+                    }
                 } else if j.state == "queued" && is_photo_id(&j.photo_id) {
                     idx.active_by_photo
                         .insert((j.session_id.clone(), j.photo_id.clone()), j.request_id);
@@ -691,29 +765,126 @@ impl MeasurementPhotoJobs {
         Ok(())
     }
 
+    async fn try_recover_completed_result(&self, sid: &str, rid: &str) -> Option<String> {
+        let bytes = self.read_raster(sid, rid, "result").await.ok()?;
+        if bytes.is_empty() || bytes.len() > MAX_JOB_RESULT_BYTES {
+            return None;
+        }
+        let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+            "image/png"
+        } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            "image/jpeg"
+        } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+            "image/webp"
+        } else {
+            return None;
+        };
+        let (w, h) = raster_dimensions(&bytes, mime).ok()?;
+        if w == 0 || h == 0 || (w as u64) * (h as u64) > MAX_MEASUREMENT_PIXELS {
+            return None;
+        }
+        Some(mime.to_string())
+    }
+
+    async fn total_rasters_disk_bytes(&self) -> u64 {
+        let mut total = 0u64;
+        let mut dirs = vec![self.inner.root_dir.clone()];
+        if let Ok(mut sroot) = tokio::fs::read_dir(self.inner.root_dir.join("sessions")).await {
+            while let Ok(Some(entry)) = sroot.next_entry().await {
+                if entry.file_type().await.is_ok_and(|t| t.is_dir()) {
+                    dirs.push(entry.path());
+                }
+            }
+        }
+        for dir in dirs {
+            let Ok(mut rd) = tokio::fs::read_dir(&dir).await else {
+                continue;
+            };
+            while let Ok(Some(entry)) = rd.next_entry().await {
+                let fname = entry.file_name().to_string_lossy().to_string();
+                if fname.ends_with(".source")
+                    || fname.ends_with(".result")
+                    || fname.ends_with(".tmp")
+                {
+                    if let Ok(meta) = entry.metadata().await {
+                        total = total.saturating_add(meta.len());
+                    }
+                }
+            }
+        }
+        total
+    }
+
+    async fn enforce_disk_quota_locked(
+        &self,
+        idx: &mut JobsIndexState,
+        incoming_bytes: u64,
+    ) -> Result<(), AppError> {
+        let mut used = self.total_rasters_disk_bytes().await;
+        if used.saturating_add(incoming_bytes) <= MAX_TOTAL_JOBS_DISK_BYTES {
+            return Ok(());
+        }
+        // Evict oldest ready rasters first when global 256 MiB quota is reached
+        let mut ready_by_age: Vec<((String, String), i64)> = idx
+            .ready_deadlines
+            .iter()
+            .map(|(k, &ts)| (k.clone(), ts))
+            .collect();
+        ready_by_age.sort_by_key(|(_, ts)| *ts);
+        for ((sid, rid), _) in ready_by_age {
+            if used.saturating_add(incoming_bytes) <= MAX_TOTAL_JOBS_DISK_BYTES {
+                break;
+            }
+            if let Ok(Some(mut j)) = self.read_record(idx, &sid, &rid).await {
+                if j.state == "ready" {
+                    j.state = "expired".to_string();
+                    let _ = self.write_record(idx, &j).await;
+                    let _ = self.remove_rasters(&sid, &rid, &["source", "result"]).await;
+                }
+            } else {
+                idx.ready_deadlines.remove(&(sid.clone(), rid.clone()));
+                let _ = self.remove_rasters(&sid, &rid, &["source", "result"]).await;
+            }
+            used = self.total_rasters_disk_bytes().await;
+        }
+        if used.saturating_add(incoming_bytes) > MAX_TOTAL_JOBS_DISK_BYTES {
+            return Err(AppError::coded(
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                "JOB_STORAGE_QUOTA_EXCEEDED",
+                "Cota temporária de armazenamento de fotos da fila atingida. Conclua ou aguarde os jobs atuais.",
+            ));
+        }
+        Ok(())
+    }
+
     pub async fn sweep_expired_batch(&self, max_batch: usize) -> usize {
         let mut idx = self.inner.io_lock.lock().await;
         if self.ensure_index_initialized(&mut idx).await.is_err() {
             return 0;
         }
         let now_secs = Utc::now().timestamp();
-        let candidates: Vec<(String, String)> = idx
+        let mut expired_entries: Vec<((String, String), i64)> = idx
             .ready_deadlines
             .iter()
             .filter(|(_, &ts)| now_secs.saturating_sub(ts) > JOB_TTL_SECS)
-            .take(max_batch.max(1))
-            .map(|(k, _)| k.clone())
+            .map(|(k, &ts)| (k.clone(), ts))
             .collect();
+        expired_entries.sort_by_key(|(_, ts)| *ts);
+        expired_entries.truncate(max_batch.max(1));
         let mut expired_count = 0;
-        for (sid, rid) in candidates {
+        for ((sid, rid), _) in expired_entries {
             idx.ready_deadlines.remove(&(sid.clone(), rid.clone()));
+            let _ = self.remove_rasters(&sid, &rid, &["source", "result"]).await;
             if let Ok(Some(mut j)) = self.read_record(&mut idx, &sid, &rid).await {
                 if j.state == "ready" {
                     j.state = "expired".to_string();
                     let _ = self.write_record(&mut idx, &j).await;
-                    let _ = self.remove_rasters(&sid, &rid, &["source", "result"]).await;
                     expired_count += 1;
+                } else {
+                    let _ = self.persist_active_index(&idx).await;
                 }
+            } else {
+                let _ = self.persist_active_index(&idx).await;
             }
         }
         expired_count
@@ -823,32 +994,38 @@ impl MeasurementPhotoJobs {
         };
 
         type JobRunSuccess = (String, Vec<u8>, String, Option<String>);
+        let timeout_dur = std::time::Duration::from_millis(self.inner.upstream_timeout_ms);
         let outcome: Result<JobRunSuccess, Option<&'static str>> = async {
             let src_bytes = self
                 .read_raster(&job.session_id, &job.request_id, "source")
                 .await
                 .map_err(|_| None)?;
             let b64 = base64::engine::general_purpose::STANDARD.encode(&src_bytes);
+            drop(src_bytes);
             let data_url = format!("data:{};base64,{b64}", job.mime);
+            drop(b64);
 
             let fut = (self.inner.provider)(data_url, cfg);
-            let res = tokio::time::timeout(std::time::Duration::from_secs(120), fut)
+            let res = tokio::time::timeout(timeout_dur, fut)
                 .await
                 .map_err(|_| None)?
                 .map_err(|e| e.code)?;
 
-            let inspected =
-                inspect_image_data_url(&res.data_url, MAX_JOB_RESULT_BYTES).map_err(|_| None)?;
-            let (w, h) = raster_dimensions(&inspected.bytes, &inspected.mime).map_err(|_| None)?;
+            let (out_mime, out_bytes) = if !res.bytes.is_empty() && !res.mime.is_empty() {
+                if res.bytes.len() > MAX_JOB_RESULT_BYTES {
+                    return Err(None);
+                }
+                (res.mime, res.bytes)
+            } else {
+                let inspected = inspect_image_data_url(&res.data_url, MAX_JOB_RESULT_BYTES)
+                    .map_err(|_| None)?;
+                (inspected.mime, inspected.bytes)
+            };
+            let (w, h) = raster_dimensions(&out_bytes, &out_mime).map_err(|_| None)?;
             if w == 0 || h == 0 || (w as u64) * (h as u64) > MAX_MEASUREMENT_PIXELS {
                 return Err(None);
             }
-            Ok((
-                inspected.mime,
-                inspected.bytes,
-                res.model_requested,
-                res.model_returned,
-            ))
+            Ok((out_mime, out_bytes, res.model_requested, res.model_returned))
         }
         .await;
 
@@ -862,9 +1039,11 @@ impl MeasurementPhotoJobs {
                     .ok()
                     .flatten();
                 let deleted = self.is_deleted(&job.session_id).await.unwrap_or(false);
-                if latest.as_ref().is_some_and(|l| l.state == "cancelled") || deleted {
-                    job.state = "cancelled".to_string();
-                    let _ = self.write_record(&mut idx, &job).await;
+                if latest.as_ref().is_none_or(|l| l.state == "cancelled") || deleted {
+                    if latest.is_some() {
+                        job.state = "cancelled".to_string();
+                        let _ = self.write_record(&mut idx, &job).await;
+                    }
                     let _ = self
                         .remove_rasters(&job.session_id, &job.request_id, &["source", "result"])
                         .await;
@@ -901,7 +1080,10 @@ impl MeasurementPhotoJobs {
                     .await
                     .ok()
                     .flatten();
-                if latest.as_ref().is_some_and(|l| l.state == "cancelled") {
+                if latest.as_ref().is_none_or(|l| l.state == "cancelled") {
+                    let _ = self
+                        .remove_rasters(&job.session_id, &job.request_id, &["source", "result"])
+                        .await;
                     return;
                 }
                 job.state = if matches!(err_code, Some("XAI_EDIT_REJECTED" | "XAI_NOT_CONFIGURED"))
@@ -941,10 +1123,18 @@ impl MeasurementPhotoJobs {
         }
         let key = format!("{sid}:{rid}");
         if j.state == "sending" && !self.is_running(&key) {
-            j.state = "outcome_unknown".to_string();
-            j.updated_at = now_rfc3339_millis_z();
-            self.write_record(idx, &j).await?;
-            self.remove_rasters(sid, rid, &["source"]).await?;
+            if let Some(recovered_mime) = self.try_recover_completed_result(sid, rid).await {
+                j.state = "ready".to_string();
+                j.result_mime = Some(recovered_mime);
+                j.updated_at = now_rfc3339_millis_z();
+                self.write_record(idx, &j).await?;
+                self.remove_rasters(sid, rid, &["source"]).await?;
+            } else {
+                j.state = "outcome_unknown".to_string();
+                j.updated_at = now_rfc3339_millis_z();
+                self.write_record(idx, &j).await?;
+                self.remove_rasters(sid, rid, &["source", "result"]).await?;
+            }
         }
         if j.state == "queued" {
             if let Some(c) = cfg {
@@ -1072,6 +1262,8 @@ impl MeasurementPhotoJobs {
         {
             return Err(AppError::rate_limited(1, "Aguarde a geração em andamento."));
         }
+        self.enforce_disk_quota_locked(&mut idx, inspected.bytes.len() as u64)
+            .await?;
 
         let job = JobRecord {
             session_id: session_id.clone(),
@@ -1170,6 +1362,26 @@ impl MeasurementPhotoJobs {
         })
     }
 
+    pub async fn ack(&self, sid: &str, rid: &str) -> Result<Value, AppError> {
+        let mut idx = self.inner.io_lock.lock().await;
+        self.ensure_index_initialized(&mut idx).await?;
+        let mut j = self.status_locked(&mut idx, sid, rid, None).await?;
+        if j.state == "acknowledged" {
+            return Ok(j.public_json());
+        }
+        if j.state != "ready" && j.state != "expired" {
+            return Err(AppError::conflict(
+                None,
+                "Somente jobs concluídos podem ser confirmados (/ack).",
+            ));
+        }
+        j.state = "acknowledged".to_string();
+        j.updated_at = now_rfc3339_millis_z();
+        self.write_record(&mut idx, &j).await?;
+        self.remove_rasters(sid, rid, &["source", "result"]).await?;
+        Ok(j.public_json())
+    }
+
     pub async fn cancel(&self, sid: &str, rid: &str) -> Result<Option<Value>, AppError> {
         let mut idx = self.inner.io_lock.lock().await;
         self.ensure_index_initialized(&mut idx).await?;
@@ -1204,9 +1416,12 @@ impl MeasurementPhotoJobs {
             rt.queued_order.retain(|k| !k.starts_with(&prefix));
         }
         let before_active = idx.active_by_photo.len();
+        let before_ready = idx.ready_deadlines.len();
         idx.active_by_photo.retain(|(s, _), _| s != sid);
         idx.ready_deadlines.retain(|(s, _), _| s != sid);
-        if idx.active_by_photo.len() != before_active && idx.initialized {
+        if (idx.active_by_photo.len() != before_active || idx.ready_deadlines.len() != before_ready)
+            && idx.initialized
+        {
             let _ = self.persist_active_index(&idx).await;
         }
         if let Ok(sdir) = self.session_dir(sid) {

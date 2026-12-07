@@ -6,6 +6,7 @@ import {
   bootstrapTauriNativeRuntime,
   createTauriNativeLaserAdapter,
   flushNativeStorageQueue,
+  hasNativeSyncToken,
   isAndroidNativeApk,
   isTauriNativeRuntime,
   resetTauriBridgeStateForTests,
@@ -402,7 +403,7 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
             if (cmd === 'asbuildo_get_native_config') {
               return {
                 serverUrl: 'https://seu-servidor.tailnet.ts.net',
-                syncToken: 'tok_from_rust_123456',
+                hasSyncToken: true,
               };
             }
             if (cmd === 'asbuildo_storage_set' && args.value === 'v1') {
@@ -418,11 +419,13 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
     try {
       await bootstrapTauriNativeRuntime();
       assert.equal(fakeLs.getItem('asbuildo_stale'), 'authoritative_rust_value');
-      assert.equal(fakeLs.getItem('asbuildo_sync_token_v1'), 'tok_from_rust_123456');
+      assert.equal(fakeLs.getItem('asbuildo_sync_token_v1'), null);
+      assert.equal(hasNativeSyncToken(), true);
 
       fakeLs.setItem('asbuildo_sess_1', 'v1');
       fakeLs.setItem('asbuildo_sess_1', 'v2');
       fakeLs.removeItem('asbuildo_sess_1');
+      await flushNativeStorageQueue();
       await tauriWipeAllLocalData();
       await flushNativeStorageQueue();
 
@@ -433,6 +436,17 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
         'asbuildo_storage_remove:asbuildo_sess_1:',
         'asbuildo_privacy_wipe_all::',
       ]);
+
+      // ASB-2026-07: mutações enfileiradas ANTES de um wipe concorrente são abortadas pelo epoch de wipe
+      fakeLs.setItem('asbuildo_sess_ghost', 'v1');
+      fakeLs.setItem('asbuildo_sess_ghost', 'v2');
+      await tauriWipeAllLocalData();
+      await flushNativeStorageQueue();
+      assert.equal(
+        order.includes('asbuildo_storage_set:asbuildo_sess_ghost:v2'),
+        false,
+        'ASB-2026-07: escrita pré-wipe pendente na fila não pode executar após início do wipe'
+      );
     } finally {
       resetTauriBridgeStateForTests();
       if (prevLocalStorage === undefined) {

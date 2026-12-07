@@ -170,19 +170,25 @@ if (!(Test-Path -LiteralPath $cfgPath) -or !(Test-Path -LiteralPath $jksPath)) {
     $rng.GetBytes($pwBytes)
     $storePass = [Convert]::ToBase64String($pwBytes) -replace '[^A-Za-z0-9]', 'A'
     $alias = 'asbuildo_release'
-    & $keytool -genkeypair `
-        -v `
-        -keystore $jksPath `
-        -storetype PKCS12 `
-        -alias $alias `
-        -keyalg RSA `
-        -keysize 4096 `
-        -validity 10000 `
-        -storepass $storePass `
-        -keypass $storePass `
-        -dname "CN=Asbuildo Precision As-Built, OU=Engineering, O=Asbuildo, L=Sao Paulo, ST=SP, C=BR" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Falha ao gerar keystore com keytool ($LASTEXITCODE)."
+    $env:ASBUILDO_TMP_GEN_PASS = $storePass
+    try {
+        & $keytool -genkeypair `
+            -v `
+            -keystore $jksPath `
+            -storetype PKCS12 `
+            -alias $alias `
+            -keyalg RSA `
+            -keysize 4096 `
+            -validity 10000 `
+            -storepass:env ASBUILDO_TMP_GEN_PASS `
+            -keypass:env ASBUILDO_TMP_GEN_PASS `
+            -dname "CN=Asbuildo Precision As-Built, OU=Engineering, O=Asbuildo, L=Sao Paulo, ST=SP, C=BR" | Out-Null
+        $genExit = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:\ASBUILDO_TMP_GEN_PASS -ErrorAction SilentlyContinue
+    }
+    if ($genExit -ne 0) {
+        throw "Falha ao gerar keystore com keytool ($genExit)."
     }
     $keyMeta = @{
         keystore_path = $jksPath

@@ -464,20 +464,26 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     const prev = library.entries.find((e) => e.id === session.id);
     const base = entryFromSession(hydrateSession(session));
     const meta = opts.libraryMeta || {};
+    const nextRev = revision + 1;
     const entry = {
       ...base,
       title: String(meta.title || prev?.title || base.title).trim() || base.title,
       projectId: meta.projectId !== undefined ? meta.projectId : prev?.projectId,
       projectName: meta.projectName !== undefined ? meta.projectName : prev?.projectName,
+      serverRevision: nextRev,
     };
     const entries = [entry, ...library.entries.filter((e) => e.id !== session.id)];
     await writeLibraryInternal({ ...library, entries });
-    await fs.unlink(journalPath).catch(() => {});
+    try {
+      await fs.unlink(journalPath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
     return {
       ok: true,
       id: session.id,
       entry,
-      serverRevision: revision + 1,
+      serverRevision: nextRev,
       measurementMediaAvailability: envelope.measurementMediaAvailability,
     };
   }
@@ -512,7 +518,11 @@ export function createSyncStore(rootDir, storeOpts = {}) {
       activeId: library.activeId === id ? null : library.activeId,
       entries: library.entries.filter((e) => e.id !== id),
     });
-    await fs.unlink(journalPath).catch(() => {});
+    try {
+      await fs.unlink(journalPath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
     return { ok: true, id };
   }
 
@@ -722,7 +732,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     }
     try {
       const old = await readStoredAssetRow(sid, aid);
-      return old.sha256 === row.sha256
+      return old.sha256 === row.sha256 && old.kind === row.kind
         ? { ok: true, id: aid, state: old.state, sha256: row.sha256 }
         : { ok: false, status: 409, error: 'Asset imutável.' };
     } catch (error) {

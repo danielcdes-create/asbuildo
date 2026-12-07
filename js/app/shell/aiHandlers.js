@@ -1,5 +1,6 @@
 // @ts-check
 import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
+import { abortMediaOperationsForWipe } from '../adapters/measurementMediaAdapter.js';
 /**
  * Pipeline IA de escopo, consentimento e auto-disparo.
  */
@@ -627,9 +628,17 @@ export function createAiHandlers(api) {
     intakeDraft.clearIntakeTimer();
     api.library?.cancelScheduledSync?.();
     api.ctx?.network?.resetSyncState?.();
+    abortMediaOperationsForWipe();
     // Invalidate pending readers/AI before deleting any storage; never restore an in-memory draft.
     store.reset();
-    const removed = await clearAllAsbuildoData();
+    store.setState({ wipeInProgress: true });
+    let removed;
+    try {
+      removed = await clearAllAsbuildoData();
+    } finally {
+      store.setState({ wipeInProgress: false });
+    }
+    abortMediaOperationsForWipe();
     api.ctx?.network?.resetSyncState?.();
     store.bumpWipeEpoch?.();
     const library = loadLibrary();

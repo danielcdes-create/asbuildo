@@ -574,6 +574,29 @@ impl DiskStore {
                 mobj.insert(k, v);
             }
         }
+        if inc_tombstones
+            .iter()
+            .chain(prev_tombstones.iter())
+            .any(|d| {
+                matches!(
+                    d.kind.as_str(),
+                    "measurementOriginal" | "measurementImagine"
+                )
+            })
+        {
+            merged_raw = apply_deleted_media(&merged_raw, &inc_tombstones);
+            merged_raw = apply_deleted_media(&merged_raw, &prev_tombstones);
+            for del in inc_tombstones.iter().chain(prev_tombstones.iter()) {
+                if matches!(
+                    del.kind.as_str(),
+                    "measurementOriginal" | "measurementImagine"
+                ) {
+                    if let Ok(ap) = self.asset_path(&sid, &del.id) {
+                        let _ = tokio::fs::remove_file(ap).await;
+                    }
+                }
+            }
+        }
         let session = hydrate_session(&merged_raw)?;
 
         let mut availability = Map::new();
@@ -922,14 +945,22 @@ impl DiskStore {
     }
 
     pub async fn ping_ready(&self) -> bool {
-        let Ok(_guard) = tokio::time::timeout(Duration::from_millis(1500), self.lock.lock()).await
-        else {
-            return false;
-        };
-        if self.ensure_layout_unlocked().await.is_err() {
-            return false;
+        // ASB-2026-24: avoid blocking `/api/health` behind long 16 MiB write locks.
+        // Only run `ensure_layout_unlocked` under lock if `library.json` does not exist yet.
+        let lib_path = self.library_path();
+        if tokio::fs::metadata(&lib_path).await.is_err() {
+            let Ok(_guard) =
+                tokio::time::timeout(Duration::from_millis(500), self.lock.lock()).await
+            else {
+                return tokio::fs::metadata(&self.root)
+                    .await
+                    .is_ok_and(|m| m.is_dir());
+            };
+            if self.ensure_layout_unlocked().await.is_err() {
+                return false;
+            }
         }
-        let Ok(lib_raw) = tokio::fs::read_to_string(self.library_path()).await else {
+        let Ok(lib_raw) = tokio::fs::read_to_string(&lib_path).await else {
             return false;
         };
         let Ok(lib_val) = serde_json::from_str::<Value>(&lib_raw) else {
@@ -990,7 +1021,8 @@ impl DiskStore {
 
         match self.read_stored_asset_row(session_id, asset_id).await {
             Ok(old)
-                if old.get("sha256").and_then(Value::as_str) == Some(validated.sha256.as_str()) =>
+                if old.get("sha256").and_then(Value::as_str) == Some(validated.sha256.as_str())
+                    && old.get("kind").and_then(Value::as_str) == Some(validated.kind.as_str()) =>
             {
                 let st = old.get("state").and_then(Value::as_str).unwrap_or("staged");
                 return Ok(json!({

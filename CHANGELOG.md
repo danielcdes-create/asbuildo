@@ -4,6 +4,16 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.2.7] - 2026-12-07
+
+### Security
+- **Isolamento de fronteira Tailscale/Funnel, `syncToken` nativo, OTA Windows assinado RSA-4096 e BLE GATT (`ASB-2026-02`, `07`, `08`, `09`, `10`, `11`, `22`, `26`):**
+  - Bloqueado bypass `SYNC_LAN_MODE` + cookie sob proxy Tailscale/Funnel, exigido `manifest_signature` RSA-PKCS#1v1.5-SHA256 + cabeçalho PE `'MZ'` no OTA Windows `.exe`, redigido `syncToken` do heap WebView (`hasSyncToken`), imposta barreira monotônica `wipe_generation` contra ressurreição pós-wipe, bloqueado downgrade BLE pós-pair (`!= 0x05`) e endurecidos `strip_image_metadata_checked`, anti-SSRF FQDN/IPv4 octal/hex e CSP em relatórios HTML.
+
+### Fixed
+- **Integridade de documento selado, metrologia conservadora, sync 3-vias, paridade MongoDB DDL v7, precache LGPL e DAG puro (`ASB-2026-01`, `03`..`06`, `12`..`21`, `23`..`25`, `27`, `28`):**
+  - Assinatura determinística `computeFabricationContentSignature` *fail-closed* e invalidação automática em todos os mutadores técnicos; `effectiveSafeMm` conservador (`maxMm` para obstáculos) em cota ao vivo sobre foto, pia, rodapé, lista de corte, CSV/CAD e Rust; desconto de prumo por `maxMagnitudeMm` e bloqueio de `reading1` reprovado; auto-sync `409` com `includePhoto: true`, reconciliação 3-vias de `ceilingPanels`/`proSequence`/`SurveyProject` e não-ressurreição de medidas apagadas com anexos; parser streaming leve xAI + `/ack` de jobs + `mem_limit: 384m`; preservação de `clarifiedPhotos` e `409` em troca de `kind` de asset; DXF R12 binário `ANSI_1252`; precache lazy de `heic-to.js` com `THIRD_PARTY_NOTICES.md` (LGPL-3.0); e DAG `js/domain/` 100% acíclico (`104` módulos, `0` ciclos).
+
 ## [2.2.6] - 2026-12-06
 
 ### Fixed

@@ -216,11 +216,18 @@ export function runCoverageGate(opts = {}) {
       Math.min(6, Math.max(4, availableParallelism()))
   );
   const runnerScript = join(projectRoot, 'scripts', 'run-tests.mjs');
+  const fullScope =
+    opts.scope === 'all' ||
+    process.env.ASBUILDO_COVERAGE_SCOPE === 'all' ||
+    process.argv.includes('--scope=all');
+  const includeArgs = fullScope
+    ? ['--include=js/domain/**', '--include=js/app/**', '--include=js/ui/**']
+    : ['--include=js/domain/**'];
   const args = [
     c8Bin,
     '--reporter=text-summary',
     '--reporter=text',
-    '--include=js/domain/**',
+    ...includeArgs,
     process.execPath,
     runnerScript,
     '--mode=unit-pool',

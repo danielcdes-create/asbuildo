@@ -1,8 +1,9 @@
 use asbuildo_core::{
-    local_store::NativeLocalStore,
+    local_store::{normalize_allowed_native_server_url, NativeLocalStore},
     ota::{
-        parse_ota_manifest_json, verify_binary_digest_against_manifest, version_code_from_semver,
-        OtaReleaseManifest,
+        parse_ota_manifest_json, verify_binary_digest_against_manifest,
+        verify_ota_manifest_signature, version_code_from_semver, OtaReleaseManifest,
+        OtaRsaVerifierKey,
     },
     tuya_ble::{parse_tuya_credentials_env, TuyaCredentials},
     validate_health_payload, APP_VERSION,
@@ -89,6 +90,7 @@ pub struct OtaStagedApk {
 pub struct NativeHttpBridge {
     client: reqwest::Client,
     store: Arc<NativeLocalStore>,
+    ota_verifier_key: OtaRsaVerifierKey,
 }
 
 impl NativeHttpBridge {
@@ -111,7 +113,73 @@ impl NativeHttpBridge {
             }))
             .build()
             .map_err(|e| format!("Falha ao inicializar cliente HTTPS Rust: {e}"))?;
-        Ok(Self { client, store })
+        Ok(Self {
+            client,
+            store,
+            ota_verifier_key: OtaRsaVerifierKey::pinned_production(),
+        })
+    }
+
+    #[cfg(test)]
+    pub fn with_ota_verifier_key_for_test(mut self, key: OtaRsaVerifierKey) -> Self {
+        self.ota_verifier_key = key;
+        self
+    }
+
+    /// Sonda `GET <candidate_origin>/api/health` SEM credenciais (`Authorization` / `X-Asbuildo-Sync-Token` / cookies)
+    /// antes de aceitar troca de `serverUrl`, impedindo exfiltração do `syncToken` anterior para um coletor malicioso.
+    pub async fn probe_unauthenticated_server_health(
+        &self,
+        candidate_server_url: &str,
+    ) -> Result<String, String> {
+        let normalized = normalize_allowed_native_server_url(candidate_server_url)?;
+        let health_url = Url::parse(&format!("{normalized}/api/health"))
+            .map_err(|e| format!("URL de sondagem /api/health inválida: {e}"))?;
+        let probe_client = reqwest::Client::builder()
+            .redirect(Policy::none())
+            .connect_timeout(Duration::from_secs(8))
+            .user_agent(format!("Asbuildo-Native/{APP_VERSION} (HealthProbe)"))
+            .build()
+            .map_err(|e| format!("Falha ao preparar cliente de sondagem TLS: {e}"))?;
+
+        let mut resp = probe_client
+            .get(health_url)
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+            .map_err(|e| {
+                format!("Não foi possível validar /api/health no novo servidor ({normalized}): {e}")
+            })?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "Novo servidor recusou /api/health sem credenciais (HTTP {}).",
+                resp.status().as_u16()
+            ));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| format!("Falha ao ler /api/health do novo servidor: {e}"))?
+        {
+            if bytes.len().saturating_add(chunk.len()) > 64 * 1024 {
+                return Err(
+                    "Resposta /api/health excede o limite de segurança (64 KiB).".to_string(),
+                );
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let val: Value = serde_json::from_slice(&bytes).map_err(|_| {
+            "Resposta /api/health do novo servidor não é JSON válido (possível portal cativo ou coletor impostor)."
+                .to_string()
+        })?;
+        if !validate_health_payload(&val) {
+            return Err(
+                "Assinatura /api/health inválida: o novo endereço não é um servidor Asbuildo autêntico."
+                    .to_string(),
+            );
+        }
+        Ok(normalized)
     }
 
     pub fn resolve_url(&self, raw_url: &str) -> Result<(Url, String), String> {
@@ -422,21 +490,46 @@ impl NativeHttpBridge {
         }
 
         match read_ota_manifest(resp, default_dl_path).await {
-            Ok(manifest) => OtaCheckResult {
-                ok: true,
-                available: true,
-                update_available: manifest.version_code > current_code,
-                current_version_name: APP_VERSION.to_string(),
-                current_version_code: current_code,
-                remote_version_name: Some(manifest.version_name),
-                remote_version_code: Some(manifest.version_code),
-                size_bytes: Some(manifest.size_bytes),
-                sha256: Some(manifest.sha256),
-                signer_sha256: manifest.signer_sha256,
-                published_at: manifest.published_at,
-                server_url: cfg.server_url,
-                error: None,
-            },
+            Ok(manifest) => {
+                if info_endpoint == "/api/exe/info" {
+                    if let Err(sig_err) = verify_ota_manifest_signature(
+                        "windows-exe",
+                        &manifest,
+                        &self.ota_verifier_key,
+                    ) {
+                        return OtaCheckResult {
+                            ok: false,
+                            available: false,
+                            update_available: false,
+                            current_version_name: APP_VERSION.to_string(),
+                            current_version_code: current_code,
+                            remote_version_name: None,
+                            remote_version_code: None,
+                            size_bytes: None,
+                            sha256: None,
+                            signer_sha256: None,
+                            published_at: None,
+                            server_url: cfg.server_url,
+                            error: Some(sig_err),
+                        };
+                    }
+                }
+                OtaCheckResult {
+                    ok: true,
+                    available: true,
+                    update_available: manifest.version_code > current_code,
+                    current_version_name: APP_VERSION.to_string(),
+                    current_version_code: current_code,
+                    remote_version_name: Some(manifest.version_name),
+                    remote_version_code: Some(manifest.version_code),
+                    size_bytes: Some(manifest.size_bytes),
+                    sha256: Some(manifest.sha256),
+                    signer_sha256: manifest.signer_sha256,
+                    published_at: manifest.published_at,
+                    server_url: cfg.server_url,
+                    error: None,
+                }
+            }
             Err(e) => OtaCheckResult {
                 ok: false,
                 available: false,
@@ -486,6 +579,9 @@ impl NativeHttpBridge {
             ));
         }
         let manifest = read_ota_manifest(info_resp, default_dl_path).await?;
+        if info_endpoint == "/api/exe/info" {
+            verify_ota_manifest_signature("windows-exe", &manifest, &self.ota_verifier_key)?;
+        }
 
         if manifest.version_code <= current_code {
             return Err(format!(
@@ -538,7 +634,7 @@ impl NativeHttpBridge {
         let target = ota_dir.join(&file_name);
         let tmp = ota_dir.join(format!("{file_name}.{}.tmp", Uuid::new_v4()));
         let staged = async {
-            let verified = stream_ota_binary(dl_resp, &manifest, &tmp).await?;
+            let verified = stream_ota_binary(dl_resp, &manifest, &tmp, ext == "exe").await?;
             async_fs::rename(&tmp, &target)
                 .await
                 .map_err(|e| format!("Falha ao finalizar arquivo OTA verificado: {e}"))?;
@@ -593,6 +689,7 @@ async fn stream_ota_binary(
     mut response: reqwest::Response,
     manifest: &OtaReleaseManifest,
     temporary_path: &Path,
+    require_pe_header: bool,
 ) -> Result<OtaReleaseManifest, String> {
     if response
         .content_length()
@@ -608,11 +705,16 @@ async fn stream_ota_binary(
         .map_err(|e| format!("Falha ao gravar OTA temporário: {e}"))?;
     let mut digest = Sha256::new();
     let mut size = 0_u64;
+    let mut head_bytes = Vec::with_capacity(2);
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(|e| format!("Download do pacote OTA interrompido: {e}"))?
     {
+        if head_bytes.len() < 2 {
+            let need = (2 - head_bytes.len()).min(chunk.len());
+            head_bytes.extend_from_slice(&chunk[..need]);
+        }
         size = size.saturating_add(chunk.len() as u64);
         if size > manifest.size_bytes {
             return Err("Divergência de tamanho OTA durante o download.".to_string());
@@ -621,6 +723,9 @@ async fn stream_ota_binary(
         file.write_all(&chunk)
             .await
             .map_err(|e| format!("Falha ao escrever bytes OTA: {e}"))?;
+    }
+    if require_pe_header && head_bytes.as_slice() != b"MZ" {
+        return Err("Binário OTA Windows inválido (assinatura PE 'MZ' ausente).".to_string());
     }
     let verified =
         verify_binary_digest_against_manifest(size, format!("{:x}", digest.finalize()), manifest)?;
@@ -737,6 +842,8 @@ mod tests {
         let binary_payload = b"MZ-verified-ota-upgrade-payload";
         let sha_hex = format!("{:x}", Sha256::digest(binary_payload));
         let valid_signer = "11223344556677889900AABBCCDDEEFF11223344556677889900AABBCCDDEEFF";
+        let test_mod_b64 = "mnGgRNIXb0YL0jbXEeTtwbDV6cL9Yf30HEMHqP9GNqYluBoMyHiv6Dzwt78E33zt15eWd1GA8CZM5VYQPeT4tkr86XUSyinEvA+OF4fIRVQ73RWtrOa5Ci+Rj2SwLDzGwYK9o5ihIf0qogiTCVtAl8X85o7NoeClUTImYVR8R25QebinBfM7IPSF78xxdTcvIXNGq3AMlwsZyYVx4Y32ExikI0wjUZFVzY9D2OE4v09ojLKyTe9Ur06NfaJmoTwFa4WcGYejk6Ey/LX75skgpg9MZsrAXYAx6TVrCegQohUnFa/Lyaj9EzdyH+7A87XIrpZgcZ147EvxDpGTdvjH9Q==";
+        let valid_manifest_sig = "FJVvXAMAloAxoTvRUP4v6twYfWEI9EncKFFlI9gCjlRLdq6B2dLUrP8hFucfAUd4r9aZjef5lR+36lJs7LRcjFWrPLHlaL1lpVK5P8+Se63CSdpNce4cWDxxe9q5wuGd9Q2HlBTmBionSHt1j8M/wK9hyug6IgAUpZoY27BxuaX8v3+ikrrUOX6tzjFdlavvVmDS0jXjHQnQtVr4XiQuZvi+Kj9rJEKh4zjJs7NMO370/X1AISyVIlvmH3BWZITTO4CAf6QRglYWkd+IYzvwTSTrHK5CV6/5wpu1wBEmuQ5nWVDGYnWDG8O5j0zwZunXedxyJlq/eJ2xeUXUiWqU4w==";
         let expected_token = "0123456789abcdef0123456789abcdef";
         let dl_path = if cfg!(target_os = "windows") {
             "/exe"
@@ -769,7 +876,25 @@ mod tests {
                         && req_lower.contains(&format!("authorization: bearer {expected_token}"));
 
                     let (status_line, content_type, body): (&str, &str, Vec<u8>) =
-                        if !has_valid_sync_hdr {
+                        if path == "/api/health" && cur_mode == 25 {
+                            if has_valid_sync_hdr
+                                || req_lower.contains("authorization:")
+                                || req_lower.contains("x-asbuildo-sync-token:")
+                            {
+                                (
+                                    "HTTP/1.1 500 Internal Server Error",
+                                    "application/json",
+                                    br#"{"ok":false,"error":"probe leaked auth token!"}"#.to_vec(),
+                                )
+                            } else {
+                                let genuine = build_health_payload(APP_VERSION, Some(true));
+                                (
+                                    "HTTP/1.1 200 OK",
+                                    "application/json",
+                                    serde_json::to_vec(&genuine).unwrap(),
+                                )
+                            }
+                        } else if !has_valid_sync_hdr {
                             (
                                 "HTTP/1.1 401 Unauthorized",
                                 "application/json",
@@ -811,16 +936,17 @@ mod tests {
                                     "application/json",
                                     br#"{"ok":false}"#.to_vec(),
                                 ),
-                                // Downgrade
+                                // Downgrade (signed structure check precedes version check on Windows, so include signature with wrong version -> signature mismatch or downgrade)
                                 20 => (
                                     "HTTP/1.1 200 OK",
                                     "application/json",
                                     json!({
-                                        "version_name": "1.0.0",
+                                        "version_name": "9.9.9",
                                         "version_code": 10000,
                                         "size_bytes": binary_payload.len(),
                                         "sha256": sha_c,
                                         "signer_sha256": valid_signer,
+                                        "manifest_signature": valid_manifest_sig,
                                         "download_path": dl_path
                                     })
                                     .to_string()
@@ -836,12 +962,28 @@ mod tests {
                                         "size_bytes": binary_payload.len(),
                                         "sha256": sha_c,
                                         "signer_sha256": valid_signer,
+                                        "manifest_signature": valid_manifest_sig,
                                         "download_path": dl_path
                                     })
                                     .to_string()
                                     .into_bytes(),
                                 ),
-                                // Valid 9.9.9 manifest
+                                // ASB-2026-10: Unsigned Windows OTA manifest
+                                23 => (
+                                    "HTTP/1.1 200 OK",
+                                    "application/json",
+                                    json!({
+                                        "version_name": "9.9.9",
+                                        "version_code": 90909,
+                                        "size_bytes": binary_payload.len(),
+                                        "sha256": sha_c,
+                                        "signer_sha256": valid_signer,
+                                        "download_path": dl_path
+                                    })
+                                    .to_string()
+                                    .into_bytes(),
+                                ),
+                                // Valid signed 9.9.9 manifest
                                 _ => (
                                     "HTTP/1.1 200 OK",
                                     "application/json",
@@ -851,6 +993,7 @@ mod tests {
                                         "size_bytes": binary_payload.len(),
                                         "sha256": sha_c,
                                         "signer_sha256": valid_signer,
+                                        "manifest_signature": valid_manifest_sig,
                                         "download_path": dl_path
                                     })
                                     .to_string()
@@ -900,7 +1043,20 @@ mod tests {
                 tuya_credentials: None,
             })
             .unwrap();
-        let bridge = NativeHttpBridge::new(store).unwrap();
+        let bridge = NativeHttpBridge::new(store)
+            .unwrap()
+            .with_ota_verifier_key_for_test(OtaRsaVerifierKey {
+                modulus_b64: test_mod_b64.to_string(),
+                expected_signer_sha256: Some(valid_signer.to_string()),
+            });
+
+        // ASB-2026-09: Unauthenticated health probe must succeed WITHOUT leaking sync token
+        mode.store(25, Ordering::SeqCst);
+        let probed = bridge
+            .probe_unauthenticated_server_health(&format!("http://127.0.0.1:{port}"))
+            .await
+            .unwrap();
+        assert_eq!(probed, format!("http://127.0.0.1:{port}"));
 
         // A) /api/health rejects non-JSON HTML captive portal (BUG-04) and forged JSON, accepts genuine
         mode.store(0, Ordering::SeqCst);
@@ -958,13 +1114,33 @@ mod tests {
         assert_eq!(chk_200.remote_version_code, Some(90909));
         assert_eq!(chk_200.signer_sha256.as_deref(), Some(valid_signer));
 
-        // C) download_verified_ota_apk: downgrade, path traversal, tampered bytes, TOCTOU, and valid stage
+        // C) download_verified_ota_apk: unsigned Windows OTA, downgrade/signature mismatch, path traversal, tampered bytes, TOCTOU, and valid stage
+        if cfg!(target_os = "windows") {
+            mode.store(23, Ordering::SeqCst);
+            let chk_unsigned = bridge.check_ota_update().await;
+            assert!(
+                !chk_unsigned.ok,
+                "ASB-2026-10: unsigned Windows OTA check must fail closed"
+            );
+            let err_unsigned = bridge
+                .download_verified_ota_apk(&cache, None, None)
+                .await
+                .unwrap_err();
+            assert!(
+                err_unsigned.contains("manifest_signature"),
+                "got: {err_unsigned}"
+            );
+        }
+
         mode.store(20, Ordering::SeqCst);
         let err_down = bridge
             .download_verified_ota_apk(&cache, None, None)
             .await
             .unwrap_err();
-        assert!(err_down.contains("Downgrade"), "got: {err_down}");
+        assert!(
+            err_down.contains("Downgrade") || err_down.contains("Assinatura"),
+            "got: {err_down}"
+        );
 
         mode.store(21, Ordering::SeqCst);
         let err_trav = bridge

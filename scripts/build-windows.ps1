@@ -1,9 +1,13 @@
 ﻿param(
+    [switch]$AllowSignerRotation,
     [switch]$AllowDirtyDevBuild,
+    [switch]$ValidateKeystoreOnly,
     [switch]$ValidateGitProvenanceOnly,
+    [string]$KeysDirOverride = '',
     [string]$RepoRootOverride = ''
 )
 $ErrorActionPreference = 'Stop'
+$ReferenceProdSignerSha256 = '6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B'
 $repoRoot = if ($RepoRootOverride) { (Resolve-Path -LiteralPath $RepoRootOverride).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
 
 function Get-GitProvenance([string]$root) {
@@ -30,6 +34,35 @@ if ($preGit.dirty -and !$AllowDirtyDevBuild) {
 $verifiedCommitSha = if ($preGit.dirty) { '' } else { [string]$preGit.head }
 if ($ValidateGitProvenanceOnly) {
     Write-Output "WIN_PROVENANCE_OK commit=$verifiedCommitSha dirty=$($preGit.dirty)"
+    exit 0
+}
+
+$keysDir = if ($KeysDirOverride) { $KeysDirOverride } elseif ($env:ASBUILDO_KEYS_DIR) { $env:ASBUILDO_KEYS_DIR } else { Join-Path (Split-Path $repoRoot -Parent) '.asbuildo-release-keys' }
+$jksPath = Join-Path $keysDir 'asbuildo-release.jks'
+$cfgPath = Join-Path $keysDir 'asbuildo-release.json'
+if (!(Test-Path -LiteralPath $cfgPath) -or !(Test-Path -LiteralPath $jksPath)) {
+    throw "Keystore oficial de assinatura OTA ausente em $keysDir ($jksPath / $cfgPath). O build de distribuição Windows exige a chave oficial ($ReferenceProdSignerSha256) para assinar o manifesto OTA."
+}
+$keyCfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
+$resolvedKsPath = if ([string]$keyCfg.keystore_path -and (Test-Path -LiteralPath ([string]$keyCfg.keystore_path))) {
+    [string]$keyCfg.keystore_path
+} else {
+    $jksPath
+}
+$otaCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($resolvedKsPath, [string]$keyCfg.keystore_password)
+$shaHasher = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $certSha256 = ([BitConverter]::ToString($shaHasher.ComputeHash($otaCert.RawData)) -replace '-', '').ToUpperInvariant()
+} finally {
+    $shaHasher.Dispose()
+}
+if (!$AllowSignerRotation -and $certSha256 -ne $ReferenceProdSignerSha256) {
+    $otaCert.Dispose()
+    throw "Certificado do keystore ($certSha256) diverge da chave pública oficial pinada no binário Windows ($ReferenceProdSignerSha256). Abortando release."
+}
+if ($ValidateKeystoreOnly) {
+    $otaCert.Dispose()
+    Write-Output "WIN_OTA_SIGNER_VALIDATED_SHA256=$certSha256"
     exit 0
 }
 
@@ -73,12 +106,30 @@ try {
     $exeSha256 = (Get-FileHash -LiteralPath $finalExe -Algorithm SHA256).Hash.ToLowerInvariant()
     $exeSize = (Get-Item -LiteralPath $finalExe).Length
 
+    $canonicalPayload = "asbuildo-ota-v1`nartifact=windows-exe`nversion_code=$expectedVersionCode`nversion_name=$expectedVersionName`nsize_bytes=$exeSize`nsha256=$exeSha256`nsigner_sha256=$certSha256"
+    $rsaKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($otaCert)
+    if ($null -eq $rsaKey) {
+        throw "Chave privada RSA indisponível no keystore OTA $resolvedKsPath."
+    }
+    try {
+        $sigBytes = $rsaKey.SignData(
+            [System.Text.Encoding]::UTF8.GetBytes($canonicalPayload),
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+        )
+        $manifestSigB64 = [Convert]::ToBase64String($sigBytes)
+    } finally {
+        $rsaKey.Dispose()
+    }
+
     $manifest = [ordered]@{
         version_code = $expectedVersionCode
         version_name = $expectedVersionName
         size_bytes = $exeSize
         sha256 = $exeSha256
         sha256_checksum = $exeSha256
+        signer_sha256 = $certSha256
+        manifest_signature = $manifestSigB64
         published_at = [DateTime]::UtcNow.ToString('o')
         source_commit = $finalCommitSha
         dirty_worktree = [bool]($postGit.dirty -or $AllowDirtyDevBuild)
@@ -90,7 +141,8 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'exe-info.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'asbuildo-windows-x64.manifest.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
 
-    Write-Host "[asbuildo-win] EXE nativo pronto: $finalExe ($exeSize bytes, SHA-256: $exeSha256)" -ForegroundColor Green
+    Write-Host "[asbuildo-win] EXE nativo assinado pronto: $finalExe ($exeSize bytes, SHA-256: $exeSha256, Signer: $certSha256)" -ForegroundColor Green
 } finally {
+    if ($null -ne $otaCert) { $otaCert.Dispose() }
     Pop-Location
 }

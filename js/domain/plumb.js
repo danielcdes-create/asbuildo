@@ -120,15 +120,11 @@ export function evaluatePlumbPublication(measure, opts = {}) {
     .map((v) => Math.abs(/** @type {number} */ (v)));
   const maxMag = observedMags.length ? Math.max(...observedMags) : null;
   const heightMm = resolveEffectivePlumbSpanMm(measure, opts);
-  const result = dx != null && heightMm != null ? computeWallPlumb(dx, heightMm) : null;
-  const maxRateResult =
-    maxMag != null && heightMm != null ? computeWallPlumb(maxMag, heightMm) : null;
+  const conservativeDx = maxMag != null ? maxMag : dx != null ? Math.abs(dx) : null;
+  const result =
+    conservativeDx != null && heightMm != null ? computeWallPlumb(conservativeDx, heightMm) : null;
   const exceedsAbs = maxMag != null && maxMag > WALL_PLUMB_LIMIT_ABS_MM;
-  const outOfRange =
-    exceedsAbs ||
-    Boolean(result?.exceedsMmPerM) ||
-    Boolean(result?.exceedsAbs) ||
-    Boolean(maxRateResult?.exceedsMmPerM);
+  const outOfRange = exceedsAbs || Boolean(result?.exceedsMmPerM) || Boolean(result?.exceedsAbs);
   /** @type {string|null} */
   let statusLabel = null;
   if (!provenanceOk) statusLabel = 'Conferir proveniência';

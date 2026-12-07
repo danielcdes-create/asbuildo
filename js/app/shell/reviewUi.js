@@ -40,6 +40,7 @@ import {
   exportHumanReport,
   exportMeasuresCsv,
   exportDxfR12,
+  encodeAnsi1252Bytes,
   exportCutListText,
   exportInstallSheetsText,
   buildIllustratedReportHtml,
@@ -49,6 +50,7 @@ import {
 import {
   buildTradeCompleteness,
   incrementSurveyRevision,
+  invalidateFrozenDocument,
   reopenSurveyRevision,
   listInterferences,
 } from '../../domain/surveyDocument.js';
@@ -439,7 +441,9 @@ export function createReviewUi(api) {
         }
       }
       const blob = entry
-        ? new Blob([entry.text], { type: entry.mime })
+        ? new Blob([entry.bytes ? /** @type {BlobPart} */ (entry.bytes) : entry.text], {
+            type: entry.mime,
+          })
         : buildSurveyZip(/** @type {NonNullable<typeof zipEntries>} */ (zipEntries));
       const rawRoom =
         String(session.roomName || session.id || 'levantamento')
@@ -561,7 +565,17 @@ export function createReviewUi(api) {
    */
   function exportEntry(session, steps, mode) {
     const format = Object.hasOwn(exportFormats, mode) ? exportFormats[mode] : exportFormats.human;
-    return { name: format.name, mime: format.mime, text: format.render(session, steps) };
+    const text = format.render(session, steps);
+    if (mode === 'dxf') {
+      return {
+        name: format.name,
+        mime: format.mime,
+        text,
+        bytes: encodeAnsi1252Bytes(text),
+        utf8: false,
+      };
+    }
+    return { name: format.name, mime: format.mime, text };
   }
 
   function buildExportText() {
@@ -613,7 +627,9 @@ export function createReviewUi(api) {
       escapeHtml,
       onSession: (next) => {
         const prev = getSession();
-        store.setState({ session: next });
+        const nextInvalidated =
+          next !== prev ? invalidateFrozenDocument(next, 'spatial_layout') : next;
+        store.setState({ session: nextInvalidated });
         const saved = api.persist();
         if (saved?.ok === false) {
           store.setState({ session: prev });
@@ -665,22 +681,28 @@ export function createReviewUi(api) {
               (id) => id !== updated.id
             );
             store.setState({
-              session: {
-                ...sessionNow,
-                planningZones: next,
-                planningZoneRemovedIds: nextRemoved,
-              },
+              session: invalidateFrozenDocument(
+                {
+                  ...sessionNow,
+                  planningZones: next,
+                  planningZoneRemovedIds: nextRemoved,
+                },
+                'planning_zone'
+              ),
             });
           } else {
             const nextRemoved = (sessionNow.planningZoneRemovedIds || []).filter(
               (id) => id !== zone.id
             );
             store.setState({
-              session: {
-                ...sessionNow,
-                planningZones: [...zones, zone],
-                planningZoneRemovedIds: nextRemoved,
-              },
+              session: invalidateFrozenDocument(
+                {
+                  ...sessionNow,
+                  planningZones: [...zones, zone],
+                  planningZoneRemovedIds: nextRemoved,
+                },
+                'planning_zone'
+              ),
             });
           }
         } else {
@@ -688,11 +710,14 @@ export function createReviewUi(api) {
             (id) => id !== zone.id
           );
           store.setState({
-            session: {
-              ...sessionNow,
-              planningZones: [...zones, zone],
-              planningZoneRemovedIds: nextRemoved,
-            },
+            session: invalidateFrozenDocument(
+              {
+                ...sessionNow,
+                planningZones: [...zones, zone],
+                planningZoneRemovedIds: nextRemoved,
+              },
+              'planning_zone'
+            ),
           });
         }
         planningZoneDraft = emptyPlanningZoneDraft();

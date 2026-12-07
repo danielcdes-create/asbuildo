@@ -31,6 +31,7 @@ import {
   synthesizeProjectAxes,
 } from './openingControl.js';
 import { OPENING_DIAGONAL_SPREAD_MM, listFloorLevelResults } from './audit.js';
+import { computeFabricationContentSignature } from './documentState.js';
 import { planningZonesForActiveScope } from './planningZones.js';
 import {
   computeWallPlumb,
@@ -421,72 +422,97 @@ export function analyzeFlatnessGrid(session, projectOverride = null) {
 
   let planeFit = null;
   if (measuredCount >= 3) {
-    // Ajuste z = a*u + b*v + c onde u (mm ou índice X) e v (mm ou índice Y)
+    // Ajuste z = a*u + b*v + c onde u (mm ou índice X) e v (mm ou índice Y, +Y para cima a partir do piso)
     const usePhysicalCoords = refWidthMm != null && refHeightMm != null;
-    const pts = measuredCells.map((cell) => ({
-      cell,
-      u: usePhysicalCoords ? cell.xMm : cell.col,
-      v: usePhysicalCoords ? cell.yMm : rows - cell.row + 1,
-      z: cell.zDeviationMm,
-    }));
-    let suu = 0,
-      suv = 0,
-      su = 0,
-      svv = 0,
-      sv = 0,
-      suz = 0,
-      svz = 0,
-      sz = 0;
-    for (const p of pts) {
-      suu += p.u * p.u;
-      suv += p.u * p.v;
-      su += p.u;
-      svv += p.v * p.v;
-      sv += p.v;
-      suz += p.u * p.z;
-      svz += p.v * p.z;
-      sz += p.z;
-    }
-    const solved = solveLinear3x3(
-      [
-        [suu, suv, su],
-        [suv, svv, sv],
-        [su, sv, pts.length],
-      ],
-      [suz, svz, sz]
-    );
-    if (solved) {
-      const [a, b, c] = solved;
-      const residualByCell = {};
-      const resValues = [];
-      for (const p of pts) {
-        const res = roundMm(p.z - (a * p.u + b * p.v + c));
-        residualByCell[p.cell.cellIndex] = res;
-        resValues.push({ cell: p.cell, residualMm: res });
+    const pts = measuredCells
+      .map((cell) => ({
+        cell,
+        u: usePhysicalCoords ? cell.xMm : cell.col,
+        v: usePhysicalCoords ? cell.yMm : rows - cell.row + 1,
+        z: cell.zDeviationMm,
+      }))
+      .filter((p) => Number.isFinite(p.u) && Number.isFinite(p.v) && Number.isFinite(p.z));
+    if (pts.length >= 3) {
+      const nPts = pts.length;
+      const meanU = pts.reduce((acc, p) => acc + p.u, 0) / nPts;
+      const meanV = pts.reduce((acc, p) => acc + p.v, 0) / nPts;
+      const maxAbsDu = Math.max(...pts.map((p) => Math.abs(p.u - meanU)), 0);
+      const maxAbsDv = Math.max(...pts.map((p) => Math.abs(p.v - meanV)), 0);
+      // Exige extensão não degenerada em ambos os eixos antes de ajustar um plano 2D
+      const minSpan = usePhysicalCoords ? 25 : 0.25;
+      if (maxAbsDu >= minSpan && maxAbsDv >= minSpan) {
+        let suu = 0,
+          suv = 0,
+          su = 0,
+          svv = 0,
+          sv = 0,
+          suz = 0,
+          svz = 0,
+          sz = 0;
+        for (const p of pts) {
+          const un = (p.u - meanU) / maxAbsDu;
+          const vn = (p.v - meanV) / maxAbsDv;
+          suu += un * un;
+          suv += un * vn;
+          su += un;
+          svv += vn * vn;
+          sv += vn;
+          suz += un * p.z;
+          svz += vn * p.z;
+          sz += p.z;
+        }
+        // Determinante de correlação 2D: rejeita estações colineares/quase colineares (ex.: 3 pontos na mesma linha)
+        const det2D = suu * svv - suv * suv;
+        const wellConditioned = det2D > 1e-3 * Math.max(suu * svv, 1e-6);
+        const solvedNorm = wellConditioned
+          ? solveLinear3x3(
+              [
+                [suu, suv, su],
+                [suv, svv, sv],
+                [su, sv, nPts],
+              ],
+              [suz, svz, sz]
+            )
+          : null;
+        if (solvedNorm) {
+          const [aNorm, bNorm, cNorm] = solvedNorm;
+          const a = aNorm / maxAbsDu;
+          const b = bNorm / maxAbsDv;
+          const c = cNorm - a * meanU - b * meanV;
+          const residualByCell = {};
+          const resValues = [];
+          for (const p of pts) {
+            const res = roundMm(p.z - (a * p.u + b * p.v + c));
+            residualByCell[p.cell.cellIndex] = res;
+            resValues.push({ cell: p.cell, residualMm: res });
+          }
+          const maxRes = Math.max(...resValues.map((r) => r.residualMm));
+          const minRes = Math.min(...resValues.map((r) => r.residualMm));
+          const residualAmplitudeMm = roundMm(maxRes - minRes);
+          const tiltXMmPerM = usePhysicalCoords ? round2(a * 1000) : null;
+          const tiltYMmPerM = usePhysicalCoords ? round2(b * 1000) : null;
+          const rawAmp = roundMm(
+            Math.max(...measuredCells.map((m) => m.zDeviationMm)) -
+              Math.min(...measuredCells.map((m) => m.zDeviationMm))
+          );
+          const isTiltedButPlanar = rawAmp > 6 && residualAmplitudeMm <= 3;
+          planeFit = {
+            coordinateBasis: usePhysicalCoords ? 'physical_mm' : 'grid_index',
+            yAxisPositiveDirection: 'up',
+            tiltXMmPerM,
+            tiltYMmPerM,
+            tiltYTopToBottomMmPerM: tiltYMmPerM != null ? round2(-tiltYMmPerM) : null,
+            residualByCell,
+            maxPositiveResidualMm: roundMm(Math.max(0, maxRes)),
+            maxNegativeResidualMm: roundMm(Math.min(0, minRes)),
+            residualAmplitudeMm,
+            isTiltedButPlanar,
+            interpretationPtBr: isTiltedButPlanar
+              ? `Superfície aproximadamente plana (resíduo ${residualAmplitudeMm} mm), porém inclinada globalmente em relação ao plano de referência (amplitude bruta ${rawAmp} mm).`
+              : `Desvio residual de planicidade pico a pico de ${residualAmplitudeMm} mm após descontar inclinação global.`,
+          };
+        }
       }
-      const maxRes = Math.max(...resValues.map((r) => r.residualMm));
-      const minRes = Math.min(...resValues.map((r) => r.residualMm));
-      const residualAmplitudeMm = roundMm(maxRes - minRes);
-      const tiltXMmPerM = usePhysicalCoords ? round2(a * 1000) : null;
-      const tiltYMmPerM = usePhysicalCoords ? round2(b * 1000) : null;
-      const rawAmp = roundMm(
-        Math.max(...measuredCells.map((m) => m.zDeviationMm)) -
-          Math.min(...measuredCells.map((m) => m.zDeviationMm))
-      );
-      const isTiltedButPlanar = rawAmp > 6 && residualAmplitudeMm <= 3;
-      planeFit = {
-        coordinateBasis: usePhysicalCoords ? 'physical_mm' : 'grid_index',
-        tiltXMmPerM,
-        tiltYMmPerM,
-        residualByCell,
-        maxPositiveResidualMm: roundMm(Math.max(0, maxRes)),
-        maxNegativeResidualMm: roundMm(Math.min(0, minRes)),
-        residualAmplitudeMm,
-        isTiltedButPlanar,
-        interpretationPtBr: isTiltedButPlanar
-          ? `Superfície aproximadamente plana (resíduo ${residualAmplitudeMm} mm), porém inclinada globalmente em relação ao plano de referência (amplitude bruta ${rawAmp} mm).`
-          : `Desvio residual de planicidade pico a pico de ${residualAmplitudeMm} mm após descontar inclinação global.`,
-      };
     }
   }
 
@@ -1432,10 +1458,14 @@ function hasSeparateInstallationSignoff(project) {
 function hasValidFabricationApproval(session) {
   const fabApproval = session?.fabricationApproval;
   const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
+  const sigMatches =
+    !fabApproval?.contentSignature ||
+    fabApproval.contentSignature === computeFabricationContentSignature(session);
   return Boolean(
     fabApproval &&
     fabApproval.surveyRevision === (session?.surveyRevision || 1) &&
     (!fabApproval.projectId || fabApproval.projectId === activeProjId) &&
+    sigMatches &&
     typeof fabApproval.responsible === 'string' &&
     fabApproval.responsible.trim() &&
     typeof fabApproval.justification === 'string' &&
@@ -2050,11 +2080,28 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
     });
   }
 
-  // 10. Revisão técnica e aprovação formal para fabricação ausentes
+  // 10. Revisão técnica e aprovação formal para fabricação ausentes ou invalidadas por alteração pós-assinatura
   const fabApproval = session?.fabricationApproval;
   const activeProjId = project?.id || 'whole';
+  const signatureMismatch = Boolean(
+    fabApproval &&
+    fabApproval.surveyRevision === (session?.surveyRevision || 1) &&
+    (!fabApproval.projectId || fabApproval.projectId === activeProjId) &&
+    fabApproval.contentSignature &&
+    fabApproval.contentSignature !== computeFabricationContentSignature(session, project)
+  );
+  if (signatureMismatch) {
+    blockers.push({
+      code: 'review_changed_since_approval',
+      category: 'approval',
+      message:
+        'Medidas, folgas ou condições da obra foram alteradas após a aprovação; reabra uma nova revisão e registre nova liberação.',
+      stepId: null,
+    });
+  }
   const validApproval = Boolean(
     fabApproval &&
+    !signatureMismatch &&
     fabApproval.surveyRevision === (session?.surveyRevision || 1) &&
     (!fabApproval.projectId || fabApproval.projectId === activeProjId) &&
     typeof fabApproval.responsible === 'string' &&
@@ -2063,7 +2110,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
     fabApproval.justification.trim() &&
     ev.process.technicalReview === 'approved_for_declared_purpose'
   );
-  if (!validApproval) {
+  if (!validApproval && !signatureMismatch) {
     blockers.push({
       code: 'technical_review_approval_missing',
       category: 'approval',
@@ -2150,6 +2197,7 @@ export function approveSessionForFabrication(session, meta) {
   const rev = session?.surveyRevision || 1;
   const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
   const frozenId = session?.frozenRevisionId || `frozen_${session?.id || 'sess'}_${rev}`;
+  const contentSignature = computeFabricationContentSignature(session);
   let candidate = {
     ...session,
     documentStatus: 'frozen',
@@ -2165,6 +2213,7 @@ export function approveSessionForFabrication(session, meta) {
       surveyRevision: rev,
       projectId: activeProjId,
       justification,
+      contentSignature,
       ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
     },
   };

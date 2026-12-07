@@ -457,6 +457,7 @@ export async function clarifyMeasurementPhotoToLineDrawing(dataUrl, opts = {}) {
   try {
     response = await resolveFetch(opts)(`${allowedBaseUrl(cfg)}/images/edits`, {
       method: 'POST',
+      redirect: 'error',
       signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify({

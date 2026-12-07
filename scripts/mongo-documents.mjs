@@ -171,6 +171,12 @@ function normalizeMediaRows(raw, prefix, limit) {
     if (prefix === 'clarified') {
       row.sourceIndex = sourceIndexOrNull(item.sourceIndex);
       row.sourceImageId = typeof item.sourceImageId === 'string' ? item.sourceImageId : null;
+      if (isRecord(item.generation)) {
+        row.generation = globalThis.structuredClone(item.generation);
+      }
+      if (typeof item.resultHash === 'string' && item.resultHash.trim()) {
+        row.resultHash = item.resultHash.trim();
+      }
     }
     const previous = byId.get(id);
     if (previous?.dataUrl && row.dataUrl && previous.dataUrl !== row.dataUrl) {
@@ -517,28 +523,28 @@ export function libraryFromSessionDocs(sessionDocs, activeId = null) {
  * @param {object[]} sessionDocs
  */
 export function projectDocFromSessions(projectId, projectName, sessionDocs) {
-  const rooms = (sessionDocs || [])
+  const matching = (sessionDocs || [])
     .filter((d) => d.projectId === projectId)
-    .sort((a, b) => asDate(b.updatedAt) - asDate(a.updatedAt))
-    .slice(0, 200)
-    .map((d) => ({
-      sessionId: d._id,
-      title: d.title,
-      roomName: d.roomName,
-      stage: d.stage,
-      updatedAt: asDate(d.updatedAt),
-      measureCount: d.measureCount || 0,
-      hasPhoto: Boolean(d.hasPhoto),
-    }));
+    .sort((a, b) => asDate(b.updatedAt) - asDate(a.updatedAt));
+  const rooms = matching.slice(0, 2000).map((d) => ({
+    sessionId: d._id,
+    title: d.title,
+    roomName: d.roomName,
+    stage: d.stage,
+    updatedAt: asDate(d.updatedAt),
+    measureCount: d.measureCount || 0,
+    hasPhoto: Boolean(d.hasPhoto),
+  }));
   const latest = rooms[0]?.updatedAt || new Date();
-  const createdAt = (sessionDocs || []).reduce((oldest, doc) => {
+  const createdAt = matching.reduce((oldest, doc) => {
     const at = asDate(doc.createdAt);
     return !oldest || at < oldest ? at : oldest;
   }, /** @type {Date|null} */ (null));
   return {
     _id: projectId,
     name: String(projectName || projectId).trim() || projectId,
-    roomCount: rooms.length,
+    roomCount: Math.min(matching.length, 2000),
+    totalRoomCount: matching.length,
     rooms,
     updatedAt: latest,
     createdAt: createdAt || new Date(),

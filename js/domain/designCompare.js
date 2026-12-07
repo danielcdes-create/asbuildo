@@ -34,7 +34,7 @@ export function normalizeDesignMm(mm) {
     n = Number(s);
   }
   if (!Number.isFinite(n) || n < 0) return null;
-  const r = Math.round(n * 1000) / 1000;
+  const r = Math.round(n * 10) / 10;
   return Object.is(r, -0) ? 0 : r;
 }
 

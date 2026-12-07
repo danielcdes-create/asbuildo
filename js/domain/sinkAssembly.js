@@ -783,7 +783,16 @@ export function sinkAssemblyMeasureRole(id) {
     geometricRole:
       field.role === 'position'
         ? 'position'
-        : ['width', 'height', 'depth', 'thickness'].includes(field.key)
+        : [
+              'width',
+              'height',
+              'depth',
+              'thickness',
+              'arm_horizontal',
+              'arm_vertical',
+              'section_width',
+              'section_thickness',
+            ].includes(field.key)
           ? found.type.kind === 'access'
             ? 'clearance'
             : 'obstacle_extent'
@@ -875,11 +884,22 @@ function summarizeField(step, entry) {
   }
   const readings = [entry.reading1, entry.reading2, entry.reading3];
   if (!readings.every((v) => typeof v === 'number' && Number.isFinite(v))) return base;
-  const mm = [entry.asBuiltMm, entry.finalMm].find(
+  const sinkRoleInfo = sinkAssemblyMeasureRole(step.id);
+  const canonicalMm = [entry.asBuiltMm, entry.finalMm].find(
     (v) => typeof v === 'number' && Number.isFinite(v)
   );
+  const conservativeMax =
+    sinkRoleInfo?.geometricRole === 'obstacle_extent'
+      ? Math.max(
+          .../** @type {number[]} */ (readings),
+          typeof entry.maxMm === 'number' && Number.isFinite(entry.maxMm) ? entry.maxMm : -Infinity,
+          canonicalMm ?? -Infinity
+        )
+      : null;
+  const mm =
+    conservativeMax != null && Number.isFinite(conservativeMax) ? conservativeMax : canonicalMm;
   if (mm == null || (step.sinkRole !== 'position' && mm <= 0)) return base;
-  if (step.sinkRole === 'position' && sinkAssemblyMeasureRole(step.id)?.axis === 'Y' && mm < 0) {
+  if (step.sinkRole === 'position' && sinkRoleInfo?.axis === 'Y' && mm < 0) {
     base.issue =
       'Y usa o piso de referência e cresce para cima. Confira a cota negativa e o datum utilizado.';
     return base;

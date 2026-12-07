@@ -1,6 +1,6 @@
 # Modelo de dados MongoDB — Asbuildo
 
-Revisado em 01/12/2026 (`v2.1.16`). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
+Revisado em 07/12/2026 (`v2.2.7`, DDL v7). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
 
 O aplicativo trabalha primeiro localmente (`localStorage` + `IndexedDB` no navegador/PWA, ou `NativeLocalStore` atômico nos apps nativos Tauri v2). O cliente acessa `/api/sync/*` no `asbuildo-server` (autenticado via identidade verificada `Tailscale-User-Login` ou `X-Asbuildo-Sync-Token`); somente o servidor conecta ao MongoDB. A biblioteca local, o banco MongoDB e o armazenamento em `.asbuildo-data/` são armazenamentos distintos. Quando `MONGO_URI` está configurada, o `asbuildo-server` recusa fallback silencioso em disco no boot (prevenindo *split-brain*, salvo `ASBUILDO_ALLOW_DISK_FALLBACK=1` explícito); sem `MONGO_URI`, opera em `.asbuildo-data/`.
 
@@ -10,15 +10,15 @@ Schema de sessão **10** (evoluído do schema 9): o corpo de `sessions` contém 
 
 | Coleção | Conteúdo | Consulta principal | Índices além de `_id` |
 | --- | --- | --- | --- |
-| `projects` | Resumo derivado de uma obra e seus cômodos | Atualizar o resumo após salvar, mover ou excluir cômodo | `{ updatedAt: -1 }` |
+| `projects` | Resumo derivado de uma obra e seus cômodos | Atualizar o resumo após salvar, mover ou excluir cômodo | `{ updatedAt: -1 }`, `{ 'rooms.sessionId': 1 }` |
 | `sessions` | Um cômodo, suas medidas e referências de mídia | Biblioteca sem `body`; abertura por `_id` | `{ projectId: 1, updatedAt: -1 }`, `{ updatedAt: -1 }` |
-| `media` | Um arquivo de imagem por documento | Imagens do cômodo por `sessionId` | `{ sessionId: 1, kind: 1 }`, `{ sessionId: 1, assetId: 1 }` (parcial, `assetId` string) |
+| `media` | Um arquivo de imagem por documento | Imagens do cômodo por `sessionId` | `{ sessionId: 1, kind: 1 }`, `{ sessionId: 1, assetId: 1 }` único parcial (`assetId` string) |
 | `mediaChunks` | Fatias binárias de originais grandes (`chunks-v1`) | Join por `sessionId` + `assetId` | `{ sessionId: 1, assetId: 1, seq: 1 }` único |
-| `snapshots` | Estado de recuperação sem imagens | Os 32 snapshots mais recentes | `{ savedAt: -1 }`, `{ sessionId: 1, savedAt: -1 }` |
+| `snapshots` | Estado de recuperação sem imagens | Os 32 snapshots ativos mais recentes (retenção podada até 40 ativos) | `{ savedAt: -1 }`, `{ sessionId: 1, savedAt: -1 }`, `{ 'deletedSnapshot.version': 1, savedAt: -1 }` |
 | `catalog` | Perfis personalizados em `custom_profiles` | Leitura e união por ID | Somente `_id` |
 | `sessionTombstones` | IDs de cômodos excluídos | Impedir PUT de cópia antiga | Somente `_id` |
-| `sessionMutationGuards` | Trava de transação por sessão | Escritas concorrentes no mesmo ID | Somente `_id` |
-| `measurementPhotoJobs` | Fila de upload/processamento de foto de medida | Estado por `sessionId` + `requestId` | `{ sessionId: 1, requestId: 1 }` único, `{ state: 1, updatedAt: 1 }` |
+| `sessionMutationGuards` | Trava de transação por sessão | Escritas concorrentes no mesmo ID | `{ updatedAt: 1 }` (TTL `604800s` / 7 dias) |
+| `measurementPhotoJobs` | Fila de upload/processamento de foto de medida (`queued`..`acknowledged`) | Estado por `sessionId` + `requestId` | `{ sessionId: 1, requestId: 1 }` único, `{ state: 1, updatedAt: 1 }` |
 
 Não existe uma coleção `library`: a Home consulta `sessions` com projeção que exclui `body`. `activeId` pertence ao aparelho.
 
@@ -34,7 +34,7 @@ Não existe uma coleção `library`: a Home consulta `sessions` com projeção q
 }
 ```
 
-O resumo embute até 200 cômodos; `roomCount` representa esse resumo limitado. A fonte completa dos cômodos continua sendo `sessions`. `createdAt` da obra é o menor `createdAt` dos cômodos; quando o último cômodo é removido ou movido para outra obra, o resumo da obra permanece com `roomCount: 0` e `rooms: []` (sem apagar a obra vazia) e atualiza as duas obras envolvidas. O resumo é derivado, e não deve ser editado diretamente.
+O resumo embute até 2000 cômodos (`roomCount` representa a quantidade embutida em `rooms`, enquanto `totalRoomCount` preserva a contagem total da obra quando houver mais cômodos). A fonte completa dos cômodos continua sendo `sessions`. `createdAt` da obra é o menor `createdAt` dos cômodos; quando o último cômodo é removido ou movido para outra obra, o resumo da obra permanece com `roomCount: 0` e `rooms: []` (sem apagar a obra vazia) e atualiza as duas obras envolvidas. O resumo é derivado, e não deve ser editado diretamente.
 
 ### Cômodo — `sessions`
 

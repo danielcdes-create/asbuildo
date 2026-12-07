@@ -5,27 +5,12 @@
  */
 
 import { hydrateSession, SESSION_SCHEMA_VERSION } from './session.js';
-import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { isSafeImageDataUrl, stripEmbeddedMedia } from './mediaPolicy.js';
 import { isLocalMediaRef } from './localMediaCodec.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
+import { normalizeDeletedMedia } from './syncTombstones.js';
 
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_STRIP_DEPTH = 64;
-
-// Strip embedded raster bytes recursively, including conflict variants and snapshots.
-export function stripEmbeddedMedia(value, depth = 0) {
-  if (depth > MAX_STRIP_DEPTH) return null;
-  if (typeof value === 'string' && (/^data:image\//i.test(value.trim()) || isLocalMediaRef(value)))
-    return '';
-  if (Array.isArray(value)) return value.map((v) => stripEmbeddedMedia(v, depth + 1));
-  if (value && typeof value === 'object')
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => !FORBIDDEN_KEYS.has(key))
-        .map(([key, item]) => [key, stripEmbeddedMedia(item, depth + 1)])
-    );
-  return value;
-}
+export { stripEmbeddedMedia, normalizeDeletedMedia };
 
 export const SESSION_FILE_FORMAT = 'asbuildo-session-v1';
 export const STORAGE_KEY = 'asbuildo_session_v1';
@@ -33,28 +18,7 @@ export const STORAGE_KEY = 'asbuildo_session_v1';
 export const LEGACY_SESSION_STORAGE_KEY = 'asbuildo_session_v1';
 export { SESSION_SCHEMA_VERSION };
 
-/** @typedef {{ kind: 'wide'|'clarified'|'attachment'|'legacyWide', id: string, stepId?: string }} DeletedMedia */
-
-/** @param {unknown} value @returns {DeletedMedia[]} */
-export function normalizeDeletedMedia(value) {
-  if (!Array.isArray(value)) return [];
-  const unique = new Map();
-  for (const item of value) {
-    if (!item || typeof item !== 'object') continue;
-    if (!['wide', 'clarified', 'attachment', 'legacyWide'].includes(item.kind)) continue;
-    if (typeof item.id !== 'string' || !item.id.trim() || item.id.length > 500) continue;
-    const entry = { kind: item.kind, id: item.id };
-    if (item.kind === 'attachment') {
-      if (typeof item.stepId !== 'string' || !item.stepId.trim() || item.stepId.length > 500)
-        continue;
-      entry.stepId = resolveCanonicalMeasureId(item.stepId);
-      if (typeof entry.stepId !== 'string') continue;
-    }
-    if (item.kind === 'legacyWide' && item.id !== 'wide_legacy') continue;
-    unique.set(JSON.stringify(entry), entry);
-  }
-  return [...unique.values()];
-}
+/** @typedef {import('./syncTombstones.js').DeletedMedia} DeletedMedia */
 
 /** Aplica somente exclusões explícitas; lista ausente/vazia nunca exclui mídia.
  * @param {Record<string, any>|null|undefined} session
@@ -69,6 +33,11 @@ export function applyDeletedMedia(session, deletedMedia) {
   if (!removed.length) return session;
   const wide = new Set(removed.filter((r) => r.kind === 'wide').map((r) => r.id));
   const clarified = new Set(removed.filter((r) => r.kind === 'clarified').map((r) => r.id));
+  const removedAssets = new Set(
+    removed
+      .filter((r) => r.kind === 'measurementOriginal' || r.kind === 'measurementImagine')
+      .map((r) => r.id)
+  );
   const list = Array.isArray(session.widePhotos) ? session.widePhotos : [];
   const widePhotos = list.filter((p) => !wide.has(p?.id));
   const measures = { ...(session.measures || {}) };
@@ -85,6 +54,16 @@ export function applyDeletedMedia(session, deletedMedia) {
     }
   }
   const clearLegacy = removed.some((r) => r.kind === 'legacyWide');
+  let nextPhotoAssets = session.measurementPhotoAssets;
+  if (
+    removedAssets.size > 0 &&
+    session.measurementPhotoAssets &&
+    typeof session.measurementPhotoAssets === 'object'
+  ) {
+    nextPhotoAssets = Object.fromEntries(
+      Object.entries(session.measurementPhotoAssets).filter(([aid]) => !removedAssets.has(aid))
+    );
+  }
   return {
     ...session,
     mediaTombstones: removed,
@@ -93,6 +72,9 @@ export function applyDeletedMedia(session, deletedMedia) {
       (p) => !clarified.has(p?.id)
     ),
     measures,
+    ...(nextPhotoAssets !== session.measurementPhotoAssets
+      ? { measurementPhotoAssets: nextPhotoAssets }
+      : {}),
     ...(clearLegacy || list.length !== widePhotos.length
       ? {
           widePhotoDataUrl: clearLegacy ? null : widePhotos[0]?.dataUrl || null,
@@ -249,12 +231,6 @@ function mergeMeasureAttachments(
   const prev = previousMeasures && typeof previousMeasures === 'object' ? previousMeasures : {};
   /** @type {Record<string, any>} */
   const out = { ...inc };
-  if (keepUnlisted) {
-    for (const [stepId, entry] of Object.entries(prev)) {
-      if (!(stepId in inc) && Array.isArray(entry?.attachments) && entry.attachments.length)
-        out[stepId] = entry;
-    }
-  }
   for (const [stepId, entry] of Object.entries(inc)) {
     if (!entry || typeof entry !== 'object') continue;
     if (!prune) {

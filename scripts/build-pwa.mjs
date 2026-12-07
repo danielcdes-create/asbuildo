@@ -124,6 +124,8 @@ async function collectEsmGraph(root, entryRelative, byteCache) {
   return collected;
 }
 
+const LAZY_VENDOR_REL_PATHS = new Set(['assets/vendor/heic-to.js']);
+
 /**
  * @param {{ root?: string }} [opts]
  */
@@ -151,18 +153,29 @@ export async function buildPrecacheManifest(opts = {}) {
   if (await isFile(themeBootAbs)) {
     files.add(themeBootAbs);
   }
+  /** @type {Set<string>} */
+  const lazyFiles = new Set();
   for (const asset of await listFilesRecursive(path.resolve(root, 'assets'))) {
     const lowerName = path.basename(asset).toLowerCase();
     if (lowerName.endsWith('.md') || lowerName.endsWith('.license')) continue;
+    const relPosix = toPosix(path.relative(root, asset));
+    if (LAZY_VENDOR_REL_PATHS.has(relPosix)) {
+      files.delete(asset);
+      lazyFiles.add(asset);
+      continue;
+    }
     files.add(asset);
   }
 
   const relativeFiles = [...files]
     .map((absolute) => toPosix(path.relative(root, absolute)))
     .sort((a, b) => a.localeCompare(b));
+  const relativeLazyFiles = [...lazyFiles]
+    .map((absolute) => toPosix(path.relative(root, absolute)))
+    .sort((a, b) => a.localeCompare(b));
 
   await Promise.all(
-    [...relativeFiles, 'sw.js'].map(async (relative) => {
+    [...relativeFiles, ...relativeLazyFiles, 'sw.js'].map(async (relative) => {
       const absolute = path.resolve(root, relative);
       try {
         await readCached(absolute);
@@ -173,7 +186,7 @@ export async function buildPrecacheManifest(opts = {}) {
   );
 
   const hash = crypto.createHash('sha256');
-  for (const relative of [...relativeFiles, 'sw.js']) {
+  for (const relative of [...relativeFiles, ...relativeLazyFiles, 'sw.js']) {
     const absolute = path.resolve(root, relative);
     const buf = byteCache.get(absolute);
     if (!buf) continue;
@@ -184,9 +197,21 @@ export async function buildPrecacheManifest(opts = {}) {
   }
   const version = hash.digest('hex').slice(0, 16);
   const assets = relativeFiles.map((relative) => `./${relative}`);
+  const lazyAssets = relativeLazyFiles.map((relative) => `./${relative}`);
   const integrity = Object.fromEntries(
     await Promise.all(
       relativeFiles.map(async (relative) => [
+        `./${relative}`,
+        crypto
+          .createHash('sha256')
+          .update(await readCached(path.resolve(root, relative)))
+          .digest('hex'),
+      ])
+    )
+  );
+  const lazyIntegrity = Object.fromEntries(
+    await Promise.all(
+      relativeLazyFiles.map(async (relative) => [
         `./${relative}`,
         crypto
           .createHash('sha256')
@@ -207,10 +232,18 @@ export async function buildPrecacheManifest(opts = {}) {
       ([asset, digest]) => `    ${JSON.stringify(asset)}: ${JSON.stringify(digest)},`
     ),
     '  }),',
+    '  lazyAssets: Object.freeze([',
+    ...lazyAssets.map((asset) => `    ${JSON.stringify(asset)},`),
+    '  ]),',
+    '  lazyIntegrity: Object.freeze({',
+    ...Object.entries(lazyIntegrity).map(
+      ([asset, digest]) => `    ${JSON.stringify(asset)}: ${JSON.stringify(digest)},`
+    ),
+    '  }),',
     '});',
     '',
   ].join('\n');
-  return { root, version, assets, integrity, source };
+  return { root, version, assets, integrity, lazyAssets, lazyIntegrity, source };
 }
 
 export async function checkPrecacheManifest({ root = SCRIPT_ROOT } = {}) {

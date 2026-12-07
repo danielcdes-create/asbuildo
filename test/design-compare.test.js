@@ -25,7 +25,7 @@ describe('D-P8 design vs as-built', () => {
     assert.equal(normalizeDesignMm(''), null);
     assert.equal(normalizeDesignMm(-1), null);
     assert.equal(normalizeDesignMm('800,5'), 800.5);
-    assert.equal(normalizeDesignMm(1000.1234), 1000.123);
+    assert.equal(normalizeDesignMm(1000.1234), 1000.1);
   });
 
   it('computeDesignDelta calcula Δ e tolera', () => {

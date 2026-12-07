@@ -539,6 +539,37 @@ jobs:
       - name: Cargo test (src-tauri)
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
+  android-kotlin:
+    name: Android Kotlin Bridge Compile Check
+    needs: [dedup]
+    if: needs.dedup.outputs.run_ci == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Cache Gradle wrapper & dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-kt-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-android-kt-
+
+      - name: Compile Android Kotlin bridge (:app:compileArm64ReleaseKotlin)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_21_X64:-${JAVA_HOME_17_X64:-$JAVA_HOME}}"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-36" ]]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
+          fi
+          chmod +x src-tauri/gen/android/gradlew
+          (cd src-tauri/gen/android && ./gradlew :app:compileArm64ReleaseKotlin --no-daemon)
+
   release-gate:
     name: Final Verification & Release Gate
     if: always()
@@ -551,6 +582,7 @@ jobs:
       - rust-musl-build
       - docker-and-rust-e2e
       - rust-tauri
+      - android-kotlin
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -569,6 +601,7 @@ jobs:
           RES_RUST_BUILD: ${{ needs.rust-musl-build.result }}
           RES_DOCKER_E2E: ${{ needs.docker-and-rust-e2e.result }}
           RES_TAURI: ${{ needs.rust-tauri.result }}
+          RES_ANDROID_KT: ${{ needs.android-kotlin.result }}
         run: |
           set -euo pipefail
           if [[ "$RES_DEDUP" != "success" ]]; then
@@ -587,7 +620,8 @@ jobs:
               "rust-qa:${RES_RUST_QA}" \
               "rust-musl-build:${RES_RUST_BUILD}" \
               "docker-and-rust-e2e:${RES_DOCKER_E2E}" \
-              "rust-tauri:${RES_TAURI}"; do
+              "rust-tauri:${RES_TAURI}" \
+              "android-kotlin:${RES_ANDROID_KT}"; do
               name="${pair%%:*}"
               res="${pair#*:}"
               if [[ "$res" != "success" ]]; then

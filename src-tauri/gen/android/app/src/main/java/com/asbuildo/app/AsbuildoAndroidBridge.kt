@@ -66,6 +66,7 @@ class AsbuildoAndroidBridge(
     @Volatile private var writeCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var activeScanCallback: ScanCallback? = null
     @Volatile private var activeScanTimeoutRunnable: Runnable? = null
+    @Volatile private var activeScanSettleRunnable: Runnable? = null
     @Volatile private var activeConnectTimeoutRunnable: Runnable? = null
     @Volatile private var activeWriteTimeoutRunnable: Runnable? = null
     @Volatile private var safeTopPx: Int = 0
@@ -266,9 +267,16 @@ class AsbuildoAndroidBridge(
             }
 
             val normalizedHint = addressHint.trim().uppercase()
+            var bestDevice: BluetoothDevice? = null
+            var bestTier = 0
+            var bestRssi = -999
+            val settleWindowMs = if (normalizedHint.length == 17) 2_500L else 450L
+
             val stopScanSafely = { cb: ScanCallback ->
                 activeScanTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
                 activeScanTimeoutRunnable = null
+                activeScanSettleRunnable?.let { mainHandler.removeCallbacks(it) }
+                activeScanSettleRunnable = null
                 activeScanCallback = null
                 try {
                     scanner.stopScan(cb)
@@ -283,11 +291,43 @@ class AsbuildoAndroidBridge(
                         val dev = result.device ?: return@post
                         val devAddr = (dev.address ?: "").uppercase()
                         val uuids = result.scanRecord?.serviceUuids ?: emptyList()
-                        val matchesUuid = uuids.contains(ParcelUuid(advUuid)) || uuids.contains(ParcelUuid(gattServiceUuid))
+                        val hasAdvUuid = uuids.contains(ParcelUuid(advUuid))
+                        val hasGattUuid = uuids.contains(ParcelUuid(gattServiceUuid))
+                        val rawName = (result.scanRecord?.deviceName ?: dev.name ?: "").trim().uppercase()
+                        val hasD9Name = rawName.contains("D9") || rawName.contains("MILESEEY")
                         val matchesHint = normalizedHint.length == 17 && devAddr == normalizedHint
-                        if (!matchesUuid && !matchesHint) return@post
-                        stopScanSafely(this)
-                        connectDeviceGatt(dev, callbackId)
+                        val tier = when {
+                            matchesHint -> 3
+                            hasAdvUuid || hasD9Name -> 2
+                            hasGattUuid -> 1
+                            else -> 0
+                        }
+                        if (tier == 0) return@post
+                        if (tier == 3) {
+                            stopScanSafely(this)
+                            connectDeviceGatt(dev, callbackId)
+                            return@post
+                        }
+                        val rssi = result.rssi
+                        if (bestDevice == null || tier > bestTier || (tier == bestTier && rssi > bestRssi)) {
+                            bestDevice = dev
+                            bestTier = tier
+                            bestRssi = rssi
+                        }
+                        if (activeScanSettleRunnable == null) {
+                            val cbRef = this
+                            val settleRunnable = Runnable {
+                                if (activeScanCallback === cbRef && pendingBleConnectId == callbackId) {
+                                    val chosen = bestDevice
+                                    if (chosen != null) {
+                                        stopScanSafely(cbRef)
+                                        connectDeviceGatt(chosen, callbackId)
+                                    }
+                                }
+                            }
+                            activeScanSettleRunnable = settleRunnable
+                            mainHandler.postDelayed(settleRunnable, settleWindowMs)
+                        }
                     }
                 }
 
@@ -606,6 +646,8 @@ class AsbuildoAndroidBridge(
         pendingBleConnectId?.let { finishBleConnect(it, error = "Conexão Bluetooth cancelada.") }
         activeScanTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
         activeScanTimeoutRunnable = null
+        activeScanSettleRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeScanSettleRunnable = null
         activeConnectTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
         activeConnectTimeoutRunnable = null
         val scan = activeScanCallback
@@ -889,7 +931,21 @@ class AsbuildoAndroidBridge(
                     }
                 }
             }
-            printWebView.loadDataWithBaseURL("https://asbuildo.local/", html, "text/html", "UTF-8", null)
+            val cspMeta = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; connect-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">"
+            val hardenedHtml = run {
+                val headIdx = html.indexOf("<head", ignoreCase = true)
+                if (headIdx >= 0) {
+                    val closeIdx = html.indexOf('>', headIdx)
+                    if (closeIdx >= 0) {
+                        html.substring(0, closeIdx + 1) + cspMeta + html.substring(closeIdx + 1)
+                    } else {
+                        "<head>$cspMeta</head>$html"
+                    }
+                } else {
+                    "<head>$cspMeta</head>$html"
+                }
+            }
+            printWebView.loadDataWithBaseURL("https://asbuildo.local/", hardenedHtml, "text/html", "UTF-8", null)
         }
         return JSONObject().put("ok", true).toString()
     }
@@ -927,7 +983,12 @@ class AsbuildoAndroidBridge(
         if (!isTrustedWebViewOrigin()) {
             return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()
         }
-        val safeName = fileName.replace(Regex("[^A-Za-z0-9._\\- ]"), "_").trim().ifEmpty { "asbuildo-export.json" }
+        val safeName = fileName
+            .replace(Regex("[^A-Za-z0-9._\\- ]"), "_")
+            .trim()
+            .trimStart('.')
+            .trim()
+            .ifEmpty { "asbuildo-export.json" }
         val mime = mimeType.substringBefore(';').trim().lowercase().ifEmpty { "application/octet-stream" }
         return try {
             val bytes = Base64.decode(base64Data.trim(), Base64.DEFAULT)

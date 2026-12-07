@@ -17,7 +17,7 @@ import {
 } from './sessionMeasures.js';
 import { normalizeDesignMm, computeDesignDelta } from './designCompare.js';
 import { MEASURE_NOTES_MAX, clampSurveyText } from './textLimits.js';
-import { invalidateFrozenDocument } from './surveyDocument.js';
+import { invalidateFrozenDocument } from './documentState.js';
 import { applyFieldControls } from './openingControl.js';
 import { isAlwaysOptionalRefinementId } from './interventionChecklist.js';
 import { resolveCanonicalMeasurement } from './validationEngine.js';

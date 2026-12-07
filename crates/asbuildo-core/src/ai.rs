@@ -242,12 +242,17 @@ pub fn is_private_or_local_hostname(hostname: &str) -> bool {
         .to_ascii_lowercase()
         .trim_start_matches('[')
         .trim_end_matches(']')
+        .trim_end_matches('.')
         .to_string();
     if h.is_empty()
         || h.contains('%')
         || h == "localhost"
+        || h == "ts.net"
         || h.ends_with(".localhost")
         || h.ends_with(".local")
+        || h.ends_with(".internal")
+        || h.ends_with(".home.arpa")
+        || h.ends_with(".ts.net")
     {
         return true;
     }
@@ -271,11 +276,21 @@ pub fn is_private_or_local_hostname(hostname: &str) -> bool {
         return true;
     }
     let parts: Vec<&str> = h.split('.').collect();
-    if parts
-        .iter()
-        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-    {
+    let all_numeric_or_hex = parts.iter().all(|p| {
+        !p.is_empty()
+            && (p.bytes().all(|b| b.is_ascii_digit())
+                || (p.starts_with("0x")
+                    && p.len() > 2
+                    && p[2..].bytes().all(|b| b.is_ascii_hexdigit())))
+    });
+    if all_numeric_or_hex {
         if parts.len() != 4 {
+            return true;
+        }
+        if parts
+            .iter()
+            .any(|p| p.starts_with("0x") || (p.len() > 1 && p.starts_with('0')))
+        {
             return true;
         }
         let octets: Vec<u16> = parts.iter().filter_map(|p| p.parse::<u16>().ok()).collect();

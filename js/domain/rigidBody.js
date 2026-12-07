@@ -53,7 +53,11 @@ export function computeFocusedRigidBody(session, opts = {}) {
   ) {
     const pieceH =
       axes.height?.minMm != null && axes.height.minMm > 0 ? axes.height.minMm : plumb.baseHeightMm;
-    plumbLossMm = roundMm(Math.abs(plumb.recordedMm || 0) * (pieceH / plumb.baseHeightMm));
+    const conservativePlumbMm =
+      typeof plumb.maxMagnitudeMm === 'number' && Number.isFinite(plumb.maxMagnitudeMm)
+        ? Math.abs(plumb.maxMagnitudeMm)
+        : Math.abs(plumb.recordedMm || 0);
+    plumbLossMm = roundMm(conservativePlumbMm * (pieceH / plumb.baseHeightMm));
   }
   const depthCandidates = [axes.depth?.minMm, axes.backDepth?.minMm].filter(
     (n) => typeof n === 'number'

@@ -177,6 +177,21 @@ fn normalize_media_rows_with_stubs(
                 .unwrap_or(Value::Null);
             row.insert("sourceIndex".into(), sidx);
             row.insert("sourceImageId".into(), sid);
+            if let Some(gen_meta) = obj.get("generation").filter(|v| v.is_object()) {
+                row.insert("generation".into(), gen_meta.clone());
+            }
+            if let Some(rhash) = obj
+                .get("resultHash")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
+                row.insert("resultHash".into(), json!(rhash));
+            } else if !durl_str.is_empty() {
+                row.insert(
+                    "resultHash".into(),
+                    json!(asbuildo_core::media::raster_content_hash(&durl_str)),
+                );
+            }
         }
 
         if let Some(prev) = by_id.get(&id) {
@@ -676,10 +691,18 @@ pub fn library_entry_from_session_doc(doc: &Document) -> Value {
         .or_else(|_| doc.get_i32("serverRevision").map(i64::from))
         .unwrap_or(0);
 
+    let location_kind = match doc.get_str("locationKind").ok() {
+        Some("work") => "work",
+        _ => "room",
+    };
+    let room_archived = doc.get_bool("archived").unwrap_or(false);
+
     let mut out = Map::new();
     out.insert("id".into(), json!(id));
     out.insert("title".into(), json!(title));
     out.insert("profileId".into(), json!(profile_id));
+    out.insert("locationKind".into(), json!(location_kind));
+    out.insert("archived".into(), json!(room_archived));
     out.insert("updatedAt".into(), json!(updated_iso));
     out.insert("stage".into(), json!(stage));
     out.insert("measureCount".into(), json!(measure_count));
@@ -721,9 +744,10 @@ pub fn project_doc_from_sessions(
         tb.cmp(&ta)
     });
 
+    let total_matching = matching.len();
     let rooms: Vec<Document> = matching
         .iter()
-        .take(200)
+        .take(2000)
         .map(|d| {
             let upd = d
                 .get_datetime("updatedAt")
@@ -765,7 +789,8 @@ pub fn project_doc_from_sessions(
     doc! {
         "_id": project_id,
         "name": final_name,
-        "roomCount": rooms.len() as i32,
+        "roomCount": total_matching.min(2000) as i32,
+        "totalRoomCount": total_matching as i32,
         "rooms": rooms,
         "updatedAt": latest,
         "createdAt": oldest,
@@ -1038,7 +1063,7 @@ pub fn collection_validator_json(name: &str) -> Value {
                 "properties": {
                     "sessionId": { "bsonType": "string", "pattern": pat },
                     "requestId": { "bsonType": "string" },
-                    "state": { "enum": ["queued", "sending", "ready", "failed", "cancelled", "outcome_unknown", "expired"] },
+                    "state": { "enum": ["queued", "sending", "ready", "acknowledged", "failed", "cancelled", "outcome_unknown", "expired"] },
                     "updatedAt": { "bsonType": "date" }
                 }
             }
@@ -1050,10 +1075,11 @@ pub fn collection_validator_json(name: &str) -> Value {
                 "properties": {
                     "_id": { "bsonType": "string", "pattern": pat },
                     "name": { "bsonType": "string", "maxLength": 120 },
-                    "roomCount": { "bsonType": ["int", "long", "double"], "minimum": 0, "maximum": 200, "multipleOf": 1 },
+                    "roomCount": { "bsonType": ["int", "long", "double"], "minimum": 0, "maximum": 2000, "multipleOf": 1 },
+                    "totalRoomCount": nonneg_int,
                     "rooms": {
                         "bsonType": "array",
-                        "maxItems": 200,
+                        "maxItems": 2000,
                         "items": {
                             "bsonType": "object",
                             "required": ["sessionId"],

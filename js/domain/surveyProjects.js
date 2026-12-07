@@ -644,7 +644,28 @@ export function updateSurveyProject(session, patch) {
     ('mounting' in patch && patch.mounting !== p.mounting)
   )
     next.installationVerified = false;
-  return {
+
+  const structuralKeys = [
+    'ceiling',
+    'mounting',
+    'intervention',
+    'openingCount',
+    'obstacleCount',
+    'electricalCount',
+    'plannedDepthMm',
+    'panelStandoffMm',
+    'coatingThicknessMm',
+    'circulationParams',
+  ];
+  const structuralChanged =
+    !Object.prototype.hasOwnProperty.call(patch, 'docRevisionState') &&
+    structuralKeys.some(
+      (k) =>
+        Object.prototype.hasOwnProperty.call(patch, k) &&
+        stablePhotoJson(next[k]) !== stablePhotoJson(p[k])
+    );
+
+  let updatedSession = {
     ...session,
     ...normalizeProjectState({
       ...session,
@@ -652,6 +673,54 @@ export function updateSurveyProject(session, patch) {
       surveyProjects: state.surveyProjects.map((row) => (row.id === p.id ? next : row)),
     }),
   };
+
+  if (
+    structuralChanged &&
+    (updatedSession.documentStatus === 'frozen' ||
+      updatedSession.frozenRevisionId ||
+      updatedSession.fabricationApproval ||
+      (updatedSession.technicalReviewStatus && updatedSession.technicalReviewStatus !== 'not_done'))
+  ) {
+    const prevFrozen = updatedSession.frozenRevisionId
+      ? {
+          id: updatedSession.frozenRevisionId,
+          surveyRevision: Number(updatedSession.surveyRevision) || 1,
+          issuedAt: updatedSession.frozenIssuedAt || null,
+          snapshot: updatedSession.frozenSnapshot || null,
+        }
+      : null;
+    updatedSession = {
+      ...updatedSession,
+      ...(prevFrozen
+        ? {
+            surveyRevision: (Number(updatedSession.surveyRevision) || 1) + 1,
+            previousFrozenRevision: prevFrozen,
+            documentRevisions: [
+              ...(Array.isArray(updatedSession.documentRevisions)
+                ? updatedSession.documentRevisions
+                : []),
+              prevFrozen,
+            ].slice(-50),
+            lastInvalidation: { reason: 'project_scope', at: new Date().toISOString() },
+          }
+        : {}),
+      documentStatus: 'draft',
+      frozenRevisionId: null,
+      frozenSnapshot: null,
+      frozenIssuedAt: null,
+      technicalReviewStatus: 'not_done',
+      fabricationApproval: null,
+      evaluationRevisionId: null,
+    };
+    const nextDocState = extractSessionProjectDocState(updatedSession);
+    updatedSession = {
+      ...updatedSession,
+      surveyProjects: updatedSession.surveyProjects.map((row) =>
+        row.id === p.id ? { ...row, docRevisionState: nextDocState } : row
+      ),
+    };
+  }
+  return updatedSession;
 }
 
 /**
@@ -1250,12 +1319,28 @@ export function transferSurveyProjectBetweenRooms(
     }
   }
 
+  const movedDocState = project.docRevisionState
+    ? normalizeProjectDocState({
+        ...project.docRevisionState,
+        surveyRevision: project.docRevisionState.frozenRevisionId
+          ? (Number(project.docRevisionState.surveyRevision) || 1) + 1
+          : Number(project.docRevisionState.surveyRevision) || 1,
+        documentStatus: 'draft',
+        technicalReviewStatus: 'not_done',
+        fabricationApproval: null,
+        frozenRevisionId: null,
+        frozenIssuedAt: null,
+        frozenSnapshot: null,
+        evaluationRevisionId: null,
+      })
+    : null;
   const movedProject = {
     ...globalThis.structuredClone(project),
     id: finalProjectId,
     archived: false,
-    // As medidas compartilhadas pertenciam ao cômodo anterior; exige nova conferência se houver.
+    // As medidas compartilhadas pertenciam ao cômodo anterior; exige nova conferência e revoga congelamento anterior.
     reviewedShared: '',
+    ...(movedDocState ? { docRevisionState: movedDocState } : {}),
     updatedAt: now,
     movedFrom: {
       roomId: sourceSession.id,
@@ -1367,6 +1452,31 @@ export function mergeProjectState(base, other, writer) {
         : old;
     const startedAt =
       [p.startedAt, old.startedAt].filter(Boolean).sort((x, y) => stampMs(x) - stampMs(y))[0] || '';
+    const pDoc = normalizeProjectDocState(p.docRevisionState);
+    const oDoc = normalizeProjectDocState(old.docRevisionState);
+    let mergedDocState = latest.docRevisionState ?? null;
+    if (pDoc || oDoc) {
+      const pRev = pDoc?.surveyRevision ?? 0;
+      const oRev = oDoc?.surveyRevision ?? 0;
+      const docWinner =
+        pRev > oRev
+          ? pDoc
+          : oRev > pRev
+            ? oDoc
+            : (pDoc?.documentRevisions?.length || 0) > (oDoc?.documentRevisions?.length || 0)
+              ? pDoc
+              : normalizeProjectDocState(latest.docRevisionState) || pDoc || oDoc;
+      const revMap = new Map();
+      for (const rev of [...(oDoc?.documentRevisions || []), ...(pDoc?.documentRevisions || [])]) {
+        if (rev && typeof rev === 'object') {
+          const k = rev.id || `rev_${rev.surveyRevision ?? revMap.size}`;
+          revMap.set(k, rev);
+        }
+      }
+      mergedDocState = docWinner
+        ? { ...docWinner, documentRevisions: [...revMap.values()].slice(-50) }
+        : null;
+    }
     rows.set(p.id, {
       ...latest,
       startedAt,
@@ -1374,6 +1484,7 @@ export function mergeProjectState(base, other, writer) {
       completedAt: lifecycle.completedAt,
       statusUpdatedAt: lifecycle.statusUpdatedAt,
       completionSignature: lifecycle.completionSignature,
+      ...(mergedDocState ? { docRevisionState: mergedDocState } : {}),
     });
   }
   return normalizeProjectState({

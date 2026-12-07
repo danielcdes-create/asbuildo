@@ -37,12 +37,23 @@ export function planToWallLocal(segment, ccw, plan) {
   };
 }
 
+/**
+ * Vetor unitário (dx,dy) para um heading em graus (0°=leste, 90°=norte).
+ * @param {number} deg
+ */
+export function headingVector(deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { dx: Math.round(Math.cos(rad) * 1e6) / 1e6, dy: Math.round(Math.sin(rad) * 1e6) / 1e6 };
+}
+
 /** @param {Partial<import('./session.js').Session>} session */
 export function routeIsCounterClockwise(session) {
   let x = 0,
     y = 0,
     heading = 0,
     twiceArea = 0;
+  /** @type {'left'|'right'|null} */
+  let firstTurn = null;
   for (const wall of Array.isArray(session?.proSequence) ? session.proSequence : []) {
     if (wall?.kind !== 'wall') continue;
     const pub = publishableMeasure(session, wall.lengthMeasureId);
@@ -55,7 +66,17 @@ export function routeIsCounterClockwise(session) {
       x = nx;
       y = ny;
     }
+    if (
+      !firstTurn &&
+      (wall.turnDeg || 0) > 0 &&
+      (wall.turnDirection === 'right' || wall.turnDirection === 'left')
+    ) {
+      firstTurn = wall.turnDirection;
+    }
     heading += (wall.turnDirection === 'right' ? -1 : 1) * (wall.turnDeg || 0);
+  }
+  if (twiceArea === 0 && firstTurn) {
+    return firstTurn !== 'right';
   }
   return twiceArea >= 0;
 }

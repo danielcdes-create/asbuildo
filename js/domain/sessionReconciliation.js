@@ -10,7 +10,7 @@ import {
 import { mergeMeasureRevisions } from './measureConflicts.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import { hydrateSession } from './session.js';
-import { invalidateFrozenDocument } from './surveyDocument.js';
+import { invalidateFrozenDocument } from './documentState.js';
 import { measureIdsOfItem } from './proSequence.js';
 import { panelMeasureIds } from './spatialLayout.js';
 import { migrateWallFrontReferences } from './wallFrame.js';
@@ -143,6 +143,52 @@ export function reconcileSessionRevision(base, local, remote) {
     merged.slopes,
     merged.slopeRemovedIds
   );
+  merged.ceilingPanels = reconcileEntityListById(
+    base?.ceilingPanels,
+    local.ceilingPanels,
+    remote.ceilingPanels,
+    merged.ceilingPanels,
+    merged.ceilingPanelRemovedIds
+  );
+  if (Array.isArray(merged.proSequence)) {
+    merged.proSequence = reconcileEntityListById(
+      base?.proSequence,
+      local.proSequence,
+      remote.proSequence,
+      merged.proSequence,
+      merged.proSequenceRemovedIds
+    );
+  }
+  if (base && Array.isArray(merged.surveyProjects)) {
+    const baseProjById = new Map(
+      (base.surveyProjects || []).filter((p) => p?.id).map((p) => [p.id, p])
+    );
+    const localProjById = new Map(
+      (local.surveyProjects || []).filter((p) => p?.id).map((p) => [p.id, p])
+    );
+    const remoteProjById = new Map(
+      (remote.surveyProjects || []).filter((p) => p?.id).map((p) => [p.id, p])
+    );
+    merged.surveyProjects = merged.surveyProjects.map((proj) => {
+      const b = proj?.id ? baseProjById.get(proj.id) : null;
+      const l = proj?.id ? localProjById.get(proj.id) : null;
+      const r = proj?.id ? remoteProjById.get(proj.id) : null;
+      if (!b || !l || !r) return proj;
+      const out = { ...proj };
+      const fieldKeys = new Set([...Object.keys(b), ...Object.keys(l), ...Object.keys(r)]);
+      for (const fk of fieldKeys) {
+        if (fk === 'id' || fk === 'kind' || fk === 'updatedAt') continue;
+        const lChanged = stablePhotoJson(l[fk]) !== stablePhotoJson(b[fk]);
+        const rChanged = stablePhotoJson(r[fk]) !== stablePhotoJson(b[fk]);
+        if (lChanged && !rChanged) {
+          out[fk] = l[fk];
+        } else if (!lChanged && rChanged) {
+          out[fk] = r[fk];
+        }
+      }
+      return out;
+    });
+  }
   const candidateKeys = new Set([...Object.keys(base || {}), ...Object.keys(local || {})]);
   for (const key of candidateKeys) {
     if (PROTECTED_RECONCILE_KEYS.has(key)) continue;
@@ -238,8 +284,16 @@ export function reconcileSessionRevision(base, local, remote) {
       )
     )
   );
-  const changed = ['measures', 'measureConflicts', 'datum', 'workCondition', 'proSequence'].some(
-    (key) => stablePhotoJson(reconciled[key]) !== stablePhotoJson(local[key])
-  );
+  const changed = [
+    'measures',
+    'measureConflicts',
+    'datum',
+    'workCondition',
+    'proSequence',
+    'planningZones',
+    'slopes',
+    'ceilingPanels',
+    'settings',
+  ].some((key) => stablePhotoJson(reconciled[key]) !== stablePhotoJson(local[key]));
   return changed ? invalidateFrozenDocument(reconciled, 'measure_merge') : reconciled;
 }

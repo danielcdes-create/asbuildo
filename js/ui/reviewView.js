@@ -981,7 +981,7 @@ function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml, $) {
         point2Label: 'B',
       });
       return `<div class="plumb-card${flag ? ' flag' : ''}">
-        <div class="plumb-title">Par piso ${row.n}</div>
+        <div class="plumb-title">Par piso ${escapeHtml(String(row.n))}</div>
         <div class="plumb-meta">h1=${escapeHtml(fmt(row.h1Mm))} · h2=${escapeHtml(fmt(row.h2Mm))} · L=${escapeHtml(fmt(row.lengthMm))}</div>
         <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
       </div>`;
@@ -1015,7 +1015,7 @@ function wallPlumbSectionShouldShow(session) {
  * @param {(mm: number) => string} fmt
  * @param {(s: string) => string} escapeHtml
  */
-function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml, $) {
+export function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml, $) {
   if (!panel) return;
   const focused = isFocusedProject(session);
   const activeProjId = focused ? activeSurveyProject(session).id : 'whole';
@@ -1063,7 +1063,7 @@ function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml, $) {
         directionNote: row.notes || undefined,
       });
       return `<div class="plumb-card${flag ? ' flag' : ''}">
-        <div class="plumb-title">Desaprumo ${wallLabel}</div>
+        <div class="plumb-title">Desaprumo ${escapeHtml(wallLabel)}</div>
         <div class="plumb-meta">Δx=${escapeHtml(fmt(row.deltaXMm))} · H=${escapeHtml(fmt(row.heightMm))} · <strong>${escapeHtml(String(r.mmPerM))} mm/m</strong></div>
         <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
       </div>`;

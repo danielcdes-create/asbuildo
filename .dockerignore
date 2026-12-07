@@ -20,6 +20,9 @@ target/x86_64-unknown-linux-musl/release/*
 .asbuildo-data
 data
 tools
+tools/tuya-recon/.env
+tools/tuya-recon/tinytuya.json
+tools/tuya-recon/ty_*
 deploy
 .env
 .env.*
@@ -32,6 +35,7 @@ tmp
 /*.png
 /*.bat
 /*.md
+!THIRD_PARTY_NOTICES.md
 !assets/**
 js/domain/xaiClient.js
 js/ui/photoAnnotator.js

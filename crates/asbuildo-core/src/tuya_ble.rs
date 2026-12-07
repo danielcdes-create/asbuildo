@@ -444,6 +444,7 @@ pub struct TuyaBleSession {
     login_key: [u8; 16],
     session_key: Option<[u8; 16]>,
     auth_key: Option<[u8; 16]>,
+    paired: bool,
 }
 
 impl TuyaBleSession {
@@ -454,6 +455,7 @@ impl TuyaBleSession {
             login_key,
             session_key: None,
             auth_key: None,
+            paired: false,
         })
     }
 
@@ -461,7 +463,24 @@ impl TuyaBleSession {
         self.session_key.is_some()
     }
 
+    pub fn is_paired(&self) -> bool {
+        self.paired
+    }
+
+    /// Trava monotonicamente a sessão no nível `SECURITY_SESSION` (`0x05`) após `PairResp` válido,
+    /// bloqueando downgrade para `login_key` (`0x04`) ou replay de `DeviceInfo` (`0x0000`).
+    pub fn mark_paired(&mut self) -> Result<(), &'static str> {
+        if self.session_key.is_none() {
+            return Err("session_key ausente ao consolidar pareamento Tuya BLE");
+        }
+        self.paired = true;
+        Ok(())
+    }
+
     fn key_for_flag(&self, flag: u8) -> Option<[u8; 16]> {
+        if self.paired && flag != SECURITY_SESSION {
+            return None;
+        }
         match flag {
             SECURITY_LOGIN => Some(self.login_key),
             SECURITY_SESSION => self.session_key,
@@ -471,6 +490,9 @@ impl TuyaBleSession {
     }
 
     pub fn absorb_device_info(&mut self, data: &[u8]) -> Option<TuyaDeviceInfo> {
+        if self.paired {
+            return None;
+        }
         let info = parse_device_info(data)?;
         let sk = derive_session_key(&self.local_key, &info.srand).ok()?;
         self.session_key = Some(sk);
@@ -482,11 +504,19 @@ impl TuyaBleSession {
 
     pub fn decrypt_message(&mut self, message: &[u8]) -> Option<(u8, TuyaBleFrame)> {
         let &flag = message.first()?;
+        if self.paired && flag != SECURITY_SESSION {
+            return None;
+        }
         let key = self.key_for_flag(flag)?;
         let plain = decrypt_wire(message, &key)?;
         let frame = unpack_frame(&plain)?;
-        if frame.code == TuyaBleCode::DeviceInfo as u16 && frame.response_to != 0 {
-            let _ = self.absorb_device_info(&frame.data);
+        if frame.code == TuyaBleCode::DeviceInfo as u16 {
+            if self.paired {
+                return None;
+            }
+            if frame.response_to != 0 {
+                self.absorb_device_info(&frame.data)?;
+            }
         }
         Some((flag, frame))
     }
@@ -496,6 +526,9 @@ impl TuyaBleSession {
         frame: &TuyaBleFrame,
         iv: &[u8; 16],
     ) -> Result<Vec<u8>, &'static str> {
+        if self.paired && frame.code == TuyaBleCode::DeviceInfo as u16 {
+            return Err("sessão Tuya BLE já pareada bloqueia renegociação DEVICE_INFO");
+        }
         let flag = if frame.code == TuyaBleCode::DeviceInfo as u16 {
             SECURITY_LOGIN
         } else {
@@ -1089,5 +1122,62 @@ mod tests {
         )
         .unwrap();
         assert!(measure_reading_from_datapoints(&bad_points, None).is_err());
+
+        // ASB-2026-11: Once mark_paired() succeeds, reject 0x04 login_key downgrade and DeviceInfo replay
+        client.mark_paired().unwrap();
+        assert!(client.is_paired());
+        let session_key = derive_session_key(local_key, b"SRAND!").unwrap();
+
+        // Valid 0x05 ReceiveDp frame succeeds
+        let ok_dp_frame = TuyaBleFrame {
+            seq: 11,
+            response_to: 0,
+            code: TuyaBleCode::ReceiveDp as u16,
+            data: dp_bytes.clone(),
+        };
+        let ok_dp_wire = encrypt_wire(
+            &pack_frame(&ok_dp_frame).unwrap(),
+            &session_key,
+            &iv,
+            SECURITY_SESSION,
+        )
+        .unwrap();
+        assert!(client.decrypt_message(&ok_dp_wire).is_some());
+
+        // 0x04 downgrade frame encrypted with login_key MUST be rejected
+        let downgrade_wire = encrypt_wire(
+            &pack_frame(&ok_dp_frame).unwrap(),
+            &login_key,
+            &iv,
+            SECURITY_LOGIN,
+        )
+        .unwrap();
+        assert!(
+            client.decrypt_message(&downgrade_wire).is_none(),
+            "ASB-2026-11: post-pair 0x04 login_key downgrade must be rejected"
+        );
+
+        // Post-pair DeviceInfo (even under 0x05 session_key) MUST be rejected and must NOT overwrite session_key
+        let mut forged_info = vec![0u8; 46];
+        forged_info[6..12].copy_from_slice(b"ATTACK");
+        let replay_info_frame = TuyaBleFrame {
+            seq: 12,
+            response_to: 1,
+            code: TuyaBleCode::DeviceInfo as u16,
+            data: forged_info,
+        };
+        let replay_info_wire = encrypt_wire(
+            &pack_frame(&replay_info_frame).unwrap(),
+            &session_key,
+            &iv,
+            SECURITY_SESSION,
+        )
+        .unwrap();
+        assert!(
+            client.decrypt_message(&replay_info_wire).is_none(),
+            "ASB-2026-11: post-pair DeviceInfo replay must be rejected"
+        );
+        // Original session_key remains intact
+        assert!(client.decrypt_message(&ok_dp_wire).is_some());
     }
 }

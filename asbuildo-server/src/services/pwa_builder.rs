@@ -217,6 +217,7 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
         files.insert(abs);
     }
 
+    let mut lazy_files = HashSet::new();
     for asset in list_files_recursive(&root_norm.join("assets")) {
         let skip = asset
             .file_name()
@@ -229,6 +230,16 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
         if skip {
             continue;
         }
+        let rel_posix = asset
+            .strip_prefix(&root_norm)
+            .ok()
+            .map(to_posix)
+            .unwrap_or_default();
+        if rel_posix == "assets/vendor/heic-to.js" {
+            files.remove(&asset);
+            lazy_files.insert(asset);
+            continue;
+        }
         files.insert(asset);
     }
 
@@ -238,10 +249,17 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
         .collect();
     relative_files.sort_by_key(|s| uca_sort_key(s));
 
+    let mut relative_lazy_files: Vec<String> = lazy_files
+        .into_iter()
+        .filter_map(|abs| abs.strip_prefix(&root_norm).ok().map(to_posix))
+        .collect();
+    relative_lazy_files.sort_by_key(|s| uca_sort_key(s));
+
     let mut version_hasher = Sha256::new();
     for rel in relative_files
         .iter()
         .map(String::as_str)
+        .chain(relative_lazy_files.iter().map(String::as_str))
         .chain(std::iter::once("sw.js"))
     {
         let abs = root_norm.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
@@ -267,6 +285,10 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
     let version = full_version_hex[..16].to_string();
 
     let assets: Vec<String> = relative_files.iter().map(|r| format!("./{r}")).collect();
+    let lazy_assets: Vec<String> = relative_lazy_files
+        .iter()
+        .map(|r| format!("./{r}"))
+        .collect();
     let mut integrity_lines = Vec::with_capacity(relative_files.len());
     for rel in &relative_files {
         let abs = root_norm.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
@@ -276,8 +298,19 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
         let dig_json = serde_json::to_string(&digest).unwrap();
         integrity_lines.push(format!("    {key_json}: {dig_json},"));
     }
+    let mut lazy_integrity_lines = Vec::with_capacity(relative_lazy_files.len());
+    for rel in &relative_lazy_files {
+        let abs = root_norm.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        let bytes = fs::read(&abs).map_err(|e| format!("Falha ao ler {rel}: {e}"))?;
+        let digest = hex_sha256(&bytes);
+        let key_json = serde_json::to_string(&format!("./{rel}")).unwrap();
+        let dig_json = serde_json::to_string(&digest).unwrap();
+        lazy_integrity_lines.push(format!("    {key_json}: {dig_json},"));
+    }
 
-    let mut lines = Vec::with_capacity(assets.len() + integrity_lines.len() + 8);
+    let mut lines = Vec::with_capacity(
+        assets.len() + integrity_lines.len() + lazy_assets.len() + lazy_integrity_lines.len() + 16,
+    );
     lines
         .push("/* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */".to_string());
     lines.push("self.__ASBUILDO_PRECACHE = Object.freeze({".to_string());
@@ -289,6 +322,14 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
     lines.push("  ]),".to_string());
     lines.push("  integrity: Object.freeze({".to_string());
     lines.extend(integrity_lines);
+    lines.push("  }),".to_string());
+    lines.push("  lazyAssets: Object.freeze([".to_string());
+    for a in &lazy_assets {
+        lines.push(format!("    {},", serde_json::to_string(a).unwrap()));
+    }
+    lines.push("  ]),".to_string());
+    lines.push("  lazyIntegrity: Object.freeze({".to_string());
+    lines.extend(lazy_integrity_lines);
     lines.push("  }),".to_string());
     lines.push("});".to_string());
     lines.push(String::new());

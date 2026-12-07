@@ -764,5 +764,23 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
         return publicJob(j);
       });
     },
+    ack(sid, rid) {
+      return locked(async () => {
+        await ensureIndexInitialized();
+        const j = await read(sid, rid);
+        if (!j) throw clientErr('Job não encontrado.', 404);
+        if (j.state === 'acknowledged') return publicJob(j);
+        if (j.state !== 'ready' && j.state !== 'expired') {
+          throw clientErr('Job ainda não concluído para confirmação (/ack).', 409);
+        }
+        j.state = 'acknowledged';
+        j.updatedAt = new Date().toISOString();
+        readyDeadlines.delete(`${sid}\0${rid}`);
+        await write(j);
+        await removeRasters(j, ['result', 'source']);
+        await persistActiveIndex().catch(() => {});
+        return publicJob(j);
+      });
+    },
   };
 }

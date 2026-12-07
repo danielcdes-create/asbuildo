@@ -931,7 +931,7 @@ describe('Adversarial Audit 2026-12-04 — Commit 5 (Android/Tauri Hardening, Su
       'AUDIT-09: proguard-rules.pro deve preservar AsbuildoAndroidBridge contra R8'
     );
 
-    const { bootstrapTauriNativeRuntime, resetTauriBridgeStateForTests } =
+    const { bootstrapTauriNativeRuntime, hasNativeSyncToken, resetTauriBridgeStateForTests } =
       await import('../js/app/adapters/tauriNativeBridge.js');
 
     const prevWindow = globalThis.window;
@@ -974,9 +974,11 @@ describe('Adversarial Audit 2026-12-04 — Commit 5 (Android/Tauri Hardening, Su
               if (cmd === 'asbuildo_storage_bootstrap') return {};
               if (cmd === 'asbuildo_get_native_config') {
                 // Real Rust NativeClientConfig uses #[serde(rename_all = "camelCase")]
+                // and redacts syncToken to hasSyncToken (ASB-2026-09).
                 return {
                   serverUrl: 'https://vps.tailnet.ts.net',
-                  syncToken: 'tok_camel_case_from_rust_999',
+                  syncToken: null,
+                  hasSyncToken: true,
                 };
               }
               return { ok: true };
@@ -990,9 +992,14 @@ describe('Adversarial Audit 2026-12-04 — Commit 5 (Android/Tauri Hardening, Su
     try {
       await bootstrapTauriNativeRuntime();
       assert.equal(
+        hasNativeSyncToken(),
+        true,
+        'AUDIT-09 + ASB-2026-09: bootstrapTauriNativeRuntime deve reconhecer estado camelCase do Rust sem expor syncToken no localStorage'
+      );
+      assert.equal(
         fakeLs.getItem('asbuildo_sync_token_v1'),
-        'tok_camel_case_from_rust_999',
-        'AUDIT-09: bootstrapTauriNativeRuntime deve hidratar syncToken serializado em camelCase pelo Rust'
+        null,
+        'ASB-2026-09: syncToken nativo permanece exclusivamente em Rust e não é gravado em texto puro no localStorage'
       );
     } finally {
       resetTauriBridgeStateForTests();

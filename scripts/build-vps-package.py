@@ -20,7 +20,7 @@ EXPECTED_MUSL_TARGET = 'x86_64-unknown-linux-musl'
 STAMP_RE = re.compile(rb'ASBUILDO_BUILD_STAMP:(\{[^\x00\r\n]{1,512}?\}):END')
 
 
-def _git_clean_commit(root: Path) -> str | None:
+def _git_provenance(root: Path) -> tuple[str, bool] | None:
     if not (root / '.git').exists():
         return None
     head = subprocess.run(
@@ -35,14 +35,25 @@ def _git_clean_commit(root: Path) -> str | None:
         text=True,
         check=False,
     )
-    if head.returncode != 0 or status.returncode != 0:
+    if head.returncode != 0 or status.returncode != 0 or not head.stdout.strip():
+        raise ValueError(f'Unable to verify Git HEAD/status provenance in {root}.')
+    return head.stdout.strip(), bool(status.stdout.strip())
+
+
+def _git_clean_commit(root: Path) -> str | None:
+    prov = _git_provenance(root)
+    if prov is None:
         return None
-    if status.stdout.strip():
-        return ''
-    return head.stdout.strip()
+    head_sha, is_dirty = prov
+    return '' if is_dirty else head_sha
 
 
-def _verify_musl_binary_provenance(root: Path, pkg_version: str) -> dict:
+def _verify_musl_binary_provenance(
+    root: Path,
+    pkg_version: str,
+    *,
+    allow_dirty: bool = False,
+) -> dict:
     musl_bin = root / MUSL_BIN_REL
     if not musl_bin.is_file():
         raise FileNotFoundError(
@@ -88,12 +99,27 @@ def _verify_musl_binary_provenance(root: Path, pkg_version: str) -> dict:
             f'Unexpected musl binary target: expected {EXPECTED_MUSL_TARGET!r}, got {bin_target!r}.'
         )
 
-    expected_commit = _git_clean_commit(root)
-    if expected_commit is not None and expected_commit != '' and bin_commit != expected_commit:
-        raise ValueError(
-            f'Stale musl binary commit mismatch: HEAD={expected_commit!r} vs binary={bin_commit!r}. '
-            'Rebuild `asbuildo-server` after committing.'
-        )
+    prov = _git_provenance(root)
+    expected_commit: str | None = None
+    if prov is not None:
+        head_sha, is_dirty = prov
+        if is_dirty and not allow_dirty:
+            raise ValueError(
+                'Dirty Git worktree detected before VPS packaging. '
+                'Commit all modifications and rebuild `asbuildo-server` for x86_64-unknown-linux-musl '
+                '(or pass --allow-dirty for local dev testing only).'
+            )
+        if not is_dirty:
+            expected_commit = head_sha
+            if bin_commit != expected_commit:
+                raise ValueError(
+                    f'Stale musl binary commit mismatch: HEAD={expected_commit!r} vs binary={bin_commit!r}. '
+                    'Rebuild `asbuildo-server` after committing.'
+                )
+        elif bin_commit not in ('', head_sha):
+            raise ValueError(
+                f'Stale musl binary commit mismatch on dirty worktree: HEAD={head_sha!r} vs binary={bin_commit!r}.'
+            )
 
     bin_sha256 = hashlib.sha256(raw_bytes).hexdigest()
     manifest_path = root / MUSL_MANIFEST_REL
@@ -140,7 +166,7 @@ def _semver_to_version_code(version: str) -> int:
     return major * 10_000 + minor * 100 + patch
 
 
-def _verify_release_gates(root: Path) -> str:
+def _verify_release_gates(root: Path, *, allow_dirty: bool = False) -> str:
     pkg = json.loads((root / 'package.json').read_text(encoding='utf-8'))
     pkg_version = str(pkg.get('version') or '').strip()
     if not pkg_version:
@@ -209,7 +235,7 @@ def _verify_release_gates(root: Path) -> str:
                 f'start-asbuildo.bat does not reference {expected_badge!r}. Update start-asbuildo.bat before packing.'
             )
 
-    _verify_musl_binary_provenance(root, pkg_version)
+    _verify_musl_binary_provenance(root, pkg_version, allow_dirty=allow_dirty)
 
     host_bin_win = root / 'target' / 'release' / 'asbuildo-server.exe'
     host_bin_unix = root / 'target' / 'release' / 'asbuildo-server'
@@ -235,9 +261,15 @@ def _verify_release_gates(root: Path) -> str:
     return pkg_version
 
 
-def build_package(output: Path, *, force: bool = False, root: Path | None = None) -> dict:
+def build_package(
+    output: Path,
+    *,
+    force: bool = False,
+    root: Path | None = None,
+    allow_dirty: bool = False,
+) -> dict:
     root = root.resolve() if root is not None else Path(__file__).resolve().parents[1]
-    version = _verify_release_gates(root)
+    version = _verify_release_gates(root, allow_dirty=allow_dirty)
 
     top_files = [
         'index.html',
@@ -248,6 +280,8 @@ def build_package(output: Path, *, force: bool = False, root: Path | None = None
         'Dockerfile',
         'docker-compose.yml',
         '.dockerignore',
+        'LICENSE',
+        'THIRD_PARTY_NOTICES.md',
     ]
 
     entries = [root / f for f in top_files if (root / f).is_file()]
@@ -318,6 +352,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--force', action='store_true', help='Overwrite existing output package')
+    parser.add_argument(
+        '--allow-dirty',
+        action='store_true',
+        help='Allow packaging from a dirty Git worktree (local dev verification only)',
+    )
     parsed = parser.parse_args()
-    result = build_package(parsed.output, force=parsed.force)
+    result = build_package(parsed.output, force=parsed.force, allow_dirty=parsed.allow_dirty)
     print(json.dumps(result, indent=2, ensure_ascii=False))

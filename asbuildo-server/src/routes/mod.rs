@@ -7,10 +7,10 @@ use crate::{
     config::{read_tuya_recon_credentials, AppConfig},
     error::AppError,
     security::{
-        apply_security_headers, generate_session_token, is_allowed_general_peer,
+        apply_security_headers, has_proxy_forwarding_headers, is_allowed_general_peer,
         is_allowed_http_host, is_https_request, is_loopback_http_host, is_loopback_ip,
         is_same_origin_method_request, is_trusted_tailscale_user_request_with_policy,
-        session_cookie_value, AiConcurrencyGate, RateLimiter, AI_BODY_MAX_BYTES,
+        session_cookie_value, AiConcurrencyGate, RateLimiter, SessionTokenRing, AI_BODY_MAX_BYTES,
         AI_BODY_TIMEOUT_MS, AI_MAX_CONCURRENT_DEFAULT, AI_RATE_LIMIT_DEFAULT, AI_RATE_WINDOW_SECS,
         AI_UPSTREAM_TIMEOUT_MS,
     },
@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
@@ -42,13 +42,16 @@ pub struct TestPeerIp(pub IpAddr);
 pub struct AppState {
     pub config: AppConfig,
     pub session_token: String,
+    pub session_ring: SessionTokenRing,
     pub sync_store: Option<SyncBackend>,
     pub ota_dir: Option<std::path::PathBuf>,
     pub xai_client: XaiClient,
     pub photo_jobs: MeasurementPhotoJobs,
     pub ai_gate: Arc<AiConcurrencyGate>,
     pub rate_limiter: RateLimiter,
+    pub sync_auth_limiter: RateLimiter,
     pub media_upload_gate: AsyncMutex<()>,
+    pub media_download_gate: Semaphore,
     pub ai_body_max_bytes: usize,
     pub body_timeout_ms: u64,
     pub upstream_timeout_ms: u64,
@@ -88,23 +91,10 @@ impl Default for AppStateOptions {
 
 impl AppState {
     pub fn new(config: AppConfig, opts: AppStateOptions) -> Arc<Self> {
-        let session_token = opts
-            .session_token
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(generate_session_token);
+        let session_ring = SessionTokenRing::new(opts.session_token);
+        let session_token = session_ring.current();
         let ai_gate = Arc::new(AiConcurrencyGate::new(opts.max_concurrent));
         let xai_client = opts.xai_client.unwrap_or_default();
-        let jobs_dir = config.sync_dir.join("measurement-photo-jobs");
-        let photo_jobs = opts.photo_jobs.unwrap_or_else(|| {
-            MeasurementPhotoJobs::new(
-                jobs_dir,
-                opts.max_concurrent,
-                ai_gate.clone(),
-                opts.sync_store.clone(),
-                xai_client.clone(),
-            )
-        });
-
         let upstream_timeout_ms = if opts.upstream_timeout_ms == AI_UPSTREAM_TIMEOUT_MS {
             config
                 .xai_http_timeout_ms
@@ -113,17 +103,31 @@ impl AppState {
         } else {
             opts.upstream_timeout_ms.max(1)
         };
+        let jobs_dir = config.sync_dir.join("measurement-photo-jobs");
+        let photo_jobs = opts.photo_jobs.unwrap_or_else(|| {
+            MeasurementPhotoJobs::with_timeout(
+                jobs_dir,
+                opts.max_concurrent.min(1),
+                ai_gate.clone(),
+                opts.sync_store.clone(),
+                xai_client.clone(),
+                upstream_timeout_ms,
+            )
+        });
 
         Arc::new(Self {
             config,
             session_token,
+            session_ring,
             sync_store: opts.sync_store,
             ota_dir: opts.ota_dir,
             xai_client,
             photo_jobs,
             ai_gate,
             rate_limiter: RateLimiter::new(opts.rate_limit, opts.rate_window),
+            sync_auth_limiter: RateLimiter::new(opts.rate_limit, opts.rate_window),
             media_upload_gate: AsyncMutex::new(()),
+            media_download_gate: Semaphore::new(2),
             ai_body_max_bytes: opts.ai_body_max_bytes.max(1),
             body_timeout_ms: opts.body_timeout_ms.max(1),
             upstream_timeout_ms,
@@ -235,6 +239,12 @@ async fn security_gate_middleware(
         }
     };
 
+    if req.headers().contains_key("tailscale-funnel-request") {
+        let mut res =
+            AppError::forbidden("Acesso público via Tailscale Funnel bloqueado.").into_response();
+        attach_headers(&mut res);
+        return res;
+    }
     let peer_ip = extract_peer_ip(&req);
     if !is_allowed_general_peer(peer_ip, state.config.sync_lan_mode) {
         let mut res =
@@ -318,8 +328,16 @@ async fn handle_health(
     }
 
     let peer_ip = extract_peer_ip(&req);
+    let host_raw = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok());
+    let direct_loopback_session_eligible = state.config.lan_mode
+        && is_loopback_ip(peer_ip)
+        && is_loopback_http_host(host_raw)
+        && !has_proxy_forwarding_headers(req.headers());
     let sync_auth_required = state.config.sync_enabled
-        && !state.config.lan_mode
+        && !direct_loopback_session_eligible
         && !is_trusted_tailscale_user_request_with_policy(
             peer_ip,
             req.headers(),
@@ -360,7 +378,8 @@ async fn handle_session(
             "Method not allowed",
         ));
     }
-    let cookie = session_cookie_value(&state.session_token, is_https_request(req.headers()));
+    let tok = state.session_ring.current();
+    let cookie = session_cookie_value(&tok, is_https_request(req.headers()));
     let mut res = no_store_json(StatusCode::OK, json!({ "ok": true }));
     if let Ok(hv) = HeaderValue::from_str(&cookie) {
         res.headers_mut().insert(header::SET_COOKIE, hv);
@@ -381,22 +400,10 @@ async fn handle_tuya_credentials(
     let peer_ip = extract_peer_ip(&req);
     let headers = req.headers();
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
-    let forwarded_host = headers
-        .get("x-forwarded-host")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .unwrap_or("");
-    let forwarded_for = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .unwrap_or("");
 
     if !is_loopback_ip(peer_ip)
         || !is_loopback_http_host(host)
-        || !forwarded_for.is_empty()
-        || (!forwarded_host.is_empty() && !is_loopback_http_host(Some(forwarded_host)))
+        || has_proxy_forwarding_headers(headers)
     {
         return Err(AppError::forbidden(
             "Chaves da trena só no próprio PC (localhost).",
@@ -483,6 +490,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/ai/measurement-photo-jobs",
             axum::routing::post(ai::create_measurement_photo_job),
+        )
+        .route(
+            "/api/ai/measurement-photo-jobs/:request_id/ack",
+            axum::routing::post(ai::ack_measurement_photo_job),
         )
         .route(
             "/api/ai/measurement-photo-jobs/:request_id/result",

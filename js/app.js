@@ -5,6 +5,7 @@ import {
   isTauriNativeRuntime,
   syncNativeThemePreference,
 } from './app/adapters/tauriNativeBridge.js';
+import { installBrowserFieldEffectsAdapter } from './app/adapters/fieldEffectsAdapter.js';
 import { applyDocumentTheme } from './domain/fieldPrefs.js';
 /**
  * Asbuildo — composition root (ARCH-01).
@@ -16,6 +17,7 @@ import { createDomShell } from './app/shell/domShell.js';
 import { markDismissibleNotice, sessionNoticeDismissed } from './ui/sessionNotices.js';
 
 /** Composition root: store + adapters + controllers + DOM shell. */
+installBrowserFieldEffectsAdapter();
 const ctx = createAppContext();
 const ui = createDomShell(ctx);
 

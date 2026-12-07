@@ -1,4 +1,4 @@
-# Arquitetura de Sistema — Asbuildo (`v2.2.0`)
+# Arquitetura de Sistema — Asbuildo (`v2.2.7`)
 
 Documento de referência arquitetural consolidado para engenharia, auditoria de segurança e operações SRE. Complementa [DOCUMENTACAO.md](./DOCUMENTACAO.md) e [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 
@@ -17,14 +17,14 @@ flowchart LR
         D9["Trena Laser Mileseey D9 Pro\n(BLE GATT 0x1910 / Tuya AES-128)"]
     end
 
-    subgraph FrontendLayers["Grafo ESM Cliente (Sem Bundler)"]
+    subgraph FrontendLayers["Grafo ESM Cliente (DAG Acíclico · Sem Bundler)"]
         APP["js/app/*\n(Shell, Router, Controllers, Adapters)"]
         UI["js/ui/*\n(36 Views Puras HTML/SVG)"]
-        DOM["js/domain/*\n(101 Módulos Puros Metrológicos)"]
+        DOM["js/domain/*\n(104 Módulos Puros Metrológicos · Zero DOM)"]
         APP --> UI --> DOM
     end
 
-    subgraph EdgeVPS["VPS Linux (alpine:3.21 · mem_limit 192m)"]
+    subgraph EdgeVPS["VPS Linux (alpine:3.21 · mem_limit 384m)"]
         TS["Tailscale Serve HTTPS :443\n(Identidade Tailnet / TLS)"]
         SRV["asbuildo-server (Rust Axum)\nHost Gate + CSRF + RateLimiter"]
         CORE["crates/asbuildo-core\n(Schema v10, Geometria, Mídia, OTA)"]

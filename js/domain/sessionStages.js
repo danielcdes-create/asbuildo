@@ -9,6 +9,7 @@ import { updateProjectSettings, createProjectSettings } from './settings.js';
 import { auditAndRepairSession } from './audit.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import { BASIC_DESCRIPTION_MAX, ROOM_NAME_MAX, clampSurveyText } from './textLimits.js';
+import { invalidateAllFrozenProjects } from './documentState.js';
 
 /**
  * Grava o id da etapa ativa do guia (sobrevive a F5 / reabrir ambiente).
@@ -87,12 +88,25 @@ export function runSessionAudit(session) {
  * @returns {import('./session.js').Session}
  */
 export function setSessionSettings(session, patch) {
-  const settings = updateProjectSettings(session.settings || createProjectSettings(), patch);
-  return {
+  const prev = createProjectSettings(session?.settings || {});
+  const settings = updateProjectSettings(session.settings || prev, patch);
+  /** @type {import('./session.js').Session} */
+  let next = {
     ...session,
     settings,
     toleranceMm: settings.toleranceMm,
   };
+  const dimensionalSettingChanged =
+    prev.clearanceMm !== settings.clearanceMm ||
+    Boolean(prev.clearanceSpecified) !== Boolean(settings.clearanceSpecified) ||
+    prev.materialThicknessMm !== settings.materialThicknessMm ||
+    prev.edgeBandMm !== settings.edgeBandMm ||
+    prev.toleranceMm !== settings.toleranceMm ||
+    Boolean(prev.heightsFromNPA) !== Boolean(settings.heightsFromNPA);
+  if (dimensionalSettingChanged) {
+    next = invalidateAllFrozenProjects(next, 'session_settings');
+  }
+  return next;
 }
 
 /**

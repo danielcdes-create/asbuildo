@@ -5,15 +5,12 @@
  */
 
 import { sinkAssemblySummary } from './sinkAssembly.js';
-import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import {
   activeSurveyProject,
-  extractSessionProjectDocState,
   isFocusedProject,
   projectSteps,
   projectReviewWarnings,
-  updateSurveyProject,
 } from './surveyProjects.js';
 import {
   stageReadiness,
@@ -25,48 +22,90 @@ import { canApproveTechnicalReview, evaluateSession } from './validationEngine.j
 import { routeIsCounterClockwise } from './wallFrame.js';
 import { listOpeningWallRuns, walkProSequence } from './proSequence.js';
 import { publishableMeasure } from './measureAvailability.js';
+import {
+  SURVEY_TYPES,
+  WORK_FLOOR_STATES,
+  FINISHED_FLOOR_STATUSES,
+  PENDING_FINISH_IDS,
+  COMPLETENESS_STATUSES,
+  READING_POSITIONS,
+  PLUMB_DIRECTIONS,
+  DOOR_SWINGS,
+  PLANE_KINDS,
+  MAX_DOCUMENT_REVISIONS,
+  capDocumentRevisions,
+  normalizeSurveyType,
+  normalizeWorkFloor,
+  normalizeFinishedFloorStatus,
+  normalizeWorkCondition,
+  normalizeDatum,
+  normalizeFinishedFloorThicknessMm,
+  normalizeSurveyRevision,
+  normalizeCompletenessStatus,
+  normalizeReadingPosition,
+  normalizePlumbDirection,
+  normalizeDoorSwing,
+  normalizePlaneKind,
+  normalizeHostWallId,
+  emptySurveyDocument,
+  applySurveyDocument,
+  usesNamedHeightStations,
+  minPositionFromReadings,
+  wallNumberFromHostId,
+  invalidateStoredProjectDocState,
+  syncActiveProjectDocState,
+  invalidateFrozenDocument,
+  invalidateAllFrozenProjects,
+  computeFabricationContentSignature,
+} from './documentState.js';
 
-/** @typedef {'preliminary'|'check'|'final'} SurveyType */
-/** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
-/** @typedef {'existing'|'pending'} FinishedFloorStatus */
-/** @typedef {'draft'|'field_complete'|'planning_ready'} CompletenessStatus */
-/** @typedef {'bottom'|'mid'|'top'} ReadingPosition */
-/** @typedef {'in'|'out'|'unknown'} PlumbDirection */
-/** @typedef {'in'|'out'|'sliding'|'unknown'} DoorSwing */
-/** @typedef {'masonry'|'drywall'|'shaft'|'other'} PlaneKind */
+export {
+  SURVEY_TYPES,
+  WORK_FLOOR_STATES,
+  FINISHED_FLOOR_STATUSES,
+  PENDING_FINISH_IDS,
+  COMPLETENESS_STATUSES,
+  READING_POSITIONS,
+  PLUMB_DIRECTIONS,
+  DOOR_SWINGS,
+  PLANE_KINDS,
+  MAX_DOCUMENT_REVISIONS,
+  capDocumentRevisions,
+  normalizeSurveyType,
+  normalizeWorkFloor,
+  normalizeFinishedFloorStatus,
+  normalizeWorkCondition,
+  normalizeDatum,
+  normalizeFinishedFloorThicknessMm,
+  normalizeSurveyRevision,
+  normalizeCompletenessStatus,
+  normalizeReadingPosition,
+  normalizePlumbDirection,
+  normalizeDoorSwing,
+  normalizePlaneKind,
+  normalizeHostWallId,
+  emptySurveyDocument,
+  applySurveyDocument,
+  usesNamedHeightStations,
+  minPositionFromReadings,
+  wallNumberFromHostId,
+  invalidateStoredProjectDocState,
+  invalidateFrozenDocument,
+  invalidateAllFrozenProjects,
+  computeFabricationContentSignature,
+};
 
-export const SURVEY_TYPES = /** @type {const} */ (['preliminary', 'check', 'final']);
-export const WORK_FLOOR_STATES = /** @type {const} */ (['subfloor', 'finished', 'mixed']);
-export const FINISHED_FLOOR_STATUSES = /** @type {const} */ (['existing', 'pending']);
-export const PENDING_FINISH_IDS = /** @type {const} */ ([
-  'floor_finish',
-  'stone',
-  'electrical',
-  'tile',
-  'paint',
-]);
-export const COMPLETENESS_STATUSES = /** @type {const} */ ([
-  'draft',
-  'field_complete',
-  'planning_ready',
-]);
-export const READING_POSITIONS = /** @type {const} */ (['bottom', 'mid', 'top']);
-export const PLUMB_DIRECTIONS = /** @type {const} */ (['in', 'out', 'unknown']);
-export const DOOR_SWINGS = /** @type {const} */ (['in', 'out', 'sliding', 'unknown']);
-export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft', 'other']);
-
+/** @typedef {import('./documentState.js').SurveyType} SurveyType */
+/** @typedef {import('./documentState.js').WorkFloorState} WorkFloorState */
+/** @typedef {import('./documentState.js').FinishedFloorStatus} FinishedFloorStatus */
+/** @typedef {import('./documentState.js').CompletenessStatus} CompletenessStatus */
+/** @typedef {import('./documentState.js').ReadingPosition} ReadingPosition */
+/** @typedef {import('./documentState.js').PlumbDirection} PlumbDirection */
+/** @typedef {import('./documentState.js').DoorSwing} DoorSwing */
+/** @typedef {import('./documentState.js').PlaneKind} PlaneKind */
+/** @typedef {import('./documentState.js').WorkCondition} WorkCondition */
+/** @typedef {import('./documentState.js').SurveyDatum} SurveyDatum */
 /**
- * @typedef {{
- *   floor: WorkFloorState|'';
- *   pendingFinishes: string[];
- *   notes: string;
- * }} WorkCondition
- * @typedef {{
- *   originNote: string;
- *   originPhotoId: string|null;
- *   levelMarkMm: number|null;
- *   levelMarkLabel: string;
- * }} SurveyDatum
  * @typedef {{
  *   id: string;
  *   title: string;
@@ -100,140 +139,6 @@ export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft',
  *   photoCount: number;
  * }} InterferenceRow
  */
-
-/**
- * @param {unknown} raw
- * @returns {SurveyType|''}
- */
-export function normalizeSurveyType(raw) {
-  return SURVEY_TYPES.includes(/** @type {SurveyType} */ (raw))
-    ? /** @type {SurveyType} */ (raw)
-    : '';
-}
-
-/**
- * @param {unknown} raw
- * @returns {WorkFloorState|''}
- */
-export function normalizeWorkFloor(raw) {
-  return WORK_FLOOR_STATES.includes(/** @type {WorkFloorState} */ (raw))
-    ? /** @type {WorkFloorState} */ (raw)
-    : '';
-}
-
-/**
- * @param {unknown} raw
- * @returns {FinishedFloorStatus|''}
- */
-export function normalizeFinishedFloorStatus(raw) {
-  return FINISHED_FLOOR_STATUSES.includes(/** @type {FinishedFloorStatus} */ (raw))
-    ? /** @type {FinishedFloorStatus} */ (raw)
-    : '';
-}
-
-/**
- * @param {unknown} raw
- * @returns {WorkCondition}
- */
-export function normalizeWorkCondition(raw) {
-  const src = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
-  const allowed = new Set(/** @type {string[]} */ ([...PENDING_FINISH_IDS]));
-  const pending = Array.isArray(src.pendingFinishes)
-    ? src.pendingFinishes.filter((id) => typeof id === 'string' && allowed.has(id))
-    : [];
-  return {
-    floor: normalizeWorkFloor(src.floor),
-    pendingFinishes: /** @type {string[]} */ ([...new Set(pending)]),
-    notes: typeof src.notes === 'string' ? src.notes : '',
-  };
-}
-
-/**
- * @param {unknown} raw
- * @returns {SurveyDatum}
- */
-export function normalizeDatum(raw) {
-  const src = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
-  const mm =
-    typeof src.levelMarkMm === 'number' && Number.isFinite(src.levelMarkMm)
-      ? src.levelMarkMm
-      : null;
-  return {
-    originNote: typeof src.originNote === 'string' ? src.originNote : '',
-    originPhotoId:
-      typeof src.originPhotoId === 'string' && src.originPhotoId.trim()
-        ? src.originPhotoId.trim()
-        : null,
-    levelMarkMm: mm,
-    levelMarkLabel: typeof src.levelMarkLabel === 'string' ? src.levelMarkLabel : '',
-  };
-}
-
-/**
- * @param {unknown} raw
- * @returns {number|null}
- */
-export function normalizeFinishedFloorThicknessMm(raw) {
-  if (raw == null || typeof raw === 'boolean' || typeof raw === 'object') return null;
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim().replace(',', '.');
-    if (!trimmed) return null;
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || n < 0) return null;
-    return Number.isSafeInteger(Math.round(n)) ? Math.round(n) : null;
-  }
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return null;
-  return Number.isSafeInteger(Math.round(raw)) ? Math.round(raw) : null;
-}
-
-/**
- * @param {unknown} raw
- * @returns {number}
- */
-export function normalizeSurveyRevision(raw) {
-  const n = typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : 1;
-  return n >= 1 ? n : 1;
-}
-
-/**
- * @param {unknown} raw
- * @returns {CompletenessStatus}
- */
-export function normalizeCompletenessStatus(raw) {
-  return COMPLETENESS_STATUSES.includes(/** @type {CompletenessStatus} */ (raw))
-    ? /** @type {CompletenessStatus} */ (raw)
-    : 'draft';
-}
-
-/**
- * @param {unknown} raw
- * @returns {ReadingPosition|null}
- */
-export function normalizeReadingPosition(raw) {
-  return READING_POSITIONS.includes(/** @type {ReadingPosition} */ (raw))
-    ? /** @type {ReadingPosition} */ (raw)
-    : null;
-}
-
-/**
- * @param {unknown} raw
- * @returns {PlumbDirection|null}
- */
-export function normalizePlumbDirection(raw) {
-  return PLUMB_DIRECTIONS.includes(/** @type {PlumbDirection} */ (raw))
-    ? /** @type {PlumbDirection} */ (raw)
-    : null;
-}
-
-/**
- * @param {unknown} raw
- * @returns {DoorSwing|null}
- */
-export function normalizeDoorSwing(raw) {
-  return DOOR_SWINGS.includes(/** @type {DoorSwing} */ (raw))
-    ? /** @type {DoorSwing} */ (raw)
-    : null;
-}
 
 /**
  * Área no piso de um giro de 90°: π r² / 4, com r = largura adotada.
@@ -297,108 +202,6 @@ export function formatDoorLeafSweepLines(session) {
 }
 
 /**
- * @param {unknown} raw
- * @returns {PlaneKind|null}
- */
-export function normalizePlaneKind(raw) {
-  return PLANE_KINDS.includes(/** @type {PlaneKind} */ (raw))
-    ? /** @type {PlaneKind} */ (raw)
-    : null;
-}
-
-/**
- * @param {unknown} raw
- * @returns {string|null}
- */
-export function normalizeHostWallId(raw) {
-  if (typeof raw !== 'string') return null;
-  const id = raw.trim();
-  return id ? id : null;
-}
-
-/**
- * Defaults for createSession / migrate v5.
- * @returns {{
- *   surveyType: SurveyType|'';
- *   workCondition: WorkCondition;
- *   datum: SurveyDatum;
- *   finishedFloorThicknessMm: number|null;
- *   finishedFloorStatus: FinishedFloorStatus|'';
- *   surveyRevision: number;
- *   completenessStatus: CompletenessStatus;
- *   surveyedAt: string|null;
- * }}
- */
-export function emptySurveyDocument() {
-  return {
-    surveyType: '',
-    workCondition: { floor: '', pendingFinishes: [], notes: '' },
-    datum: { originNote: '', originPhotoId: null, levelMarkMm: null, levelMarkLabel: '' },
-    finishedFloorThicknessMm: null,
-    finishedFloorStatus: '',
-    surveyRevision: 1,
-    completenessStatus: 'draft',
-    surveyedAt: null,
-  };
-}
-
-/**
- * @param {Record<string, unknown>|object} session
- */
-export function applySurveyDocument(session) {
-  const src = session && typeof session === 'object' ? session : {};
-  const empty = emptySurveyDocument();
-  return {
-    surveyType: normalizeSurveyType(/** @type {{ surveyType?: unknown }} */ (src).surveyType),
-    workCondition: normalizeWorkCondition(
-      /** @type {{ workCondition?: unknown }} */ (src).workCondition
-    ),
-    datum: normalizeDatum(/** @type {{ datum?: unknown }} */ (src).datum),
-    finishedFloorThicknessMm: normalizeFinishedFloorThicknessMm(
-      /** @type {{ finishedFloorThicknessMm?: unknown }} */ (src).finishedFloorThicknessMm
-    ),
-    finishedFloorStatus: normalizeFinishedFloorStatus(
-      /** @type {{ finishedFloorStatus?: unknown }} */ (src).finishedFloorStatus
-    ),
-    surveyRevision: normalizeSurveyRevision(
-      /** @type {{ surveyRevision?: unknown }} */ (src).surveyRevision
-    ),
-    completenessStatus: normalizeCompletenessStatus(
-      /** @type {{ completenessStatus?: unknown }} */ (src).completenessStatus
-    ),
-    surveyedAt:
-      typeof (/** @type {{ surveyedAt?: unknown }} */ (src).surveyedAt) === 'string'
-        ? /** @type {{ surveyedAt: string }} */ (src).surveyedAt
-        : empty.surveyedAt,
-  };
-}
-
-/**
- * Famílias em que r1/r2/r3 são Base / Meio / Alto.
- * @param {string|null|undefined} measureId
- */
-export function usesNamedHeightStations(measureId) {
-  const family = spatialFamilyForMeasureId(measureId);
-  return family === 'wall-length' || family === 'opening-width';
-}
-
-/**
- * @param {string} measureId
- * @param {number|null} p1
- * @param {number|null} p2
- * @param {number|null} p3
- * @param {number|null} minMm
- * @returns {ReadingPosition|null}
- */
-export function minPositionFromReadings(measureId, p1, p2, p3, minMm) {
-  if (!usesNamedHeightStations(measureId) || minMm == null || !Number.isFinite(minMm)) return null;
-  if (p1 === minMm) return 'bottom';
-  if (p2 === minMm) return 'mid';
-  if (p3 === minMm) return 'top';
-  return null;
-}
-
-/**
  * @param {import('./session.js').Session|null|undefined} session
  * @returns {{ id: string, label: string }[]}
  */
@@ -418,19 +221,6 @@ export function listWallHostOptions(session) {
   const n = Math.max(1, Math.min(6, Math.floor(qty)));
   for (let i = 1; i <= n; i++) out.push({ id: `wall_${i}`, label: `Parede ${i}` });
   return out;
-}
-
-/**
- * @param {string|null|undefined} hostWallId
- * @returns {number|null}
- */
-export function wallNumberFromHostId(hostWallId) {
-  if (typeof hostWallId !== 'string' || !hostWallId) return null;
-  const m = hostWallId.match(/^wall_(\d+)(?:_length)?$/);
-  if (m) return Number(m[1]);
-  const p = hostWallId.match(/^prow_(\d+)$/);
-  if (p) return Number(p[1]);
-  return null;
 }
 
 /**
@@ -469,7 +259,7 @@ export function patchSurveyDocument(session, patch) {
   /** @type {import('./session.js').Session} */
   let nextSession = { ...session, ...next };
   if (JSON.stringify(current) !== JSON.stringify(next)) {
-    nextSession = invalidateFrozenDocument(nextSession, 'survey_document');
+    nextSession = invalidateAllFrozenProjects(nextSession, 'survey_document');
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'datum')) {
     const before = JSON.stringify(current.datum || {});
@@ -477,58 +267,6 @@ export function patchSurveyDocument(session, patch) {
     if (before !== after) nextSession = withStaleChecks(nextSession, DATUM_CHECK_IDS);
   }
   return nextSession;
-}
-
-function syncActiveProjectDocState(session) {
-  if (!Array.isArray(session?.surveyProjects) || session.surveyProjects.length === 0) {
-    return session;
-  }
-  return updateSurveyProject(session, {
-    docRevisionState: extractSessionProjectDocState(session),
-  });
-}
-
-/**
- * Alterar datum/leitura após relatório emitido abre nova revisão e preserva a anterior.
- * @param {import('./session.js').Session} session
- * @param {string} [kind]
- * @returns {import('./session.js').Session}
- */
-export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
-  if (!session?.frozenRevisionId) {
-    return (session?.technicalReviewStatus && session.technicalReviewStatus !== 'not_done') ||
-      session?.documentStatus === 'frozen' ||
-      session?.fabricationApproval
-      ? syncActiveProjectDocState({
-          ...session,
-          technicalReviewStatus: 'not_done',
-          documentStatus: 'draft',
-          fabricationApproval: null,
-        })
-      : session;
-  }
-  const prev = {
-    id: session.frozenRevisionId,
-    surveyRevision: session.surveyRevision,
-    issuedAt: session.frozenIssuedAt || null,
-    snapshot: session.frozenSnapshot || null,
-  };
-  return syncActiveProjectDocState({
-    ...session,
-    surveyRevision: (Number(session.surveyRevision) || 1) + 1,
-    documentStatus: 'draft',
-    previousFrozenRevision: prev,
-    documentRevisions: [
-      ...(Array.isArray(session.documentRevisions) ? session.documentRevisions : []),
-      prev,
-    ],
-    frozenRevisionId: null,
-    frozenSnapshot: null,
-    frozenIssuedAt: null,
-    technicalReviewStatus: 'not_done',
-    fabricationApproval: null,
-    lastInvalidation: { reason: kind, at: new Date().toISOString() },
-  });
 }
 
 /**
@@ -633,10 +371,10 @@ export function reopenSurveyRevision(session, opts = {}) {
     documentStatus: 'draft',
     collectionStatus: 'in_progress',
     previousFrozenRevision: prev,
-    documentRevisions: [
+    documentRevisions: capDocumentRevisions([
       ...(Array.isArray(session?.documentRevisions) ? session.documentRevisions : []),
       prev,
-    ],
+    ]),
     frozenRevisionId: null,
     frozenSnapshot: null,
     frozenIssuedAt: null,
@@ -1146,6 +884,9 @@ export function formatSurveyDocumentHeader(session, opts = {}) {
     session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
     (!session.fabricationApproval.projectId ||
       session.fabricationApproval.projectId === activeProjId) &&
+    (!session.fabricationApproval.contentSignature ||
+      session.fabricationApproval.contentSignature ===
+        computeFabricationContentSignature(session)) &&
     session?.technicalReviewStatus === 'approved_for_declared_purpose'
   );
   const hasExplicitStatus =

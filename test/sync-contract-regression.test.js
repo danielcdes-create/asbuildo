@@ -238,7 +238,13 @@ it('exclusão pontual preserva stubs remotos e distingue anexos por etapa', () =
     { kind: 'attachment', id: 'same', stepId: 'width_1' },
   ];
   const before = JSON.stringify(previous);
-  const current = { widePhotos: [], measures: { width_1: { asBuiltMm: 1400, attachments: [] } } };
+  const current = {
+    widePhotos: [],
+    measures: {
+      width_1: { asBuiltMm: 1400, attachments: [] },
+      width_2: { asBuiltMm: 1300, attachments: [] },
+    },
+  };
   const merged = mergeStoredSessionMedia(
     applyDeletedMedia(current, deleted),
     applyDeletedMedia(previous, deleted),

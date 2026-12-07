@@ -54,7 +54,7 @@
  * } ProPendingAction
  */
 
-import { frontOffset, wallFaceFrame, routeIsCounterClockwise } from './wallFrame.js';
+import { frontOffset, wallFaceFrame, routeIsCounterClockwise, headingVector } from './wallFrame.js';
 import { publishableMeasure } from './measureAvailability.js';
 import {
   sinkAssemblyMeasureIds,
@@ -75,7 +75,6 @@ import {
   POSITION_REFERENCES,
   POSITION_ANCHORS,
 } from './wallPosition.js';
-import { headingVector } from './floorPlanLayout.js';
 import { cornerAngleFromLengths, normalizeServiceType } from './openingControl.js';
 
 /**
@@ -797,8 +796,8 @@ export function listProWallBaseboards(session) {
       n: it.order,
       startMm: it.baseboard.startMeasureId ? resolveMm(session, it.baseboard.startMeasureId) : null,
       endMm: it.baseboard.endMeasureId ? resolveMm(session, it.baseboard.endMeasureId) : null,
-      heightMm: resolveMm(session, it.baseboard.heightMeasureId),
-      projectionMm: resolveMm(session, it.baseboard.thicknessMeasureId),
+      heightMm: resolveMaxMm(session, it.baseboard.heightMeasureId),
+      projectionMm: resolveMaxMm(session, it.baseboard.thicknessMeasureId),
     });
   }
   return out;

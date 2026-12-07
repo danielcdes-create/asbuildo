@@ -42,8 +42,25 @@ const CONTEXT = [
   'docs/audit/2026-12-04.md',
 ];
 
-/** Superfície de ataque / rede / mídia */
+/** Superfície de ataque / rede / mídia (inclui produção Rust, Tauri e Android Kotlin) */
 const SECURITY = [
+  'asbuildo-server/src/security.rs',
+  'asbuildo-server/src/routes/mod.rs',
+  'asbuildo-server/src/routes/sync.rs',
+  'asbuildo-server/src/routes/ai.rs',
+  'asbuildo-server/src/services/xai.rs',
+  'asbuildo-server/src/photo_jobs.rs',
+  'asbuildo-server/src/db.rs',
+  'asbuildo-server/src/disk_store.rs',
+  'crates/asbuildo-core/src/ai.rs',
+  'crates/asbuildo-core/src/media.rs',
+  'src-tauri/src/lib.rs',
+  'src-tauri/src/http_bridge.rs',
+  'src-tauri/src/local_store.rs',
+  'src-tauri/src/ble_engine.rs',
+  'src-tauri/src/tuya_crypto.rs',
+  'src-tauri/gen/android/app/src/main/java/com/asbuildo/field/AsbuildoAndroidBridge.kt',
+  'src-tauri/gen/android/app/src/main/java/com/asbuildo/field/MainActivity.kt',
   'scripts/dev-server.mjs',
   'js/domain/aiConfig.js',
   'js/domain/xaiClient.js',

@@ -210,6 +210,16 @@ let storageBootstrapped = false;
 let storageWriteChain = Promise.resolve();
 /** @type {string | null} */
 let nativeKvRecoverableError = null;
+let nativeWipeEpoch = 0;
+let nativeHasSyncToken = false;
+
+export function getNativeWipeEpoch() {
+  return nativeWipeEpoch;
+}
+
+export function hasNativeSyncToken() {
+  return isTauriNativeRuntime() && nativeHasSyncToken;
+}
 
 /**
  * Enfileira mutações de `NativeLocalStore` estritamente em ordem FIFO.
@@ -224,6 +234,20 @@ function enqueueStorageMutation(task) {
     () => {}
   );
   return run;
+}
+
+/**
+ * Enfileira uma escrita nativa abortando automaticamente se um wipe começou desde o agendamento.
+ * @template T
+ * @param {() => Promise<T>} task
+ * @param {number} [expectedEpoch]
+ * @returns {Promise<T | undefined>}
+ */
+export function enqueueNativeStorageMutation(task, expectedEpoch = nativeWipeEpoch) {
+  return enqueueStorageMutation(async () => {
+    if (nativeWipeEpoch !== expectedEpoch) return undefined;
+    return task();
+  });
 }
 
 export function flushNativeStorageQueue() {
@@ -242,6 +266,8 @@ export function getNativeKvRecoveryState() {
  * @returns {Promise<{ ok: boolean, error?: string }>}
  */
 export async function tauriWipeAllLocalData() {
+  nativeWipeEpoch += 1;
+  nativeHasSyncToken = false;
   if (!isTauriNativeRuntime()) return { ok: true };
   try {
     const res = await enqueueStorageMutation(() => tauriInvoke('asbuildo_privacy_wipe_all'));
@@ -271,6 +297,8 @@ export function resetTauriBridgeStateForTests() {
   storageBootstrapped = false;
   storageWriteChain = Promise.resolve();
   nativeKvRecoverableError = null;
+  nativeWipeEpoch = 0;
+  nativeHasSyncToken = false;
   androidEventListeners.clear();
   androidGlobalBridgeInstalled = false;
 }
@@ -340,8 +368,10 @@ export async function bootstrapTauriNativeRuntime() {
       const strVal = String(value);
       rawSet.call(this, strKey, strVal);
       if (this === window.localStorage && strKey.startsWith('asbuildo')) {
-        void enqueueStorageMutation(() =>
-          tauriInvoke('asbuildo_storage_set', { key: strKey, value: strVal })
+        const epoch = nativeWipeEpoch;
+        void enqueueNativeStorageMutation(
+          () => tauriInvoke('asbuildo_storage_set', { key: strKey, value: strVal }),
+          epoch
         ).catch(() => {});
       }
     };
@@ -350,8 +380,10 @@ export async function bootstrapTauriNativeRuntime() {
       const strKey = String(key);
       rawRemove.call(this, strKey);
       if (this === window.localStorage && strKey.startsWith('asbuildo')) {
-        void enqueueStorageMutation(() =>
-          tauriInvoke('asbuildo_storage_remove', { key: strKey })
+        const epoch = nativeWipeEpoch;
+        void enqueueNativeStorageMutation(
+          () => tauriInvoke('asbuildo_storage_remove', { key: strKey }),
+          epoch
         ).catch(() => {});
       }
     };
@@ -359,10 +391,11 @@ export async function bootstrapTauriNativeRuntime() {
     proto.clear = function patchedClear() {
       rawClear.call(this);
       if (this === window.localStorage) {
-        void enqueueStorageMutation(async () => {
+        const epoch = nativeWipeEpoch;
+        void enqueueNativeStorageMutation(async () => {
           await tauriInvoke('asbuildo_storage_clear');
           nativeKvRecoverableError = null;
-        }).catch(() => {});
+        }, epoch).catch(() => {});
       }
     };
   }
@@ -387,24 +420,37 @@ export async function bootstrapTauriNativeRuntime() {
         }
       }
       if (Object.keys(missingInRust).length > 0) {
-        await enqueueStorageMutation(() =>
-          tauriInvoke('asbuildo_storage_set_batch', { entries: missingInRust })
+        const epoch = nativeWipeEpoch;
+        await enqueueNativeStorageMutation(
+          () => tauriInvoke('asbuildo_storage_set_batch', { entries: missingInRust }),
+          epoch
         );
       }
     }
     if (hasWebStorage) {
+      const bootEpoch = nativeWipeEpoch;
       const cfg = await tauriInvoke('asbuildo_get_native_config').catch(() => null);
       const localToken = (localStorage.getItem('asbuildo_sync_token_v1') || '').trim();
-      const rawNativeToken = cfg?.syncToken ?? cfg?.sync_token;
-      const nativeToken = typeof rawNativeToken === 'string' ? rawNativeToken.trim() : '';
-      if (nativeToken && !localToken) {
-        if (origSet) origSet.call(localStorage, 'asbuildo_sync_token_v1', nativeToken);
-        else localStorage.setItem('asbuildo_sync_token_v1', nativeToken);
-      } else if (localToken && !nativeToken) {
-        await tauriInvoke('asbuildo_set_native_config', {
-          serverUrl: null,
-          syncToken: localToken,
-        }).catch(() => {});
+      const configuredInRust = Boolean(
+        cfg?.hasSyncToken ?? cfg?.has_sync_token ?? (cfg?.syncToken || cfg?.sync_token)
+      );
+      nativeHasSyncToken = configuredInRust || Boolean(localToken);
+      if (localToken && !configuredInRust && nativeWipeEpoch === bootEpoch) {
+        await enqueueNativeStorageMutation(
+          () =>
+            tauriInvoke('asbuildo_set_native_config', {
+              serverUrl: null,
+              syncToken: localToken,
+            }),
+          bootEpoch
+        ).catch(() => {});
+      }
+      if (localToken) {
+        try {
+          localStorage.removeItem('asbuildo_sync_token_v1');
+        } catch {
+          /* ignore */
+        }
       }
     }
   } catch (err) {
@@ -926,17 +972,31 @@ export function createTauriNativeLaserAdapter(deps = {}) {
         address: discoveredAddress,
         configured: true,
       };
+
+      let state;
+      try {
+        state = await tauriInvoke('asbuildo_ble_connect', {
+          credentials: fullCreds,
+          androidBridgeReady: androidReady,
+        });
+      } catch (err) {
+        if (androidReady) {
+          try {
+            getAndroidBridge()?.disconnectBle?.();
+          } catch {
+            /* best-effort */
+          }
+        }
+        throw err;
+      }
+
+      // ASB-2026-11: Só persiste o MAC descoberto após DEVICE_INFO + PAIR criptográfico concluídos com sucesso
       if (discoveredAddress) {
         saveTuyaBleCredentials(fullCreds, storage);
       }
       await tauriInvoke('asbuildo_ble_save_credentials', { credentials: fullCreds }).catch(
         () => {}
       );
-
-      const state = await tauriInvoke('asbuildo_ble_connect', {
-        credentials: fullCreds,
-        androidBridgeReady: androidReady,
-      });
       publishState(state);
       return state;
     },
@@ -948,20 +1008,38 @@ export function createTauriNativeLaserAdapter(deps = {}) {
       return () => readingListeners.delete(fn);
     },
 
-    async readSingleMeasure(opts = {}) {
-      const timeoutMs = opts.timeoutMs ?? 60000;
+    async waitForMeasure(opts = {}) {
+      const timeoutMs = opts.timeoutMs ?? 25000;
       return new Promise((resolve, reject) => {
-        let unsub = () => {};
+        let unsubMeasure = () => {};
+        let unsubDisconnect = () => {};
+        const cleanup = () => {
+          clearTimeout(timer);
+          unsubMeasure();
+          unsubDisconnect();
+        };
         const timer = setTimeout(() => {
-          unsub();
+          cleanup();
           reject(new Error('Tempo esgotado aguardando leitura da trena D9 Pro.'));
         }, timeoutMs);
-        unsub = this.subscribeMeasures((reading) => {
-          clearTimeout(timer);
-          unsub();
-          resolve(reading);
-        });
+        try {
+          unsubMeasure = this.subscribeMeasures((reading) => {
+            cleanup();
+            resolve(reading);
+          });
+          unsubDisconnect = this.onDisconnected(() => {
+            cleanup();
+            reject(new Error('Conexão BLE com a trena D9 Pro encerrada durante a leitura.'));
+          });
+        } catch (err) {
+          cleanup();
+          reject(err);
+        }
       });
+    },
+
+    async readSingleMeasure(opts = {}) {
+      return this.waitForMeasure({ timeoutMs: opts.timeoutMs ?? 60000 });
     },
   };
 }
@@ -976,10 +1054,25 @@ export async function tauriGetRuntimeInfo() {
  * @param {string} [syncToken]
  */
 export async function tauriSaveNativeConfig(serverUrl, syncToken) {
-  return tauriInvoke('asbuildo_set_native_config', {
-    serverUrl: serverUrl || null,
-    syncToken: syncToken !== undefined ? syncToken : null,
-  });
+  const epoch = nativeWipeEpoch;
+  const res = await enqueueNativeStorageMutation(
+    () =>
+      tauriInvoke('asbuildo_set_native_config', {
+        serverUrl: serverUrl || null,
+        syncToken: syncToken !== undefined ? syncToken : null,
+      }),
+    epoch
+  );
+  if (res && typeof res === 'object') {
+    if ('hasSyncToken' in res) {
+      nativeHasSyncToken = Boolean(res.hasSyncToken);
+    } else if (res.tokenCleared) {
+      nativeHasSyncToken = false;
+    } else if (syncToken !== undefined) {
+      nativeHasSyncToken = Boolean(String(syncToken).trim());
+    }
+  }
+  return res;
 }
 
 /**
@@ -988,10 +1081,17 @@ export async function tauriSaveNativeConfig(serverUrl, syncToken) {
  */
 export async function tauriSyncNativeToken(syncToken) {
   if (!isTauriNativeRuntime()) return null;
-  return tauriInvoke('asbuildo_set_native_config', {
-    serverUrl: null,
-    syncToken: String(syncToken ?? '').trim(),
-  });
+  const trimmed = String(syncToken ?? '').trim();
+  const epoch = nativeWipeEpoch;
+  nativeHasSyncToken = Boolean(trimmed);
+  return enqueueNativeStorageMutation(
+    () =>
+      tauriInvoke('asbuildo_set_native_config', {
+        serverUrl: null,
+        syncToken: trimmed,
+      }),
+    epoch
+  );
 }
 
 /**

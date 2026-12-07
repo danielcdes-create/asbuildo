@@ -822,12 +822,31 @@ async function handleApi(req, res, opts = {}) {
         sendJson(res, 202, { ok: true, ...created });
         return;
       }
-      const match = url.match(/^\/api\/ai\/measurement-photo-jobs\/([^/]+)(\/result)?$/);
+      const match = url.match(/^\/api\/ai\/measurement-photo-jobs\/([^/]+)(\/result|\/ack)?$/);
       if (!match) {
         sendJson(res, 404, { ok: false, error: 'Rota não encontrada.' });
         return;
       }
       const sessionId = new URL(req.url, 'http://localhost').searchParams.get('sessionId');
+      if (match[2] === '/ack') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false });
+          return;
+        }
+        let ackSid = sessionId;
+        if (!ackSid) {
+          const ackBody = await readJsonBody(req, {
+            maxBytes: 16 * 1024,
+            timeoutMs: AI_BODY_TIMEOUT_MS,
+          }).catch(() => ({}));
+          ackSid = ackBody?.sessionId || null;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          ...(await measurementPhotoJobs.ack(ackSid, match[1])),
+        });
+        return;
+      }
       if (req.method === 'DELETE') {
         sendJson(res, 200, {
           ok: true,
@@ -1212,6 +1231,31 @@ async function handleSyncApi(req, res, ctx) {
     return;
   }
 
+  if (url === '/api/sync/tuya-ble-credentials' && req.method === 'GET') {
+    const auth = resolveSyncAuthorization(req, ctx);
+    if (!auth.ok || auth.mode === 'session') {
+      sendJson(res, 401, { ok: false, error: 'Token de sync ausente ou inválido.' });
+      return;
+    }
+    const creds = readTuyaReconCredentials();
+    if (!creds?.configured) {
+      sendJson(res, 404, {
+        ok: false,
+        error: 'Sem .env em tools/tuya-recon. Rode _fetch_cloud_keys.py.',
+      });
+      return;
+    }
+    sendJson(res, 200, {
+      uuid: creds.uuid,
+      localKey: creds.localKey,
+      deviceId: creds.deviceId,
+      address: creds.address,
+      category: creds.category,
+      productId: creds.productId,
+    });
+    return;
+  }
+
   const assetMatch = url.match(/^\/api\/sync\/sessions\/([^/]+)\/measurement-assets\/([^/]+)$/);
   if (assetMatch) {
     try {
@@ -1499,16 +1543,32 @@ function sessionCookieOk(req, expected) {
   });
 }
 
+function hasProxyForwardingHeaders(req) {
+  const h = req?.headers || {};
+  return Boolean(
+    h['x-forwarded-for'] ||
+    h['x-forwarded-host'] ||
+    h['x-forwarded-proto'] ||
+    h['x-real-ip'] ||
+    h.forwarded ||
+    h['tailscale-user-login'] ||
+    h['tailscale-funnel-request']
+  );
+}
+
 /**
  * Autorização das rotas `/api/sync/*`:
  * 1) Token explícito (`Authorization: Bearer` ou `X-Asbuildo-Sync-Token`), ou
  * 2) Identidade Tailscale Serve verificada pelo daemon local (`Tailscale-User-Login`, sem Funnel), ou
- * 3) Em modo rede confiável (`lanMode`), sessão same-origin autenticada por cookie `HttpOnly; SameSite=Strict`.
+ * 3) Estritamente em loopback direto não-proxiado com `lanMode`, sessão same-origin `HttpOnly; SameSite=Strict`.
  * @param {import('http').IncomingMessage} req
- * @param {{ syncToken: string, lanMode?: boolean, sessionToken?: string }} ctx
+ * @param {{ syncToken: string, lanMode?: boolean, sessionToken?: string, tailscaleHost?: string, tailscaleAllowedUsers?: string[] }} ctx
  * @returns {{ ok: boolean, mode: 'token' | 'tailscale' | 'session' | null }}
  */
 export function resolveSyncAuthorization(req, ctx) {
+  if (req?.headers?.['tailscale-funnel-request']) {
+    return { ok: false, mode: null };
+  }
   if (syncTokenMatches(syncTokenFromRequest(req), ctx.syncToken)) {
     return { ok: true, mode: 'token' };
   }
@@ -1520,9 +1580,13 @@ export function resolveSyncAuthorization(req, ctx) {
   ) {
     return { ok: true, mode: 'tailscale' };
   }
+  const directUnproxiedLoopback =
+    isLoopbackAddress(req?.socket?.remoteAddress) &&
+    isLoopbackHttpHost(req?.headers?.host) &&
+    !hasProxyForwardingHeaders(req);
   if (
     Boolean(ctx.lanMode) &&
-    !req.headers?.['tailscale-funnel-request'] &&
+    directUnproxiedLoopback &&
     sessionCookieOk(req, ctx.sessionToken || '')
   ) {
     return { ok: true, mode: 'session' };
@@ -1615,8 +1679,17 @@ export function createAsbuildoServer(opts = {}) {
     mediaUploadQueue = task.catch(() => {});
     return task;
   };
+  const dataRootDir = path.resolve(
+    ROOT,
+    String(
+      opts.dataDir ||
+        process.env.ASBUILDO_DATA_DIR ||
+        process.env.ASBUILDO_SYNC_DIR ||
+        DEFAULT_SYNC_DIR
+    ).trim() || DEFAULT_SYNC_DIR
+  );
   const measurementPhotoJobs = createMeasurementPhotoJobs(
-    path.join(ROOT, '.asbuildo-data', 'measurement-photo-jobs'),
+    path.join(dataRootDir, 'measurement-photo-jobs'),
     {
       maxConcurrent,
       canStartUpstream: () => activeAiRequests < maxConcurrent,
@@ -1662,6 +1735,13 @@ export function createAsbuildoServer(opts = {}) {
       // chega como socket loopback + Host *.ts.net — exige o token de sync
       // (o WebAPK já o tem). Ver docs/D-S5-SYNC-LAN.md.
       if (url === '/api/session' || url.startsWith('/api/ai')) {
+        if (req.headers['tailscale-funnel-request']) {
+          sendJson(res, 403, {
+            ok: false,
+            error: 'Acesso público via Tailscale Funnel bloqueado.',
+          });
+          return;
+        }
         if (!isAllowedGeneralPeer(req.socket.remoteAddress, lanMode)) {
           sendJson(res, 403, {
             ok: false,
@@ -1669,9 +1749,19 @@ export function createAsbuildoServer(opts = {}) {
           });
           return;
         }
+        const directUnproxiedLoopback =
+          isLoopbackAddress(req.socket.remoteAddress) &&
+          isLoopbackHttpHost(req.headers.host) &&
+          !hasProxyForwardingHeaders(req);
+        const requiresIdentityOrToken =
+          !lanMode ||
+          hasProxyForwardingHeaders(req) ||
+          isTailscaleHost(req.headers.host) ||
+          Boolean(req.headers['tailscale-user-login']) ||
+          (tailscaleAllowedUsers.length > 0 && !directUnproxiedLoopback);
         if (
-          !lanMode &&
-          !isLoopbackHttpHost(req.headers.host) &&
+          requiresIdentityOrToken &&
+          !directUnproxiedLoopback &&
           !isTrustedTailscaleUserRequest(req, tsPolicy)
         ) {
           if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
@@ -1832,7 +1922,17 @@ export function createAsbuildoServer(opts = {}) {
         return;
       }
 
-      const shouldIssueCookie = url === '/' || url === '/index.html';
+      const hasFunnel = Boolean(req.headers['tailscale-funnel-request']);
+      const hasTsLogin = Boolean(req.headers['tailscale-user-login']);
+      const tsTrusted = isTrustedTailscaleUserRequest(req, tsPolicy);
+      const pinnedTsPolicy =
+        tailscaleAllowedUsers.length > 0 &&
+        (isTailscaleHost(req.headers.host) || hasProxyForwardingHeaders(req));
+      const shouldIssueCookie =
+        (url === '/' || url === '/index.html') &&
+        !hasFunnel &&
+        (!hasTsLogin || tsTrusted) &&
+        (!pinnedTsPolicy || tsTrusted);
       await serveStatic(req, res, {
         sessionCookie: shouldIssueCookie ? cookieFor(req) : null,
       });

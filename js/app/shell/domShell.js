@@ -1253,6 +1253,7 @@ export function createDomShell(ctx) {
           }
           if (urlInput && info.serverUrl) {
             urlInput.value = info.serverUrl;
+            currentNativeOrigin = parseOriginSafe(info.serverUrl);
           }
         })
         .catch(() => {});
@@ -1267,23 +1268,54 @@ export function createDomShell(ctx) {
     /** @type {{ sha256?: string | null, versionCode?: number | null } | null} */
     let lastOtaCheck = null;
     let saveUrlBusy = false;
+    let currentNativeOrigin = '';
+    const parseOriginSafe = (raw) => {
+      try {
+        return raw ? new URL(String(raw)).origin : '';
+      } catch {
+        return '';
+      }
+    };
+    if (urlInput?.value) {
+      currentNativeOrigin = parseOriginSafe(urlInput.value);
+    }
 
     saveUrlBtn?.addEventListener('click', async () => {
       if (saveUrlBusy) return;
       saveUrlBusy = true;
       if (saveUrlBtn instanceof HTMLButtonElement) saveUrlBtn.disabled = true;
       const nextUrl = String(urlInput?.value || '').trim();
-      const existingToken = String(library.loadSyncToken?.() || '').trim();
+      const prevOrigin = currentNativeOrigin || parseOriginSafe(urlInput?.defaultValue || '');
+      const nextOrigin = parseOriginSafe(nextUrl);
       try {
-        const res = await tauriSaveNativeConfig(nextUrl, existingToken ? existingToken : undefined);
+        const res = await tauriSaveNativeConfig(nextUrl);
+        const savedUrl = res?.serverUrl || nextUrl;
+        const savedOrigin = parseOriginSafe(savedUrl) || nextOrigin;
+        const originChanged =
+          Boolean(res?.tokenCleared) ||
+          Boolean(prevOrigin && savedOrigin && prevOrigin !== savedOrigin);
         if (urlInput && res?.serverUrl) urlInput.value = res.serverUrl;
-        setStatus(
-          uiText(
-            `Servidor nativo salvo: ${res?.serverUrl || nextUrl}`,
-            `Native server saved: ${res?.serverUrl || nextUrl}`,
-            getSession()?.settings?.locale
-          )
-        );
+        if (savedOrigin) currentNativeOrigin = savedOrigin;
+        if (originChanged) {
+          library.saveSyncToken?.('');
+          const syncTokenEl = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+          if (syncTokenEl) syncTokenEl.value = '';
+          setStatus(
+            uiText(
+              `Servidor nativo alterado para ${savedUrl}. Informe o token de sync deste servidor.`,
+              `Native server changed to ${savedUrl}. Enter the sync token for this server.`,
+              getSession()?.settings?.locale
+            )
+          );
+        } else {
+          setStatus(
+            uiText(
+              `Servidor nativo salvo: ${savedUrl}`,
+              `Native server saved: ${savedUrl}`,
+              getSession()?.settings?.locale
+            )
+          );
+        }
         void api.refreshAiStatus();
       } catch (err) {
         setStatus(err instanceof Error ? err.message : String(err));
@@ -1425,6 +1457,7 @@ export function createDomShell(ctx) {
         });
       });
       document.addEventListener('visibilitychange', () => {
+        if (store.getState().wipeInProgress) return;
         if (document.visibilityState === 'hidden') {
           intakeDraft.persistIntakeDraftNow();
           api.flushNoteAutosave?.();
@@ -1465,6 +1498,7 @@ export function createDomShell(ctx) {
         }
       });
       window.addEventListener('pagehide', () => {
+        if (store.getState().wipeInProgress) return;
         intakeDraft.persistIntakeDraftNow();
         api.flushNoteAutosave?.();
         api.flushCompleteUnsavedMeasure?.();

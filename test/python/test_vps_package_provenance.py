@@ -137,6 +137,28 @@ class VpsPackageProvenanceTest(unittest.TestCase):
             manifest_file = root / self.mod.MUSL_MANIFEST_REL
             self.assertTrue(manifest_file.is_file())
 
+            # 5. ASB-2026-20: Dirty Git worktree MUST fail closed by default instead of skipping commit verification!
+            (root / 'README.md').write_text('dirty uncommitted edit\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'Dirty Git worktree detected'):
+                self.mod._verify_musl_binary_provenance(root, '2.1.12')
+
+            # Explicit allow_dirty=True accepts matching HEAD or empty dirty stamp, but STILL rejects stale previous HEAD
+            dirty_manifest = self.mod._verify_musl_binary_provenance(
+                root, '2.1.12', allow_dirty=True
+            )
+            self.assertEqual(dirty_manifest['version'], '2.1.12')
+            musl_path.write_bytes(
+                _fake_x86_64_elf(
+                    {
+                        'version': '2.1.12',
+                        'commit': head_sha,
+                        'target': 'x86_64-unknown-linux-musl',
+                    }
+                )
+            )
+            with self.assertRaisesRegex(ValueError, 'Stale musl binary commit mismatch'):
+                self.mod._verify_musl_binary_provenance(root, '2.1.12', allow_dirty=True)
+
 
 if __name__ == '__main__':
     unittest.main()

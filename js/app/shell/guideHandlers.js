@@ -45,6 +45,7 @@ import { formatWorkUnitInput, parseUserLinear } from '../../domain/units.js';
 import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
 import {
   LEGACY_REPEAT_CRITERION_MM,
+  effectiveSafeMm,
   validateStationCoordinate,
 } from '../../domain/validationEngine.js';
 import { sampleModeForMeasureId } from '../../domain/sampleStrategy.js';
@@ -1012,10 +1013,12 @@ export function createGuideHandlers(api) {
         msg.textContent = '';
         msg.classList.add('hidden');
       } else {
+        const resolvedSafeMm =
+          (r.entry ? effectiveSafeMm(r.entry, r.stepId || '') : null) ?? r.result.safeMm ?? 0;
         let text = r.result.ok
           ? t('guide.msg.asBuiltOk', loc, {
               asBuilt: fmt(r.result.asBuiltMm),
-              safe: formatLinear(r.result.safeMm, {
+              safe: formatLinear(resolvedSafeMm, {
                 ...getSession().settings,
                 applyPrecision: false,
               }),

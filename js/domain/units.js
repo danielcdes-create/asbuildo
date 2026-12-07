@@ -30,8 +30,9 @@ export const PRECISION_OPTIONS_MM = /** @type {const} */ ([1, 5, 10]);
  */
 export function detectLocale() {
   try {
+    const nav = /** @type {any} */ (globalThis).navigator;
     const loc =
-      (typeof navigator !== 'undefined' && navigator.language) ||
+      (nav && nav.language) ||
       (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().locale) ||
       'pt-BR';
     if (String(loc).toLowerCase().startsWith('en')) return 'en-US';

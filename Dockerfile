@@ -52,7 +52,7 @@ COPY --from=rust-builder --chmod=0755 /out/asbuildo-server /app/asbuildo-server
 USER asbuildo
 EXPOSE 5173
 ENV PORT=5173 \
-    HOST=0.0.0.0 \
+    HOST=127.0.0.1 \
     ASBUILDO_TAILSCALE_SERVE=0 \
     RUST_LOG=info
 HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 \
@@ -70,7 +70,7 @@ COPY --chmod=0755 target/x86_64-unknown-linux-musl/release/asbuildo-server /app/
 USER asbuildo
 EXPOSE 5173
 ENV PORT=5173 \
-    HOST=0.0.0.0 \
+    HOST=127.0.0.1 \
     ASBUILDO_TAILSCALE_SERVE=0 \
     RUST_LOG=info
 HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 \

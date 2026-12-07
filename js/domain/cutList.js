@@ -272,10 +272,33 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
       return { pieces, warnings };
     }
     // Componentes típicos de caixa quando há L×A×P; senão uma peça com as cotas disponíveis.
+    // A folga global `clr` reduz o envelope frontal L×A de encaixe, sem encurtar a profundidade `d` do móvel.
     if (w != null && h != null && d != null) {
-      pushPiece('laterais', `Laterais — ${zLabel}`, d, h, thicknessMm, 2);
-      pushPiece('base_tampo', `Base e tampo — ${zLabel}`, w, d, thicknessMm, 2);
-      pushPiece('costas', `Costas — ${zLabel}`, w, h, thicknessMm, 1);
+      const boxW = positiveMm(clr > 0 ? w - clr : w);
+      const boxH = positiveMm(clr > 0 ? h - clr : h);
+      const pushRaw = (pieceKey, label, pW, pH, pD, qty) => {
+        if (pW == null && pH == null) return;
+        const q = qty > 0 ? Math.ceil(qty) : 1;
+        pieces.push({
+          id: `${zone.id}__${pieceKey}`,
+          zoneId: zone.id,
+          zoneLabel: zLabel,
+          label,
+          widthMm: pW,
+          heightMm: pH,
+          depthMm: positiveMm(pD),
+          qty: q,
+          thicknessMm,
+          areaM2: faceAreaM2(pW, pH, q),
+          edgeBandM: facePerimeterM(pW, pH, q),
+          kind,
+        });
+      };
+      if (boxW != null && boxH != null) {
+        pushRaw('laterais', `Laterais — ${zLabel}`, d, boxH, thicknessMm, 2);
+        pushRaw('base_tampo', `Base e tampo — ${zLabel}`, boxW, d, thicknessMm, 2);
+        pushRaw('costas', `Costas — ${zLabel}`, boxW, boxH, thicknessMm, 1);
+      }
     } else {
       pushPiece('corpo', `Corpo — ${zLabel}`, w, h, d, 1);
     }

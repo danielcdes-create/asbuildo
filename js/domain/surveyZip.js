@@ -29,24 +29,67 @@ function encodeDosDateTime(now = new Date()) {
   };
 }
 
+const MAX_ZIP32_ENTRIES = 65535;
+const MAX_ZIP32_UINT32 = 0xffffffff;
+
 /**
- * ZIP com entradas UTF-8 armazenadas em buffer contíguo único, gerado localmente para os formatos de texto.
- * @param {Array<{name: string, text: string}>} entries
+ * Valida nome relativo seguro dentro do arquivo ZIP (bloqueando traversal `..`, caminhos absolutos e caracteres de controle).
+ * @param {unknown} rawName
+ * @returns {string}
+ */
+function sanitizeZipEntryName(rawName) {
+  const name = String(rawName ?? '').trim();
+  if (!name || name.length > 240) {
+    throw new Error('Nome de entrada ZIP inválido ou vazio.');
+  }
+  if (/[\x00-\x1f\x7f\\:]/.test(name) || name.startsWith('/') || name.endsWith('/')) {
+    throw new Error(`Caminho de entrada ZIP inseguro: ${name}`);
+  }
+  const segments = name.split('/');
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    throw new Error(`Traversal detectado em entrada ZIP: ${name}`);
+  }
+  return name;
+}
+
+/**
+ * ZIP com entradas armazenadas em buffer contíguo único, gerado localmente para os formatos de exportação.
+ * Aceita `{ name, text }` (UTF-8) ou `{ name, bytes, utf8?: boolean }` (ex.: DXF R12 em `ANSI_1252`).
+ * @param {Array<{name: string, text?: string, bytes?: Uint8Array, utf8?: boolean}>} entries
  */
 export function buildSurveyZip(entries) {
+  if (!Array.isArray(entries)) {
+    throw new Error('Entradas ZIP inválidas.');
+  }
+  if (entries.length > MAX_ZIP32_ENTRIES) {
+    throw new Error(`Limite ZIP32 excedido (${entries.length} > ${MAX_ZIP32_ENTRIES} arquivos).`);
+  }
   const encoder = new TextEncoder();
   const { dosDate, dosTime } = encodeDosDateTime();
   /** @type {Uint8Array[]} */
   const files = [];
   /** @type {Uint8Array[]} */
   const directory = [];
+  const seenNames = new Set();
   let localOffset = 0;
   let directorySize = 0;
 
   for (const entry of entries) {
+    const cleanName = sanitizeZipEntryName(entry?.name);
+    const lowerName = cleanName.toLowerCase();
+    if (seenNames.has(lowerName)) {
+      throw new Error(`Entrada ZIP duplicada: ${cleanName}`);
+    }
+    seenNames.add(lowerName);
+    const name = encoder.encode(cleanName);
+    const hasRawBytes = entry?.bytes instanceof Uint8Array;
     const safeText = typeof entry?.text === 'string' ? entry.text : String(entry?.text ?? '');
-    const name = encoder.encode(String(entry?.name || 'export.txt'));
-    const content = encoder.encode(safeText);
+    const content = hasRawBytes
+      ? /** @type {Uint8Array} */ (entry.bytes)
+      : encoder.encode(safeText);
+    if (content.byteLength > MAX_ZIP32_UINT32) {
+      throw new Error(`Entrada ZIP excede 4 GiB (ZIP32): ${cleanName}`);
+    }
     let crc = 0xffffffff;
     for (const byte of content) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff];
     crc = (crc ^ 0xffffffff) >>> 0;
@@ -54,7 +97,7 @@ export function buildSurveyZip(entries) {
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true);
-    local.setUint16(6, 0x0800, true); // Nomes UTF-8.
+    local.setUint16(6, entry?.utf8 === false ? 0x0000 : 0x0800, true);
     local.setUint16(10, dosTime, true);
     local.setUint16(12, dosDate, true);
     local.setUint32(14, crc, true);
@@ -73,6 +116,9 @@ export function buildSurveyZip(entries) {
 
     localOffset += local.byteLength + name.length + content.length;
     directorySize += central.byteLength + name.length;
+    if (localOffset > MAX_ZIP32_UINT32 || directorySize > MAX_ZIP32_UINT32) {
+      throw new Error('Tamanho acumulado do arquivo excede o limite ZIP32 (4 GiB).');
+    }
   }
 
   const end = new DataView(new ArrayBuffer(22));

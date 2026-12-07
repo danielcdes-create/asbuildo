@@ -22,7 +22,7 @@ import {
   SYNC_DELETED_SESSIONS_KEY,
   SYNC_PENDING_DELETIONS_KEY,
   checkSessionDeletionState,
-} from './sessionSync.js';
+} from './syncTombstones.js';
 
 /**
  * Une medidas de um JSON importado na sessão atual (D-S4).

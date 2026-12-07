@@ -218,15 +218,42 @@ export function nextThemeMode(current) {
 }
 
 /**
+ * @typedef {{
+ *   systemPrefersDark?: () => boolean,
+ *   isLightThemeActive?: () => boolean,
+ *   applyResolvedThemeToDom?: (resolved: { themeMode: ThemeMode, sunMode: boolean, effectiveTheme: 'light'|'dark', drawingTheme: 'sun'|'dark', metaThemeColor: string }) => void,
+ *   requestWakeLock?: () => Promise<{ ok: boolean, active: boolean, error?: string }>,
+ *   releaseWakeLock?: () => Promise<void>,
+ *   playConfirmSound?: () => void,
+ * }} FieldEffectsAdapter
+ */
+
+/** @type {FieldEffectsAdapter|null} */
+let activeFieldEffectsAdapter = null;
+
+/**
+ * Injeta o adaptador de efeitos de plataforma (DOM / WebAudio / WakeLock) a partir de `js/app/adapters/`,
+ * mantendo `js/domain/fieldPrefs.js` livre de globais diretos de navegador (ADR 0001).
+ * @param {FieldEffectsAdapter|null} adapter
+ */
+export function configureFieldEffectsAdapter(adapter) {
+  activeFieldEffectsAdapter = adapter && typeof adapter === 'object' ? adapter : null;
+}
+
+/**
  * Detecta se o sistema operacional / navegador prefere tema escuro.
  * @returns {boolean}
  */
 export function systemPrefersDark() {
+  if (activeFieldEffectsAdapter?.systemPrefersDark) {
+    return activeFieldEffectsAdapter.systemPrefersDark();
+  }
   try {
+    const win = /** @type {any} */ (globalThis).window;
     return Boolean(
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches
+      win &&
+      typeof win.matchMedia === 'function' &&
+      win.matchMedia('(prefers-color-scheme: dark)').matches
     );
   } catch {
     return true;
@@ -265,11 +292,15 @@ export function resolveEffectiveTheme(opts = {}) {
  * @returns {boolean}
  */
 export function isLightThemeActive() {
-  if (typeof document === 'undefined') return false;
+  if (activeFieldEffectsAdapter?.isLightThemeActive) {
+    return activeFieldEffectsAdapter.isLightThemeActive();
+  }
+  const doc = /** @type {any} */ (globalThis).document;
+  if (!doc) return false;
   return Boolean(
-    document.body?.classList.contains('sun-mode') ||
-    document.documentElement?.classList.contains('sun-mode') ||
-    document.documentElement?.dataset?.theme === 'light'
+    doc.body?.classList?.contains('sun-mode') ||
+    doc.documentElement?.classList?.contains('sun-mode') ||
+    doc.documentElement?.dataset?.theme === 'light'
   );
 }
 
@@ -279,17 +310,25 @@ export function isLightThemeActive() {
  */
 export function applyDocumentTheme(opts = {}) {
   const resolved = resolveEffectiveTheme(opts);
-  if (typeof document !== 'undefined') {
-    const root = document.documentElement;
+  if (activeFieldEffectsAdapter?.applyResolvedThemeToDom) {
+    activeFieldEffectsAdapter.applyResolvedThemeToDom(resolved);
+    return resolved;
+  }
+  const doc = /** @type {any} */ (globalThis).document;
+  if (doc) {
+    const root = doc.documentElement;
     if (root) {
       root.dataset.theme = resolved.effectiveTheme;
       root.dataset.themeMode = resolved.themeMode;
       root.classList.toggle('sun-mode', resolved.sunMode);
     }
-    if (document.body) {
-      document.body.classList.toggle('sun-mode', resolved.sunMode);
+    if (doc.body) {
+      doc.body.classList.toggle('sun-mode', resolved.sunMode);
     }
-    const meta = document.querySelector('meta[name="theme-color"]');
+    const meta =
+      typeof doc.querySelector === 'function'
+        ? doc.querySelector('meta[name="theme-color"]')
+        : null;
     if (meta) {
       meta.setAttribute('content', resolved.metaThemeColor);
     }
@@ -403,33 +442,35 @@ export function shouldRemindBackup({ entryCount, lastBackupAt, now, maxAgeDays =
   return now - lastBackupAt > maxAgeDays * 86_400_000;
 }
 
-/** @type {WakeLockSentinel|null} */
-let wakeLockSentinel = null;
+/** @type {any} */
+let fallbackWakeLockSentinel = null;
 
 /**
- * Tenta manter a tela acesa (Wake Lock API). No-op se indisponível.
+ * Tenta manter a tela acesa (Wake Lock API via adapter injetado). No-op se indisponível.
  * @returns {Promise<{ ok: boolean, active: boolean, error?: string }>}
  */
 export async function requestWakeLock() {
+  if (activeFieldEffectsAdapter?.requestWakeLock) {
+    return activeFieldEffectsAdapter.requestWakeLock();
+  }
   try {
-    if (
-      typeof window !== 'undefined' &&
-      typeof (/** @type {any} */ (window).__ASBUILDO_ANDROID__?.setKeepScreenOn) === 'function'
-    ) {
-      /** @type {any} */ (window).__ASBUILDO_ANDROID__.setKeepScreenOn(true);
+    const win = /** @type {any} */ (globalThis).window;
+    if (win && typeof win.__ASBUILDO_ANDROID__?.setKeepScreenOn === 'function') {
+      win.__ASBUILDO_ANDROID__.setKeepScreenOn(true);
       return { ok: true, active: true };
     }
-    if (typeof navigator === 'undefined' || !navigator.wakeLock?.request) {
+    const nav = /** @type {any} */ (globalThis).navigator;
+    if (!nav?.wakeLock?.request) {
       return { ok: false, active: false, error: 'unsupported' };
     }
-    if (wakeLockSentinel) return { ok: true, active: true };
-    wakeLockSentinel = await navigator.wakeLock.request('screen');
-    wakeLockSentinel.addEventListener('release', () => {
-      wakeLockSentinel = null;
+    if (fallbackWakeLockSentinel) return { ok: true, active: true };
+    fallbackWakeLockSentinel = await nav.wakeLock.request('screen');
+    fallbackWakeLockSentinel.addEventListener('release', () => {
+      fallbackWakeLockSentinel = null;
     });
     return { ok: true, active: true };
   } catch (e) {
-    wakeLockSentinel = null;
+    fallbackWakeLockSentinel = null;
     return {
       ok: false,
       active: false,
@@ -442,38 +483,42 @@ export async function requestWakeLock() {
  * @returns {Promise<void>}
  */
 export async function releaseWakeLock() {
+  if (activeFieldEffectsAdapter?.releaseWakeLock) {
+    return activeFieldEffectsAdapter.releaseWakeLock();
+  }
   try {
-    if (
-      typeof window !== 'undefined' &&
-      typeof (/** @type {any} */ (window).__ASBUILDO_ANDROID__?.setKeepScreenOn) === 'function'
-    ) {
-      /** @type {any} */ (window).__ASBUILDO_ANDROID__.setKeepScreenOn(false);
+    const win = /** @type {any} */ (globalThis).window;
+    if (win && typeof win.__ASBUILDO_ANDROID__?.setKeepScreenOn === 'function') {
+      win.__ASBUILDO_ANDROID__.setKeepScreenOn(false);
     }
-    if (wakeLockSentinel) {
-      await wakeLockSentinel.release();
-      wakeLockSentinel = null;
+    if (fallbackWakeLockSentinel) {
+      await fallbackWakeLockSentinel.release();
+      fallbackWakeLockSentinel = null;
     }
   } catch {
-    wakeLockSentinel = null;
+    fallbackWakeLockSentinel = null;
   }
 }
 
-/** @type {AudioContext|null} */
-let sharedAudioCtx = null;
+/** @type {any} */
+let fallbackAudioCtx = null;
 
 /**
- * Beep curto sintético (WebAudio, sem asset externo) ao confirmar uma
- * medida — feedback além da vibração para quem não sente o celular vibrar
- * em obra barulhenta (§4.j da UX spec). Best-effort: nunca lança.
+ * Beep curto sintético ao confirmar uma medida. Best-effort: nunca lança.
  * @returns {void}
  */
 export function playConfirmSound() {
+  if (activeFieldEffectsAdapter?.playConfirmSound) {
+    activeFieldEffectsAdapter.playConfirmSound();
+    return;
+  }
   try {
-    if (typeof window === 'undefined') return;
-    const Ctx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+    const win = /** @type {any} */ (globalThis).window;
+    if (!win) return;
+    const Ctx = win.AudioContext || win.webkitAudioContext;
     if (!Ctx) return;
-    if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
-    const ctx = sharedAudioCtx;
+    if (!fallbackAudioCtx) fallbackAudioCtx = new Ctx();
+    const ctx = fallbackAudioCtx;
     if (ctx.state === 'suspended') void ctx.resume();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();

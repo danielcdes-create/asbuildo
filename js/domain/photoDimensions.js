@@ -13,6 +13,7 @@ import {
   normalizeMeasurementPhotoState,
 } from './measurementPhotos.js';
 import { nextPhotoVersion, stablePhotoJson } from './photoDimensionMerge.js';
+import { effectiveSafeMm } from './validationEngine.js';
 
 function pushUniqueMeasureSteps(out, seen, steps) {
   for (const step of steps || []) {
@@ -74,7 +75,8 @@ export function resolveDimensionBinding(session, binding) {
     return unavailable('A medida não possui valor as-built validado.');
   if (!['asBuilt', 'safe'].includes(binding.valueKind))
     return unavailable('Tipo de valor indisponível.');
-  const valueMm = binding.valueKind === 'safe' ? entry.safeMm : entry.asBuiltMm;
+  const safeResolved = effectiveSafeMm(entry, measureId);
+  const valueMm = binding.valueKind === 'safe' ? (safeResolved ?? entry.safeMm) : entry.asBuiltMm;
   const role = getMeasureRole(measureId);
   const signed = allowsSignedMeasure(measureId);
   const zeroAllowed = signed || ['position', 'gap', 'offset', 'clearance'].includes(role.role);

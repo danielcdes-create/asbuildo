@@ -5,7 +5,8 @@ mod winrt_ble;
 
 use asbuildo_core::{
     local_store::{
-        NativeClientConfig, NativeLocalStore, StoredMediaAssetMeta, StoredMediaAssetPayload,
+        normalize_allowed_native_server_url, NativeLocalStore, StoredMediaAssetMeta,
+        StoredMediaAssetPayload, DEFAULT_VPS_TAILSCALE_URL,
     },
     ota::version_code_from_semver,
     tuya_ble::TuyaCredentials,
@@ -132,6 +133,7 @@ async fn asbuildo_privacy_wipe_all(
     app: AppHandle,
     state: State<'_, TauriAppState>,
 ) -> Result<Value, String> {
+    state.store.begin_wipe();
     state.ble.disconnect(&app).await;
     state.store.clear_all_data()?;
     let cache_dir = app
@@ -202,35 +204,67 @@ fn asbuildo_media_get_sync_base(
 }
 
 #[tauri::command]
-fn asbuildo_get_native_config(state: State<'_, TauriAppState>) -> NativeClientConfig {
+fn asbuildo_get_native_config(state: State<'_, TauriAppState>) -> Value {
     let mut cfg = state.store.load_config();
-    // Não expõe local_key crua na leitura genérica de config de UI
+    let has_token = !cfg.sync_token.trim().is_empty();
+    // ASB-2026-09: Nunca expõe syncToken nem local_key em texto plano no IPC da WebView
     if let Some(creds) = cfg.tuya_credentials.as_mut() {
         creds.local_key = String::new();
     }
-    cfg
+    json!({
+        "serverUrl": cfg.server_url,
+        "hasSyncToken": has_token,
+        "syncTokenConfigured": has_token,
+        "tuyaCredentials": cfg.tuya_credentials,
+    })
 }
 
 #[tauri::command]
-fn asbuildo_set_native_config(
+async fn asbuildo_set_native_config(
     state: State<'_, TauriAppState>,
     server_url: Option<String>,
     sync_token: Option<String>,
 ) -> Result<Value, String> {
+    let start_gen = state.store.wipe_generation();
     let mut current = state.store.load_config();
+    let mut origin_changed = false;
+    let mut token_cleared = false;
+
     if let Some(url) = server_url {
-        if !url.trim().is_empty() {
-            current.server_url = url;
+        let trimmed = url.trim();
+        if !trimmed.is_empty() {
+            let normalized_new = normalize_allowed_native_server_url(trimmed)?;
+            let normalized_old = normalize_allowed_native_server_url(&current.server_url)
+                .unwrap_or_else(|_| DEFAULT_VPS_TAILSCALE_URL.to_string());
+            if normalized_new != normalized_old {
+                origin_changed = true;
+                if normalized_new != DEFAULT_VPS_TAILSCALE_URL {
+                    state
+                        .http
+                        .probe_unauthenticated_server_health(&normalized_new)
+                        .await?;
+                }
+                current.server_url = normalized_new;
+            }
         }
     }
+
     if let Some(tok) = sync_token {
         current.sync_token = tok;
+    } else if origin_changed && !current.sync_token.is_empty() {
+        // ASB-2026-09: Nunca reaproveita o ASBUILDO_SYNC_TOKEN do servidor anterior ao mudar de Origin
+        current.sync_token.clear();
+        token_cleared = true;
     }
-    let saved = state.store.save_config(current)?;
+
+    let saved = state.store.save_config_if_unwiped(current, start_gen)?;
+    let has_token = !saved.sync_token.is_empty();
     Ok(json!({
         "ok": true,
         "serverUrl": saved.server_url,
-        "syncTokenConfigured": !saved.sync_token.is_empty(),
+        "hasSyncToken": has_token,
+        "syncTokenConfigured": has_token,
+        "tokenCleared": token_cleared,
     }))
 }
 
@@ -330,27 +364,49 @@ async fn asbuildo_ble_notify_raw_disconnected(
     Ok(())
 }
 
-#[tauri::command]
-async fn asbuildo_export_file(
-    app: AppHandle,
-    file_name: String,
-    base64_data: String,
-) -> Result<Value, String> {
-    let safe_name: String = file_name
+fn sanitize_export_file_name(file_name: &str) -> String {
+    let mapped: String = file_name
         .chars()
         .map(|c| {
-            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
                 '_'
             } else {
                 c
             }
         })
         .collect();
-    let safe_name = if safe_name.trim().is_empty() {
+    let trimmed = mapped.trim().trim_start_matches('.').trim();
+    if trimmed.is_empty() || trimmed.chars().all(|c| c == '.') {
         "asbuildo-export.dat".to_string()
     } else {
-        safe_name
-    };
+        trimmed.to_string()
+    }
+}
+
+const REPORT_WINDOW_CSP_META: &str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; connect-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">";
+
+fn enforce_report_window_csp(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    if let Some(head_idx) = lower.find("<head") {
+        if let Some(close_rel) = lower[head_idx..].find('>') {
+            let insert_at = head_idx + close_rel + 1;
+            let mut out = String::with_capacity(html.len() + REPORT_WINDOW_CSP_META.len() + 2);
+            out.push_str(&html[..insert_at]);
+            out.push_str(REPORT_WINDOW_CSP_META);
+            out.push_str(&html[insert_at..]);
+            return out;
+        }
+    }
+    format!("<head>{REPORT_WINDOW_CSP_META}</head>{html}")
+}
+
+#[tauri::command]
+async fn asbuildo_export_file(
+    app: AppHandle,
+    file_name: String,
+    base64_data: String,
+) -> Result<Value, String> {
+    let safe_name = sanitize_export_file_name(&file_name);
 
     let bytes = B64_STD
         .decode(base64_data.trim().as_bytes())
@@ -383,10 +439,11 @@ async fn asbuildo_export_file(
     {
         let base_dir = app
             .path()
-            .download_dir()
-            .or_else(|_| app.path().app_local_data_dir())
-            .map_err(|e| format!("Diretório de exportação indisponível: {e}"))?;
-        let _ = fs::create_dir_all(&base_dir);
+            .app_local_data_dir()
+            .map_err(|e| format!("Diretório privado de exportação indisponível: {e}"))?
+            .join("exports");
+        fs::create_dir_all(&base_dir)
+            .map_err(|e| format!("Falha ao preparar pasta privada de exportação: {e}"))?;
         let target = base_dir.join(&safe_name);
         fs::write(&target, &bytes).map_err(|e| format!("Falha ao gravar arquivo: {e}"))?;
         Ok(json!({
@@ -404,6 +461,7 @@ async fn asbuildo_open_report_window(
 ) -> Result<Value, String> {
     #[cfg(not(mobile))]
     {
+        let hardened_html = enforce_report_window_csp(&html);
         let label = format!("report-{}", Uuid::new_v4().simple());
         let blank_url =
             tauri::Url::parse("about:blank").map_err(|e| format!("URL inválida: {e}"))?;
@@ -419,7 +477,7 @@ async fn asbuildo_open_report_window(
 
         let render_js = format!(
             "(function(){{document.open();document.write({});document.close();var b=document.querySelector('button.no-print');if(b){{b.addEventListener('click',function(){{window.print();}});}}}})();",
-            serde_json::to_string(&html).unwrap_or_else(|_| "\"\"".to_string())
+            serde_json::to_string(&hardened_html).unwrap_or_else(|_| "\"\"".to_string())
         );
         win.eval(&render_js)
             .map_err(|e| format!("Falha ao renderizar relatório ilustrado: {e}"))?;
@@ -617,9 +675,28 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::wipe_private_cache_dirs;
+    use super::{enforce_report_window_csp, sanitize_export_file_name, wipe_private_cache_dirs};
     use std::fs;
     use uuid::Uuid;
+
+    #[test]
+    fn sanitize_export_file_name_blocks_dotfiles_and_enforces_report_csp() {
+        assert_eq!(sanitize_export_file_name(".bashrc"), "bashrc");
+        assert_eq!(sanitize_export_file_name("..."), "asbuildo-export.dat");
+        assert_eq!(
+            sanitize_export_file_name("..\\.ssh\\authorized_keys"),
+            "_.ssh_authorized_keys"
+        );
+        let with_head = enforce_report_window_csp(
+            "<!doctype html><html><head><title>R</title></head><body>ok</body></html>",
+        );
+        assert!(with_head.contains("http-equiv=\"Content-Security-Policy\""));
+        assert!(
+            with_head.find("Content-Security-Policy").unwrap() < with_head.find("<title>").unwrap()
+        );
+        let without_head = enforce_report_window_csp("<body>plain</body>");
+        assert!(without_head.starts_with("<head><meta http-equiv=\"Content-Security-Policy\""));
+    }
 
     #[test]
     fn wipe_private_cache_dirs_removes_ota_reports_and_exports_and_propagates_errors() {

@@ -235,12 +235,14 @@ export async function auditMongo(db) {
         }
         if (row.sha256 !== asset.sha256 || bytesHash !== asset.sha256)
           report.findings.push({ kind: 'measurement_asset_hash_mismatch', id: row._id });
-      } else
-        report.findings.push({
+      } else {
+        report.warnings = report.warnings || [];
+        report.warnings.push({
           kind: 'measurement_asset_pending',
           id: asset.id,
           sessionId: session._id,
         });
+      }
     }
     const malformedFields = new Set();
     mediaDescriptors(session.body, (field) => malformedFields.add(field));

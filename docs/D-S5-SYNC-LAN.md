@@ -75,7 +75,7 @@ Layout em disco (sem Mongo):
   sessions/{id}.json   # envelope asbuildo-session-v1
 ```
 
-Com `MONGO_URI`: database `asbuildo` (`projects`, `sessions`, `media`, `snapshots`, `catalog`). Modelo: [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md). Sem URI: `.asbuildo-data/sessions/`, `snapshots/`, `catalog.json`.
+Com `MONGO_URI`: database `asbuildo` com as 9 coleções do DDL v7 (`projects`, `sessions`, `media`, `mediaChunks`, `snapshots`, `catalog`, `sessionTombstones`, `sessionMutationGuards` e `measurementPhotoJobs`). Modelo: [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md). Sem URI: `.asbuildo-data/sessions/`, `snapshots/`, `catalog.json`.
 
 ### Rotas
 

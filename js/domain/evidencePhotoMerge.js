@@ -107,8 +107,11 @@ export function mergeEvidencePhotos(base, local, remote) {
       rows.set(p.id, p);
     }
     if (rows.size > 5)
-      throw new Error(
-        'A união excede 5 fotos no escopo. Preserve um backup e escolha quais fotos manter antes de mesclar.'
+      throw Object.assign(
+        new Error(
+          'A união excede 5 fotos no escopo. Preserve um backup e escolha quais fotos manter antes de mesclar.'
+        ),
+        { code: 'PHOTO_LIMIT_CONFLICT', photoKey: key, totalCount: rows.size }
       );
     const order = new Map(
       mergePhotoSequence(a, b, base ? base[key] : null, aliases).map((id, i) => [id, i])

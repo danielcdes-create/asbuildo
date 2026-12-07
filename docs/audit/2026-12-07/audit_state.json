@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "1.0.0",
+  "auditId": "asbuildo-audit-2026-12-07",
+  "status": "completed_awaiting_remediation_authorization",
+  "timestampCompleted": "2026-12-07T08:31:00-03:00",
+  "target": {
+    "repositoryPath": "c:\\Users\\danie\\asbuildo",
+    "version": "2.2.6",
+    "versionCode": 20206,
+    "gitCommit": "271c35199fc00ffd93f09591467ed7f24d76104d",
+    "gitBranch": "master",
+    "sourceModifiedBytes": 0,
+    "databaseMutationsExecuted": 0,
+    "secretsExposed": 0
+  },
+  "environment": {
+    "os": "win32",
+    "node": "v24.14.0",
+    "npm": "11.9.0",
+    "rustc": "1.93.1 (01f6ddf75 2026-02-11)",
+    "cargo": "1.93.1",
+    "python": "3.14.3",
+    "envVariableNamesDetected": [
+      "XAI_API_KEY",
+      "XAI_BASE_URL",
+      "XAI_MODEL",
+      "XAI_IMAGE_MODEL",
+      "ASBUILDO_ALLOW_LAN",
+      "MONGO_URI",
+      "MONGO_DB",
+      "ASBUILDO_SYNC_TOKEN",
+      "ASBUILDO_VPS_SSH"
+    ]
+  },
+  "phases": {
+    "phase1_discovery_and_context": "completed",
+    "phase2_adaptive_audit_matrix": "completed",
+    "phase3_deep_technical_audit": "completed",
+    "phase4_adversarial_journey_analysis": "completed",
+    "phase5_experimental_validation_and_pocs": "completed",
+    "phase6_independent_adversarial_review": "completed",
+    "phase7_findings_classification_and_deduplication": "completed",
+    "phase8_remediation_plan_and_deliverables": "completed"
+  },
+  "inventory": {
+    "jsDomainModules": 101,
+    "jsAppModules": 38,
+    "jsUiModules": 36,
+    "scriptsFiles": 52,
+    "testFiles": 255,
+    "unitTestFilesExecuted": 183,
+    "rustServerAndCoreTestsPassed": 51,
+    "rustTauriTestsPassed": 4,
+    "playwrightTargetedSuitesPassed": 5,
+    "androidKotlinFiles": 2,
+    "circularDependencySccsInDomain": 3,
+    "modulesInCircularSccs": 17
+  },
+  "coverageMetrics": {
+    "tool": "c8",
+    "scope": "js/domain/**",
+    "statementsPct": 94.76,
+    "branchesPct": 81.12,
+    "functionsPct": 98.16,
+    "linesPct": 94.76,
+    "unmeasuredScopes": ["js/app/** (22067 LOC)", "js/ui/** (15420 LOC)"]
+  },
+  "gatesExecuted": [
+    { "command": "npm audit --json", "status": "warn", "detail": "1 low (minimatch 11.0.9 GHSA-3924-r96c-gp9w)" },
+    { "command": "npm run check:fast", "status": "pass", "detail": "5/5 OK in 3.03s" },
+    { "command": "npm run audit", "status": "pass", "detail": "FAIL=0 WARN=0 INFO=2 (587 steps, 528 measures)" },
+    { "command": "npm run review", "status": "pass", "detail": "FAIL=0 WARN=0 OK=71" },
+    { "command": "npm run probe", "status": "pass", "detail": "65/65 pass" },
+    { "command": "npm run test:unit", "status": "pass", "detail": "183 files, 0 failures" },
+    { "command": "npm run coverage", "status": "pass", "detail": "94.76% lines / 81.12% branches on js/domain/**" },
+    { "command": "cargo fmt --all -- --check", "status": "pass", "detail": "OK" },
+    { "command": "cargo clippy --workspace --all-targets -- -D warnings", "status": "pass", "detail": "0 warnings" },
+    { "command": "cargo test --workspace", "status": "pass", "detail": "51/51 passed" },
+    { "command": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check", "status": "pass", "detail": "OK" },
+    { "command": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings", "status": "pass", "detail": "0 warnings" },
+    { "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib", "status": "pass", "detail": "4/4 passed" },
+    { "command": "node --test --test-concurrency=1 test/rust-server-e2e.test.js test/security-privacy-e2e.test.js test/adversarial-audit-browser.test.js", "status": "pass", "detail": "5/5 passed in 38.2s" },
+    { "command": "node scripts/audit-mongo.mjs", "status": "fail_evidence", "detail": "exit 1 (4 measurement_asset_pending + 1 missing_media clarified on sess_1795354942748_twvtc4v)" },
+    { "command": "target\\debug\\asbuildo-server.exe --audit-mongo", "status": "fail_evidence", "detail": "exit 1 (4 measurement_asset_pending; missed clarified missing_media -> ASB-2026-13)" }
+  ],
+  "findingsSummary": {
+    "total": 28,
+    "P0": ["ASB-2026-01"],
+    "P1": ["ASB-2026-02", "ASB-2026-03", "ASB-2026-04", "ASB-2026-05", "ASB-2026-06", "ASB-2026-07"],
+    "P2": [
+      "ASB-2026-08",
+      "ASB-2026-09",
+      "ASB-2026-10",
+      "ASB-2026-11",
+      "ASB-2026-12",
+      "ASB-2026-13",
+      "ASB-2026-14",
+      "ASB-2026-15",
+      "ASB-2026-16",
+      "ASB-2026-17",
+      "ASB-2026-18",
+      "ASB-2026-19",
+      "ASB-2026-20",
+      "ASB-2026-21"
+    ],
+    "P3": ["ASB-2026-22", "ASB-2026-23", "ASB-2026-24", "ASB-2026-25", "ASB-2026-26"],
+    "P4": ["ASB-2026-27", "ASB-2026-28"],
+    "refuted": ["REF-01", "REF-02", "REF-03", "REF-04", "REF-05"]
+  },
+  "limitations": [
+    "Ausência de hardware físico Tuya BLE D9 e dispositivo Android físico conectado via ADB durante a sessão (validado por inspeção estática conclusiva + testes unitários de protocolo).",
+    "Ausência de teste de estresse destrutivo de memória/tráfego contra o container de 192 MiB na VPS de produção ou API paga xAI (orçamento de memória demonstrado algebricamente sobre o código compilado).",
+    "Interação com MongoDB Atlas restrita a operações 100% somente-leitura."
+  ],
+  "deliverables": [
+    "docs/audit/2026-12-07/00_PROJECT_DISCOVERY.md",
+    "docs/audit/2026-12-07/01_AUDIT_PLAN.md",
+    "docs/audit/2026-12-07/02_AUDIT_COVERAGE.md",
+    "docs/audit/2026-12-07/03_AUDIT_FINDINGS.md",
+    "docs/audit/2026-12-07/04_VALIDATION_EVIDENCE.md",
+    "docs/audit/2026-12-07/05_ADVERSARIAL_REVIEW.md",
+    "docs/audit/2026-12-07/06_REMEDIATION_PLAN.md",
+    "docs/audit/2026-12-07/07_EXECUTIVE_SUMMARY.md",
+    "docs/audit/2026-12-07/findings.json",
+    "docs/audit/2026-12-07/audit_state.json"
+  ]
+}

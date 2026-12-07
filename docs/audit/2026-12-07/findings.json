@@ -1,0 +1,615 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": {
+    "name": "Asbuildo",
+    "version": "2.2.6",
+    "versionCode": 20206,
+    "commit": "271c35199fc00ffd93f09591467ed7f24d76104d",
+    "branch": "master"
+  },
+  "auditDate": "2026-12-07",
+  "summary": {
+    "totalDeduplicatedFindings": 28,
+    "totalRefutedHypotheses": 5,
+    "bySeverity": {
+      "P0": 1,
+      "P1": 6,
+      "P2": 14,
+      "P3": 5,
+      "P4": 2
+    },
+    "byConfidence": {
+      "Confirmado por reprodução": 13,
+      "Confirmado por evidência estática conclusiva": 15,
+      "Fortemente sustentado por evidências": 0,
+      "Hipótese pendente de validação": 0
+    }
+  },
+  "findings": [
+    {
+      "id": "ASB-2026-01",
+      "title": "Violação da invariante de congelamento (frozen), mutação livre de lista de corte/configurações pós-assinatura e split-brain do selo APROVADA PARA FABRICAÇÃO entre PDF, TXT e JSON",
+      "category": "Lógica Funcional, Regras de Negócio & Integridade de Dados",
+      "severity": "P0",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 0",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/sessionStages.js:89-96",
+        "js/domain/planningZones.js:603-681",
+        "js/domain/surveyProjects.js:410-426,588-719,1253",
+        "js/domain/surveyDocument.js:441-532",
+        "js/domain/sessionMerge.js:655-700",
+        "js/domain/validationEngine.js:972-1028",
+        "js/domain/export.js:1264-1315,1578,1947,2047-2055,2447,2864",
+        "js/app/shell/guideHandlers.js:763-1356",
+        "js/app/shell/reviewUi.js:154-226,1152-1350"
+      ],
+      "reproductionRefs": ["POC-DOM-02", "POC-DOM-03", "SPLIT-BRAIN MERGE"],
+      "rootCause": "Invalidação frozen depende de chamadas manuais por mutador, ausente em setSessionSettings e mutações cross-project; evaluatePublicationReadiness (PDF/JSON) não verifica review_changed_since_approval usado por evaluateFabricationReadiness (TXT).",
+      "recommendation": "Unificar evaluatePublicationReadiness com evaluateFabricationReadiness, invalidar todos os projetos congelados quando campos compartilhados (datum, workCondition, settings) mudarem e bloquear edição direta na UI sem reabertura explícita.",
+      "standards": ["ISO 9001:2015 §7.5.3", "CWE-345", "docs/CONTRATOS-OPERACIONAIS.md"]
+    },
+    {
+      "id": "ASB-2026-02",
+      "title": "Bypass de ASBUILDO_TAILSCALE_ALLOWED_USERS, ASBUILDO_TAILSCALE_HOST, X-Forwarded-For, Tailscale-Funnel-Request e ASBUILDO_SYNC_TOKEN via cookie asbuildo_ai_session quando ASBUILDO_ALLOW_LAN=1",
+      "category": "Segurança da Aplicação (Autenticação, Autorização & Fronteira HTTP)",
+      "severity": "P1",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 0",
+      "mandatoryFix": true,
+      "locations": [
+        "asbuildo-server/src/security.rs:414-488",
+        "asbuildo-server/src/routes/mod.rs:344-366",
+        "scripts/dev-server.mjs:760-874,2102-2120"
+      ],
+      "reproductionRefs": ["POC-B1-TAILSCALE-BYPASS"],
+      "rootCause": "Curto-circuito por has_valid_session_cookie em check_sync_access e check_ai_access antes de validar cabeçalhos de proxy/Funnel, restrições Tailscale e exigência de Bearer token em clientes não-loopback.",
+      "recommendation": "Bloquear proxy/Funnel antes de qualquer autenticação, impor ASBUILDO_TAILSCALE_ALLOWED_USERS sempre que configurado e restringir SyncAuthMode::Session exclusivamente a conexões socket loopback diretas.",
+      "standards": ["OWASP Top 10:2021 A01", "OWASP ASVS v4.0 V4.1", "CWE-287", "CWE-306"]
+    },
+    {
+      "id": "ASB-2026-03",
+      "title": "Exaustão de memória (OOM-Kill sob mem_limit: 192m) em MeasurementPhotoJobs (~193,3 MiB/worker), GET .../measurement-assets/:id sem semáforo (~101 MiB/req) e res.text() ilimitado em XaiClient::post_json",
+      "category": "Performance, Escalabilidade, Gerenciamento de Memória & Resiliência",
+      "severity": "P1",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 1",
+      "mandatoryFix": true,
+      "locations": [
+        "docker-compose.yml:11",
+        "asbuildo-server/src/photo_jobs.rs:34-35,834-890",
+        "asbuildo-server/src/services/xai.rs:145-190",
+        "asbuildo-server/src/db.rs:2158-2218",
+        "asbuildo-server/src/routes/sync.rs:483-538"
+      ],
+      "reproductionRefs": ["STATIC-MEM-BUDGET-192M"],
+      "rootCause": "Múltiplas cópias simultâneas em memória (Base64 dataUrl + payload JSON String + bytes HTTP + serde_json::Value DOM + chunks) multiplicam imagem de 16 MiB por ~12x dentro de container limitado a 192 MiB.",
+      "recommendation": "Impor limite de leitura em streaming em XaiClient, decodificar b64_json sem árvore serde_json::Value completa, usar MAX_CONCURRENT_JOBS = 1 (ou elevar mem_limit para 384m) e aplicar semáforo/streaming binário no download de assets.",
+      "standards": ["OWASP API4:2023", "CWE-400", "CWE-770"]
+    },
+    {
+      "id": "ASB-2026-04",
+      "title": "Uso de reading1 de medida reprovada (needsRecollect: true) em evaluatePlumbContext e subestimação não-conservadora de plumbLossMm (recordedMm vs maxMagnitudeMm) em computeFocusedRigidBody",
+      "category": "Lógica Funcional, Metrologia & Geometria",
+      "severity": "P1",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 0",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/validationEngine.js:443-490",
+        "js/domain/rigidBody.js:179-196"
+      ],
+      "reproductionRefs": ["POC-DOM-05"],
+      "rootCause": "Fallback entry?.reading1 sem verificar needsRecollect em evaluatePlumbContext e leitura de plumbCtx.recordedMm em vez de plumbCtx.maxMagnitudeMm em computeFocusedRigidBody.",
+      "recommendation": "Retornar hasMeasure: false quando entry.needsRecollect === true e usar plumbCtx.maxMagnitudeMm para calcular plumbLossMm.",
+      "standards": ["docs/METODOLOGIA-E-FONTES.md", "ABNT NBR 15575"]
+    },
+    {
+      "id": "ASB-2026-05",
+      "title": "Auto-sync em conflito 409 VERSION_CONFLICT busca sessão remota sem ?includePhoto=1, apagando measures[*].attachments locais e omitindo mídias remotas após avançar acceptSyncBase",
+      "category": "Sincronização Multi-Dispositivo, Concorrência & Integridade de Dados",
+      "severity": "P1",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 1",
+      "mandatoryFix": true,
+      "locations": [
+        "js/app/controllers/libraryController.js:1165,1274-1315,1553",
+        "js/domain/sessionSync.js:765-777",
+        "js/domain/sessionMerge.js:495-531"
+      ],
+      "reproductionRefs": ["STATIC-SYNC-409-PHOTO"],
+      "rootCause": "fetchRemoteSession é chamado com includePhoto = false durante o tratamento de 409 no auto-sync, e acceptSyncBase grava baseRevision antes do PUT reconciliado.",
+      "recommendation": "Buscar a sessão remota com includePhoto: true ao tratar 409 VERSION_CONFLICT (ou reidratar anexos locais) e só executar acceptSyncBase após confirmação 200 OK do PUT.",
+      "standards": ["docs/D-S5-SYNC-LAN.md", "CWE-662"]
+    },
+    {
+      "id": "ASB-2026-06",
+      "title": "Ressurreição de medidas inteiras excluídas (proSequence, ceilingPanels, medidas descartadas) em merge_preserved_session_media / mergeStoredSessionMedia quando possuíam anexo fotográfico",
+      "category": "Persistência, Sincronização & Integridade de Dados",
+      "severity": "P1",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 1",
+      "mandatoryFix": true,
+      "locations": [
+        "crates/asbuildo-core/src/session.rs:250-291",
+        "js/domain/sessionFile.js:186-205",
+        "asbuildo-server/src/db.rs:1487-1495",
+        "asbuildo-server/src/disk_store.rs:584-592"
+      ],
+      "reproductionRefs": ["POC-SYNC-05"],
+      "rootCause": "Quando incoming.measures não contém uma chave presente em previous.measures que possuía attachments, o merge clona o objeto MeasureEntry antigo inteiro de volta para incoming.measures.",
+      "recommendation": "Preservar attachments anteriores somente para measureId que continuem existindo em incoming.measures (em Rust e JS).",
+      "standards": ["docs/MODELO-DADOS-MONGODB.md", "CWE-459"]
+    },
+    {
+      "id": "ASB-2026-07",
+      "title": "Ressurreição pós-wipe de fotos, syncBases, IndexedDB e tombstones por ausência de wipe_generation em NativeLocalStore, escritas void fora da fila serial e prepareLegacyMedia antes de isWiped()",
+      "category": "Segurança, Privacidade, Gerenciamento de Estado & Clientes Nativos",
+      "severity": "P1",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 1",
+      "mandatoryFix": true,
+      "locations": [
+        "src-tauri/src/local_store.rs:265-532",
+        "js/app/adapters/tauriNativeBridge.js:356-481",
+        "js/app/adapters/mediaStoreIdb.js:178-221",
+        "js/app/controllers/libraryController.js:368-393",
+        "js/app/shell/privacyHandlers.js:76-123",
+        "js/app/state.js:126-143,273-280"
+      ],
+      "reproductionRefs": ["STATIC-WIPE-RACE"],
+      "rootCause": "Operações assíncronas em voo (spawn_blocking Tauri, prepareLegacyMedia, persistRemoteTombstones e beforeunload -> flushPersistence) não são canceladas nem invalidadas por contador de geração durante wipeAllLocalData.",
+      "recommendation": "Introduzir AtomicU64 wipe_generation em NativeLocalStore, checar isWiped() no topo de prepareLegacyMedia, enfileirar persistRemoteTombstones e desarmar flushPersistence/beforeunload após wipe.",
+      "standards": ["LGPD Art. 16/18", "OWASP MASVS-STORAGE-2", "CWE-362", "CWE-212"]
+    },
+    {
+      "id": "ASB-2026-08",
+      "title": "Stored HTML/CSS Injection e DOM Clobbering via nome de projeto focado não escapado (wallLabel) em renderWallPlumbPanelDom",
+      "category": "Segurança da Aplicação (Frontend / CWE-79)",
+      "severity": "P2",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": ["js/ui/reviewView.js:243-245,281"],
+      "reproductionRefs": ["POC-FE-01"],
+      "rootCause": "activeSurveyProject(session).name é interpolado diretamente em innerHTML sem escapeHtml(...) (execução de JS inline mitigada pela CSP script-src 'self').",
+      "recommendation": "Aplicar escapeHtml(...) sobre activeSurveyProject(session).name em renderWallPlumbPanelDom.",
+      "standards": ["OWASP Top 10:2021 A03", "CWE-79"]
+    },
+    {
+      "id": "ASB-2026-09",
+      "title": "Exfiltração de ASBUILDO_SYNC_TOKEN ao trocar serverUrl nativo antes de validar /api/health e exposição do token em claro no IPC asbuildo_get_native_config",
+      "category": "Segurança de Clientes Nativos (Tauri) & Gerenciamento de Segredos",
+      "severity": "P2",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "src-tauri/src/local_store.rs:206-263",
+        "src-tauri/src/http_bridge.rs:146-178",
+        "src-tauri/src/lib.rs:265-286",
+        "js/app/adapters/tauriNativeBridge.js:343-354,539-577"
+      ],
+      "reproductionRefs": ["STATIC-TAURI-TOKEN-EXFIL"],
+      "rootCause": "set_config permite alterar serverUrl preservando sync_token antigo e envia Authorization: Bearer na primeira requisição; get_config retorna syncToken em texto plano ao JS.",
+      "recommendation": "Sondar GET /api/health sem Authorization ao alterar Origin de serverUrl (exigindo reconfirmação do token) e retornar apenas hasSyncToken booleano em asbuildo_get_native_config.",
+      "standards": ["OWASP MASVS-STORAGE-1", "MASVS-NETWORK-1", "CWE-200", "CWE-522"]
+    },
+    {
+      "id": "ASB-2026-10",
+      "title": "Canal OTA Windows (.exe) sem assinatura criptográfica assimétrica (Authenticode ou Ed25519 pinada), validando apenas SHA-256 servido pela mesma origem",
+      "category": "Segurança de Cadeia de Suprimentos (Supply Chain) & Atualização OTA",
+      "severity": "P2",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "src-tauri/src/lib.rs:300-379",
+        "scripts/build-windows.ps1:250-310",
+        "asbuildo-server/src/routes/mod.rs:582-698"
+      ],
+      "reproductionRefs": ["STATIC-WIN-OTA-UNSIGNED"],
+      "rootCause": "Diferentemente do OTA Android (que valida certificado X.509 do APK), asbuildo_self_update_windows confia apenas no SHA-256 retornado em /api/exe/info.",
+      "recommendation": "Assinar o manifesto/binário Windows com chave privada Ed25519 offline e verificar com chave pública embutida em src-tauri antes de executar cmd.exe /C move (além de WinVerifyTrust opcional).",
+      "standards": ["CWE-494", "OWASP Top 10:2021 A08", "SLSA"]
+    },
+    {
+      "id": "ASB-2026-11",
+      "title": "Regressão criptográfica pós-handshake (0x04 + replay DeviceInfo zero-knowledge) em TuyaBleSession e scanner BLE priorizando vizinho Tuya com sobrescrita prematura do MAC salvo no Android",
+      "category": "Segurança de Hardware/Rádio BLE GATT & Confiabilidade de Captura",
+      "severity": "P2",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "src-tauri/src/tuya_crypto.rs:193-260",
+        "src-tauri/src/ble_engine.rs:280-335,519-560",
+        "src-tauri/gen/android/app/src/main/java/com/asbuildo/field/AsbuildoAndroidBridge.kt:329-380"
+      ],
+      "reproductionRefs": ["STATIC-BLE-CRYPTO-DOWNGRADE"],
+      "rootCause": "Ausência de guarda monotônica security_flag == 0x05 após PairResp, aceitação de DeviceInfoResp (0x0000) repetido pós-pair, ordenação has_tuya antes de name_hint e gravação de bleDeviceId antes do handshake.",
+      "recommendation": "Rejeitar frames != 0x05 e DeviceInfoResp duplicado após paired = true, priorizar MAC pinado/name_hint e salvar bleDeviceId apenas após PairResp válido.",
+      "standards": ["CWE-306", "CWE-757"]
+    },
+    {
+      "id": "ASB-2026-12",
+      "title": "Fila MeasurementPhotoJobs: ausência de /ack e cota global de disco (24h), vazamento permanente de .result em sweep_expired_batch, split-brain Disco-Mongo rebaixando ready para outcome_unknown e ressurreição pós-purge_session",
+      "category": "Resiliência, Processamento Assíncrono & Consistência Distribuída",
+      "severity": "P2",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "asbuildo-server/src/photo_jobs.rs:33-38,243-295,620-690,895-995",
+        "asbuildo-server/src/routes/ai.rs:230-316",
+        "docs/architecture.md:93-94"
+      ],
+      "reproductionRefs": ["STATIC-PHOTO-JOBS-LIFECYCLE"],
+      "rootCause": "sweep_expired_batch remove apenas .json/.img esquecendo .result; ausência de cota total em disco e de rota /ack; falha de escrita local após commit Mongo marca outcome_unknown; worker não checa sessionTombstones antes de gravar asset.",
+      "recommendation": "Remover .result em sweep_expired_batch, impor cota global em disco, implementar POST .../ack, reconciliar com ativo já salvo no Mongo e abortar persistência se sessão estiver em sessionTombstones.",
+      "standards": ["CWE-404", "CWE-459", "docs/architecture.md"]
+    },
+    {
+      "id": "ASB-2026-13",
+      "title": "split_session_for_mongo descarta generation e resultHash de clarifiedPhotos, zerando clarifiedPhotos: [] em leituras sem foto e cegando asbuildo-server --audit-mongo para missing_media real",
+      "category": "Banco de Dados (MongoDB), Modelagem Documental & Integridade de Dados",
+      "severity": "P2",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "asbuildo-server/src/mongo_docs.rs:166-180,260-310",
+        "scripts/mongo-documents.mjs:159-175",
+        "crates/asbuildo-core/src/session.rs:344-392",
+        "js/domain/photo.js:567-600",
+        "asbuildo-server/src/db.rs:885-905"
+      ],
+      "reproductionRefs": ["DB-SYNC-04 CLARIFIED", "ATLAS-READONLY-AUDIT-DIFF"],
+      "rootCause": "extract_photo_list copia apenas 5 chaves dos stubs de clarifiedPhotos, omitindo generation e resultHash exigidos por hydrate_session.",
+      "recommendation": "Preservar generation e resultHash nos stubs de clarifiedPhotos em Rust e Node e auditar os descritores brutos de session_doc.body antes de hydrate_session em db.rs:audit_mongo.",
+      "standards": ["docs/adr/0003-hybrid-deterministic-and-llm-diagnostics.md", "docs/CONTRATOS-OPERACIONAIS.md"]
+    },
+    {
+      "id": "ASB-2026-14",
+      "title": "Órfãos permanentes measurementOriginal/measurementImagine sob mediaSyncMode: merge, falha EXIT=1 em --audit-mongo pós-auto-sync padrão e erro E11000 (HTTP 500) ao mudar kind do mesmo assetId",
+      "category": "Banco de Dados (MongoDB) & Persistência de Mídia",
+      "severity": "P2",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "crates/asbuildo-core/src/session.rs:106-119",
+        "js/domain/sessionFile.js:40-54",
+        "asbuildo-server/src/db.rs:905-930,1465-1531,2066-2142",
+        "scripts/audit-mongo.mjs:289-330",
+        "docs/runbook.md:43,77-83"
+      ],
+      "reproductionRefs": ["ATLAS-READONLY-AUDIT-EXIT1"],
+      "rootCause": "normalize_deleted_media ignora measurementOriginal/measurementImagine; put_measurement_asset_tx filtra por _id com kind enquanto índice único é (sessionId, assetId); --audit-mongo trata measurement_asset_pending normal como erro fatal.",
+      "recommendation": "Aceitar tombstones para measurementOriginal/measurementImagine, checar (sessionId, assetId) retornando 409 em conflito de kind e classificar measurement_asset_pending como warning informativo em --audit-mongo.",
+      "standards": ["docs/MODELO-DADOS-MONGODB.md", "docs/runbook.md", "CWE-459"]
+    },
+    {
+      "id": "ASB-2026-15",
+      "title": "reconcileSessionRevision descarta edições locais em ceilingPanels e proSequence concorrente, usa LWW bruto em docRevisionState e trava sync permanentemente com erro falso quando união de fotos > 5",
+      "category": "Sincronização Multi-Dispositivo & Merge 3-Vias",
+      "severity": "P2",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/sessionReconciliation.js:38,131-160",
+        "js/domain/sessionMerge.js:655-700",
+        "js/domain/spatialLayout.js:437-443",
+        "js/domain/surveyProjects.js:1350-1377",
+        "js/domain/evidencePhotoMerge.js:109-112",
+        "js/app/controllers/libraryController.js:1186,1572"
+      ],
+      "reproductionRefs": ["DB-SYNC-06 CEILING"],
+      "rootCause": "ceilingPanels sem reconcileEntityListById, proSequence e SurveyProject sem merge granular contra base e catch genérico em libraryController tratando erro de limite de fotos como falha de rede Tailscale.",
+      "recommendation": "Aplicar reconciliação 3-vias por ID/campo em ceilingPanels, proSequence e SurveyProject e tratar PHOTO_LIMIT_CONFLICT explicitamente na UI.",
+      "standards": ["docs/D-S5-SYNC-LAN.md", "docs/CONTRATOS-OPERACIONAIS.md"]
+    },
+    {
+      "id": "ASB-2026-16",
+      "title": "Ping-pong entry.safeMm entre Rust (MAX para obstáculos e sinal preservado) e JS (Math.min incondicional), estampando cota não-conservadora em fotos (valueKind: safe) e banner do guia",
+      "category": "Metrologia, Paridade Rust-JS & Integridade de Exportação Visual",
+      "severity": "P2",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/sessionMeasures.js:823,1527-1533",
+        "js/domain/audit.js:547,588-620",
+        "js/domain/export.js:183",
+        "js/domain/photoDimensions.js:77",
+        "js/app/shell/guideHandlers.js:1018",
+        "crates/asbuildo-core/src/session.rs:995-1023,1624-1661"
+      ],
+      "reproductionRefs": ["POC-DOM-04"],
+      "rootCause": "photoDimensions.js e guideHandlers.js leem entry.safeMm bruto (MIN no JS) em vez de effectiveSafeMm, enquanto Rust grava MAX diretamente em entry.safeMm com lista parcial de obstáculos.",
+      "recommendation": "Usar effectiveSafeMm em photoDimensions.js e guideHandlers.js e unificar a definição canônica e tabela de obstáculos entre js/domain e crates/asbuildo-core.",
+      "standards": ["docs/METODOLOGIA-E-FONTES.md"]
+    },
+    {
+      "id": "ASB-2026-17",
+      "title": "Classificação invertida de geometricRole (clearance/other em vez de obstacle_extent/position) e subestimação de mm/m em listWallPlumbResults e rodapés Pro",
+      "category": "Metrologia, Geometria 3D & Regras de Negócio",
+      "severity": "P2",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/validationEngine.js:188-242",
+        "js/domain/wallPosition.js:9-21",
+        "js/domain/sinkAssembly.js:777-796,878",
+        "js/domain/proSequence.js:798-805",
+        "js/domain/audit.js:1265-1285",
+        "js/domain/plumb.js:118-135"
+      ],
+      "reproductionRefs": ["STATIC-GEOMETRIC-ROLE-DRIFT"],
+      "rootCause": "Regexes desatualizadas em measureGeometricRole (drain_point vs drain/gas_valve/water_valve/water_tap, ordem de _position_[xyz]), bracket como other em sinkAssembly e uso de asBuiltMm em listWallPlumbResults e listProWallBaseboards.",
+      "recommendation": "Corrigir precedência e cobertura de measureGeometricRole, usar maxMm em caixas 3D de pia e rodapés Pro, e calcular mm/m com maxMagnitudeMm em listWallPlumbResults e evaluatePlumbPublication.",
+      "standards": ["docs/METODOLOGIA-E-FONTES.md", "ABNT NBR 15575"]
+    },
+    {
+      "id": "ASB-2026-18",
+      "title": "Corrupção de caracteres (Mojibake) no exportador DXF R12 (exportDxfR12): bytes UTF-8 e glifos não-CP1252 (Δ, —, →, acentos) emitidos sob $ACADVER = AC1009 e $DWGCODEPAGE = ANSI_1252",
+      "category": "Exportações Técnicas CAD/BIM & Interoperabilidade",
+      "severity": "P2",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/export.js:2093-2110,2169,2184,2213,2229-2235",
+        "js/domain/surveyZip.js:49",
+        "js/app/shell/reviewUi.js:442,534"
+      ],
+      "reproductionRefs": ["POC-EXP-10"],
+      "rootCause": "Cabeçalho AutoCAD R12 declara ANSI_1252 enquanto o arquivo é serializado em UTF-8 contendo glifos fora de Windows-1252 (Δ, →) e acentos multibyte.",
+      "recommendation": "Substituir Δ por Delta, — por -, → por -> e normalizar/codificar os textos de exportDxfR12 de forma compatível com R12 ANSI_1252/ASCII.",
+      "standards": ["Autodesk AutoCAD R12 DXF Reference"]
+    },
+    {
+      "id": "ASB-2026-19",
+      "title": "Divergências de hidratação e biblioteca entre Rust e JS (project_has_evidence, completionSignature, migração target_<proj>_<field>, omissão de locationKind/archived e serverRevision no store Node)",
+      "category": "Arquitetura Cross-Runtime & Paridade Funcional Rust-JS",
+      "severity": "P2",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "crates/asbuildo-core/src/session.rs:641-656,737-825,922,985-1064,1512-1611",
+        "asbuildo-server/src/mongo_docs.rs:612-701",
+        "js/domain/surveyProjects.js:176-218,449-475,530-562,918",
+        "scripts/sync-store.mjs:467-472"
+      ],
+      "reproductionRefs": ["STATIC-RUST-JS-PARITY"],
+      "rootCause": "Port incompleto das regras de ciclo de vida de SurveyProject e projeção de biblioteca em crates/asbuildo-core e mongo_docs.rs.",
+      "recommendation": "Portar projectHasEvidence completo, completionSignature, preservação de later, migração target_<proj>_<field>, campos locationKind/archived na biblioteca e serverRevision em sync-store.mjs.",
+      "standards": ["docs/CONTRATOS-OPERACIONAIS.md"]
+    },
+    {
+      "id": "ASB-2026-20",
+      "title": "scripts/build-vps-package.py desativa silenciosamente a verificação de commit do binário musl quando a árvore Git está suja (contradizendo docs/runbook.md:9) e asbuildo-server/build.rs não rastreia asbuildo-core",
+      "category": "Build, Deploy, CI/CD & Proveniência de Artefatos",
+      "severity": "P2",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "scripts/build-vps-package.py:23-43,91-96,113-120",
+        "asbuildo-server/build.rs:6-11,29-43",
+        "docs/runbook.md:9"
+      ],
+      "reproductionRefs": ["POC-VPS-DIRTY-BYPASS"],
+      "rootCause": "_git_clean_commit retorna string vazia quando git status --porcelain não é vazio, fazendo if expected_commit pular a validação do carimbo ELF em vez de abortar.",
+      "recommendation": "Abortar por padrão quando a worktree estiver suja em build-vps-package.py e adicionar rerun-if-changed para ../crates/asbuildo-core e .git/index em asbuildo-server/build.rs.",
+      "standards": ["docs/runbook.md", "AGENTS.md §5.2", "SLSA Build Provenance"]
+    },
+    {
+      "id": "ASB-2026-21",
+      "title": "Redistribuição estática de assets/vendor/heic-to.js (2,99 MB, LGPL-3.0) em binários proprietários (LICENSE All Rights Reserved .exe/.apk) sem conformidade §4 e download eager de 3 MB no precache PWA",
+      "category": "Conformidade Legal / Supply Chain & Performance de Rede PWA",
+      "severity": "P2",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 2",
+      "mandatoryFix": true,
+      "locations": [
+        "LICENSE:1-11",
+        "assets/vendor/heic-to.js",
+        "assets/vendor/heic-to.LICENSE:1-165",
+        "scripts/build-pwa.mjs:154-158",
+        "sw-precache.js",
+        "scripts/stage-tauri-dist.mjs:7"
+      ],
+      "reproductionRefs": ["STATIC-LGPL-PRECACHE"],
+      "rootCause": "Embutimento estático de libheif (LGPL-3.0) nos binários fechados .exe/.apk sem texto base GPL-3.0, aviso na UI/docs, oferta de fonte ou mecanismo de relink (§4), e inclusão eager em PRECACHE_URLS.",
+      "recommendation": "Usar decodificação HEIC nativa do SO nos binários nativos (ou cumprir integralmente LGPL-3.0 §4 com módulo externo substituível + GPL-3.0 + THIRD_PARTY_NOTICES) e mover heic-to.js para cache lazy no sw.js.",
+      "standards": ["GNU LGPL v3.0 §4"]
+    },
+    {
+      "id": "ASB-2026-22",
+      "title": "Endurecimento de defesa em profundidade (IA, rede, rate-limit e privacidade EXIF): escape XML em /api/ai/diagnostics, erro upstream, bypass octal/hex/FQDN em XAI_BASE_URL, fail-open não-UTF8, RateLimiter único, parser EXIF fail-open em importação e bloqueio global Funnel",
+      "category": "Segurança da Aplicação (Defesa em Profundidade) & Integração IA",
+      "severity": "P3",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 3",
+      "mandatoryFix": true,
+      "locations": [
+        "asbuildo-server/src/routes/ai.rs:185,318-335",
+        "asbuildo-server/src/services/xai.rs:194-203,559,645-648",
+        "crates/asbuildo-core/src/ai.rs:239-315",
+        "js/domain/aiConfig.js:33-70",
+        "asbuildo-server/src/security.rs:185-187,493-499",
+        "asbuildo-server/src/routes/mod.rs:245-253,384-400",
+        "crates/asbuildo-core/src/media.rs:195-332",
+        "js/domain/photo.js:21-218,465-466",
+        "asbuildo-server/src/photo_jobs.rs:835"
+      ],
+      "reproductionRefs": ["POC-SEC-FQDN"],
+      "rootCause": "Validações sintáticas parciais e modos fail-open pontuais em parsers defensivos secundários.",
+      "recommendation": "Escapar </ no JSON enviado ao LLM, sanitizar erro upstream, normalizar trailing-dot/IP octal-hex, falhar fechado em Host ausente/cabeçalhos não-UTF8/PNG truncado, separar RateLimiter e bloquear Funnel globalmente.",
+      "standards": ["OWASP ASVS v4.0", "CWE-116", "CWE-200", "CWE-636", "CWE-918"]
+    },
+    {
+      "id": "ASB-2026-23",
+      "title": "Defeitos algorítmicos secundários em geometria e exportação: desconto de clearanceMm na profundidade em cutList.js, condicionamento e sinal +Y em analyzeFlatnessGrid vs fitReferencePlane, routeIsCounterClockwise em 1 parede, rodapé # em medidas.csv e normalizeDesignMm (1e-3)",
+      "category": "Lógica Funcional, Geometria & Exportações",
+      "severity": "P3",
+      "confidence": "Confirmado por reprodução",
+      "wave": "Onda 3",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/cutList.js:225-228,275-279",
+        "js/domain/geometricIntelligence.js:305-327,378,423-458",
+        "js/domain/openingControl.js:202-284",
+        "js/domain/wallFrame.js:41-61",
+        "js/domain/export.js:984,1120-1126",
+        "js/domain/designCompare.js:34-38"
+      ],
+      "reproductionRefs": ["POC-DOM-06", "MONGO-ATLAS-READONLY-VALIDATOR"],
+      "rootCause": "Passagem de profundidade d em slots com desconto de folga em pushPiece, matriz normal 3x3 não escalonada, área 0 em 1 parede, rodapé não-RFC4180 em CSV e arredondamento 1e-3 em normalizeDesignMm.",
+      "recommendation": "Preservar profundidade d sem desconto de clearanceMm, adimensionalizar matriz 3x3 com guarda de colinearidade, tratar 1 parede via turnDirection, formatar CSV estrito RFC 4180 e arredondar normalizeDesignMm para 0,1 mm.",
+      "standards": ["RFC 4180"]
+    },
+    {
+      "id": "ASB-2026-24",
+      "title": "Débitos operacionais, escalabilidade MongoDB, paridade dev-server.mjs, CI Android Kotlin e dependência dev: Dockerfile HOST=0.0.0.0, limite >200 cômodos, retenção Mongo sem poda, DiskStore::ping_ready sob mutex, PORT=5173 em .bat, falta de job Kotlin no CI e minimatch Low",
+      "category": "Operações, Infraestrutura, Banco de Dados, CI/CD & Dependências",
+      "severity": "P3",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 3",
+      "mandatoryFix": true,
+      "locations": [
+        "Dockerfile:55,73",
+        "asbuildo-server/src/mongo_docs.rs:762-768",
+        "asbuildo-server/src/db.rs:779-1094,1228-1237,1633-1677",
+        "asbuildo-server/src/disk_store.rs:924-936",
+        "scripts/dev-server.mjs:424-459,1125-1446,1618-1620,1796-1802,1981-1989",
+        "js/domain/xaiClient.js:458-472",
+        "start-asbuildo.bat:6,42,97",
+        ".github/workflows/ci.yml:510-541",
+        "package-lock.json"
+      ],
+      "reproductionRefs": ["NPM-AUDIT-GHSA-3924-r96c-gp9w"],
+      "rootCause": "Lacunas operacionais fora do caminho padrão docker-compose + obras pequenas e ausência de job Gradle no GitHub Actions.",
+      "recommendation": "Usar ENV HOST=127.0.0.1 no Dockerfile, podar snapshots >40 no Mongo, corrigir roomCount >200, desacoplar ping_ready do mutex de escrita, adicionar redirect: error em xaiClient.js, compilar Kotlin no CI e atualizar minimatch.",
+      "standards": ["CIS Docker Benchmark", "GHSA-3924-r96c-gp9w"]
+    },
+    {
+      "id": "ASB-2026-25",
+      "title": "Erosão de fronteiras arquiteturais (3 ciclos ESM em js/domain/ e acesso DOM/WebAudio em fieldPrefs.js com browserGlobals no ESLint) e pontos cegos estruturais na suíte de testes e cobertura c8",
+      "category": "Arquitetura Estrutural & Qualidade da Suíte de Testes (QA)",
+      "severity": "P3",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 3",
+      "mandatoryFix": true,
+      "locations": [
+        "js/domain/**",
+        "js/domain/fieldPrefs.js:20,165-220,311-365",
+        "eslint.config.js:121-128",
+        "js/ui/photoAnnotator.js:1-145",
+        "test/adversarial-audit-2026-12-04.test.js:67-160",
+        "scripts/coverage-gate.mjs:223",
+        "scripts/pack-audit-bundle.mjs:46-91"
+      ],
+      "reproductionRefs": ["TARJAN-SCC-GRAPH", "C8-SCOPE-ANALYSIS"],
+      "rootCause": "Imports cruzados formando 3 SCCs (12, 3 e 2 módulos), browserGlobals liberado para js/domain no ESLint e c8 restrito a js/domain/**.",
+      "recommendation": "Quebrar os 3 SCCs com gate acíclico no probe, mover efeitos DOM de fieldPrefs.js para adapter, remover browserGlobals de js/domain no ESLint e ampliar c8 + contratos HTTP Rust + pack-audit-bundle.",
+      "standards": ["docs/adr/0001-vanilla-es-modules-layered-domain-ui-app.md"]
+    },
+    {
+      "id": "ASB-2026-26",
+      "title": "Endurecimento da camada nativa Tauri/BLE: fallback app_local_data_dir() em asbuildo_export_file, imposição Rust de CSP em asbuildo_open_report_window, frame ReceiveTimeDp < 13B em ble_engine.rs e waitForMeasure no adaptador desktop",
+      "category": "Segurança & Confiabilidade de Clientes Nativos (Tauri / BLE)",
+      "severity": "P3",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 3",
+      "mandatoryFix": true,
+      "locations": [
+        "src-tauri/src/lib.rs:382-437",
+        "src-tauri/src/ble_engine.rs:547-553",
+        "js/app/adapters/tauriNativeBridge.js:951-987"
+      ],
+      "reproductionRefs": ["STATIC-TAURI-DEFENSE-DEPTH"],
+      "rootCause": "Caminhos multiplataforma secundários sem subpasta exports/, sem injeção Rust de CSP, fallback em frame 0x8003 truncado e nome de método readSingleMeasure.",
+      "recommendation": "Gravar fallback em exports/ bloqueando dotfiles, injetar CSP em asbuildo_open_report_window, descartar 0x8003 < 13 bytes e expor waitForMeasure com cancelamento em desconexão.",
+      "standards": ["Tauri v2 Security Best Practices"]
+    },
+    {
+      "id": "ASB-2026-27",
+      "title": "Divergências documentais pontuais entre docs/ e a implementação v2.2.6 (3 índices omitidos em MODELO-DADOS-MONGODB.md, 5 vs 9 coleções em D-S5-SYNC-LAN.md, rota /ack em architecture.md)",
+      "category": "Documentação Técnica & Rastreabilidade Arquitetural",
+      "severity": "P4",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 4",
+      "mandatoryFix": false,
+      "locations": [
+        "docs/MODELO-DADOS-MONGODB.md:3,11-21",
+        "docs/D-S5-SYNC-LAN.md:78",
+        "docs/architecture.md:1,93-94,146"
+      ],
+      "reproductionRefs": ["DOC-CODE-CROSSCHECK"],
+      "rootCause": "Evolução do schema MongoDB DDL v5 -> v7 sem atualização sincronizada de todas as tabelas documentais.",
+      "recommendation": "Atualizar índices, contagem de 9 coleções e diagrama de /ack na documentação técnica.",
+      "standards": ["AGENTS.md §5.1"]
+    },
+    {
+      "id": "ASB-2026-28",
+      "title": "Oportunidades de higiene técnica e manutenibilidade: guarda de caminhos/ZIP32 em buildSurveyZip, unlink(journalPath) em sync-store.mjs, convergência dos dois Cargo.lock (24 crates), pinagem de requirements.txt, rotação de session_token, .dockerignore e índice snapshots_savedAt",
+      "category": "Manutenibilidade, Higiene de Código & Operação",
+      "severity": "P4",
+      "confidence": "Confirmado por evidência estática conclusiva",
+      "wave": "Onda 4",
+      "mandatoryFix": false,
+      "locations": [
+        "js/domain/surveyZip.js:48-83",
+        "scripts/sync-store.mjs:475,515",
+        "Cargo.lock",
+        "src-tauri/Cargo.lock",
+        "tools/tuya-recon/requirements.txt",
+        ".dockerignore",
+        "asbuildo-server/src/routes/mod.rs:44,91-94",
+        "asbuildo-server/src/mongo_docs.rs:1244-1251"
+      ],
+      "reproductionRefs": ["LOCKFILE-DRIFT-ANALYSIS"],
+      "rootCause": "Workspaces Cargo separados e utilitários auxiliares escritos para uso interno controlado.",
+      "recommendation": "Adicionar tools/tuya-recon/{.env,tinytuya.json,ty_*} ao .dockerignore, validar limites ZIP32 em surveyZip.js, propagar erro de unlink em sync-store.mjs, alinhar Cargo.lock e rotacionar session_token.",
+      "standards": ["PKWARE APPNOTE.TXT", "Docker Build Security Best Practices"]
+    }
+  ],
+  "refutedHypotheses": [
+    {
+      "id": "REF-01",
+      "hypothesis": "Rejeição de décimos de milímetro IEEE-754 (0.3, 2450.1, 2450.7) por $jsonSchema multipleOf: 0.1 no MongoDB Atlas",
+      "verdict": "Refutado",
+      "evidence": "Agregação somente-leitura ($documents -> $match: VALIDATORS.sessions) no MongoDB Atlas aceitou 0.3 e 2450.7 e rejeitou controles 1002.37 e designMm: 1000.25."
+    },
+    {
+      "id": "REF-02",
+      "hypothesis": "Timing attack em constant_time_eq_str ou despejo de buckets ativos no RateLimiter",
+      "verdict": "Refutado",
+      "evidence": "security.rs:344-412 aplica Sha256::digest fixo de 32 bytes com XOR bitwise sem early-return; RateLimiter remove apenas janelas expiradas (>=60s) e falha fechado em 2048."
+    },
+    {
+      "id": "REF-03",
+      "hypothesis": "SSRF via redirect cross-origin ou envio de token em HTTP texto claro fora de loopback no NativeHttpBridge",
+      "verdict": "Refutado",
+      "evidence": "http_bridge.rs:96-123 bloqueia qualquer redirect que altere (scheme, host, port) e validate_server_url exige https:// fora de loopback."
+    },
+    {
+      "id": "REF-04",
+      "hypothesis": "Instalação de APK OTA sem validação de assinatura ou escrita arbitrária via @JavascriptInterface no Android",
+      "verdict": "Refutado",
+      "evidence": "AsbuildoAndroidBridge.kt valida origem tauri.localhost, recalcula SHA-256 e compara certificado X.509 do APK contra o app instalado e expectedSignerSha256."
+    },
+    {
+      "id": "REF-05",
+      "hypothesis": "Exposição acidental pelo volume tools/tuya-recon:ro, injeção de seção DXF via quebra de linha ou Stored XSS no Relatório HTML Ilustrado",
+      "verdict": "Refutado",
+      "evidence": "Mount :ro alimenta intencionalmente /api/sync/tuya-ble-credentials (loopback + não-Session); dxfText remove [\\r\\n\\t\\x00-\\x1f]; buildIllustratedReportHtml escapa HTML, valida magic bytes e injeta CSP default-src 'none'."
+    }
+  ]
+}

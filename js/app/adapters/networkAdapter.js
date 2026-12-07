@@ -3,6 +3,7 @@ import { sessionForPhotoSync } from '../../domain/photoManagement.js';
 import { hasMeasurementData } from '../../domain/measurementPhotos.js';
 import { getDefaultMeasurementMediaAdapter } from './measurementMediaAdapter.js';
 import { reconcileSessionRevision } from '../../domain/sessionReconciliation.js';
+import { buildSessionFile } from '../../domain/sessionFile.js';
 import { createMeasurementPhotoTransfer } from './measurementPhotoTransfer.js';
 import { checkSessionDeletionState, loadDeletedSessionIds } from '../../domain/sessionSync.js';
 /**
@@ -368,7 +369,7 @@ export function createNetworkAdapter(deps = {}) {
     /**
      * @param {string} id
      * @param {Record<string, any>} body
-     * @param {{ token: string, includePhoto?: boolean }} opts
+     * @param {{ token: string, includePhoto?: boolean, localSession?: any }} opts
      * @returns {Promise<Response>}
      */
     putSyncSession: async (id, body, opts) => {
@@ -383,6 +384,9 @@ export function createNetworkAdapter(deps = {}) {
           }),
           { status: 410, headers: { 'Content-Type': 'application/json' } }
         );
+      const fullLocalSession = opts?.localSession
+        ? globalThis.structuredClone(opts.localSession)
+        : globalThis.structuredClone(body.session);
       body = globalThis.structuredClone(body);
       const includePhoto = opts?.includePhoto === true;
       const modern = hasMeasurementData(body.session);
@@ -423,7 +427,7 @@ export function createNetworkAdapter(deps = {}) {
           const remote = await withSessionCookieRefresh(
             () =>
               fetchWithTimeout(
-                `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
+                `/api/sync/sessions/${encodeURIComponent(id)}?includePhoto=1`,
                 {
                   credentials: 'same-origin',
                   cache: 'no-store',
@@ -450,7 +454,7 @@ export function createNetworkAdapter(deps = {}) {
               'surveyProjects',
             ].some(
               (field) =>
-                JSON.stringify(body.session[field]) !== JSON.stringify(received.session[field])
+                JSON.stringify(fullLocalSession[field]) !== JSON.stringify(received.session[field])
             )
           )
             return new Response(
@@ -462,17 +466,23 @@ export function createNetworkAdapter(deps = {}) {
               }),
               { status: 409, headers: { 'Content-Type': 'application/json' } }
             );
-          if (includePhoto) {
+          if (hasMeasurementData(received.session)) {
             missingAssets = await photoTransfer.pull(received.session, opts.token);
           }
           reconciledSession = reconcileSessionRevision(
             accepted?.session,
-            body.session,
+            fullLocalSession,
             received.session
           );
+          const wireSession = includePhoto
+            ? reconciledSession
+            : buildSessionFile(reconciledSession, {
+                includePhoto: false,
+                keepPhotoMeta: true,
+              }).session;
           body = {
             ...body,
-            session: reconciledSession,
+            session: wireSession,
             expectedServerRevision: received.serverRevision,
             mediaSyncMode: body.mediaSyncMode || 'merge',
           };
@@ -498,7 +508,7 @@ export function createNetworkAdapter(deps = {}) {
         ];
         if (!reconciledSession && !loadDeletedSessionIds().includes(id)) {
           revisions.set(id, result.serverRevision);
-          await bases.putSyncBase(id, body.session, result.serverRevision);
+          await bases.putSyncBase(id, fullLocalSession, result.serverRevision);
         }
         if (includePhoto) {
           await photoTransfer.acknowledge(id, result.measurementMediaAvailability || {});

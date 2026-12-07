@@ -141,7 +141,16 @@ export const VALIDATORS = {
         sessionId: { bsonType: 'string', pattern: sessionIdPattern },
         requestId: { bsonType: 'string' },
         state: {
-          enum: ['queued', 'sending', 'ready', 'failed', 'cancelled', 'outcome_unknown', 'expired'],
+          enum: [
+            'queued',
+            'sending',
+            'ready',
+            'acknowledged',
+            'failed',
+            'cancelled',
+            'outcome_unknown',
+            'expired',
+          ],
         },
         updatedAt: { bsonType: 'date' },
       },
@@ -154,10 +163,11 @@ export const VALIDATORS = {
       properties: {
         _id: { bsonType: 'string', pattern: sessionIdPattern },
         name: { bsonType: 'string', maxLength: 120 },
-        roomCount: { ...nonnegativeInteger, maximum: 200 },
+        roomCount: { ...nonnegativeInteger, maximum: 2000 },
+        totalRoomCount: { ...nonnegativeInteger },
         rooms: {
           bsonType: 'array',
-          maxItems: 200,
+          maxItems: 2000,
           items: {
             bsonType: 'object',
             required: ['sessionId'],

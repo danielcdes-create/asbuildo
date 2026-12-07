@@ -4,7 +4,7 @@ import { emptyMeasureEntry } from './sessionMeasures.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import { isPhotoId, photoContract } from './measurementPhotos.js';
 import { applyFieldControls } from './openingControl.js';
-import { invalidateFrozenDocument } from './surveyDocument.js';
+import { invalidateFrozenDocument } from './documentState.js';
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const equivalent = (a, b) => stablePhotoJson(a) === stablePhotoJson(b);
 const revision = (entry) =>

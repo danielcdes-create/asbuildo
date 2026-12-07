@@ -177,13 +177,22 @@ pub fn is_tailscale_host(host_header: Option<&str>) -> bool {
         && labels.iter().copied().all(is_valid_dns_label)
 }
 
+pub fn has_proxy_forwarding_headers(headers: &HeaderMap) -> bool {
+    headers.contains_key("tailscale-funnel-request")
+        || headers.contains_key("forwarded")
+        || headers.contains_key("x-forwarded-for")
+        || headers.contains_key("x-forwarded-host")
+        || headers.contains_key("x-forwarded-proto")
+        || headers.contains_key("x-real-ip")
+}
+
 pub fn is_allowed_http_host(
     host_header: Option<&str>,
     sync_lan_mode: bool,
     configured_host: &str,
 ) -> bool {
     let Some(raw) = host_header.map(str::trim).filter(|s| !s.is_empty()) else {
-        return true;
+        return false;
     };
     let Some(host) = extract_hostname_from_authority(raw) else {
         return false;
@@ -390,6 +399,96 @@ pub fn sync_token_matches(got: &str, expected: &str) -> bool {
     constant_time_str_eq(got, expected)
 }
 
+const SESSION_TOKEN_ROTATION_SECS: u64 = 86_400;
+
+#[derive(Debug)]
+struct RotatingSessionState {
+    current: String,
+    previous: Option<(String, Instant)>,
+    rotated_at: Instant,
+    pinned: bool,
+}
+
+#[derive(Debug)]
+pub struct SessionTokenRing {
+    inner: Mutex<RotatingSessionState>,
+}
+
+impl SessionTokenRing {
+    pub fn new(pinned_override: Option<String>) -> Self {
+        let now = Instant::now();
+        match pinned_override.filter(|s| !s.trim().is_empty()) {
+            Some(tok) => Self {
+                inner: Mutex::new(RotatingSessionState {
+                    current: tok,
+                    previous: None,
+                    rotated_at: now,
+                    pinned: true,
+                }),
+            },
+            None => Self {
+                inner: Mutex::new(RotatingSessionState {
+                    current: generate_session_token(),
+                    previous: None,
+                    rotated_at: now,
+                    pinned: false,
+                }),
+            },
+        }
+    }
+
+    pub fn current(&self) -> String {
+        let mut st = self.inner.lock().unwrap();
+        let now = Instant::now();
+        if !st.pinned
+            && now.duration_since(st.rotated_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS)
+        {
+            let old = std::mem::replace(&mut st.current, generate_session_token());
+            st.previous = Some((old, now));
+            st.rotated_at = now;
+        }
+        st.current.clone()
+    }
+
+    pub fn matches(&self, got: &str) -> bool {
+        if got.is_empty() {
+            return false;
+        }
+        let mut st = self.inner.lock().unwrap();
+        let now = Instant::now();
+        if let Some((_, prev_at)) = &st.previous {
+            if now.duration_since(*prev_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS) {
+                st.previous = None;
+            }
+        }
+        if constant_time_str_eq(got, &st.current) {
+            return true;
+        }
+        if let Some((ref prev_tok, _)) = st.previous {
+            return constant_time_str_eq(got, prev_tok);
+        }
+        false
+    }
+}
+
+pub fn session_cookie_ok_ring(headers: &HeaderMap, ring: &SessionTokenRing) -> bool {
+    let prefix = format!("{SESSION_COOKIE_NAME}=");
+    for val in headers.get_all(header::COOKIE) {
+        let Ok(raw) = val.to_str() else {
+            continue;
+        };
+        for part in raw.split(';') {
+            let trimmed = part.trim();
+            if let Some(got) = trimmed.strip_prefix(&prefix) {
+                if !got.is_empty() && ring.matches(got) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 pub fn session_cookie_ok(headers: &HeaderMap, expected_token: &str) -> bool {
     if expected_token.is_empty() {
         return false;
@@ -427,6 +526,9 @@ pub fn resolve_sync_authorization_with_policy(
     expected_ts_host: Option<&str>,
     allowed_ts_users: &[String],
 ) -> Option<SyncAuthMode> {
+    if headers.contains_key("tailscale-funnel-request") {
+        return None;
+    }
     if sync_token_matches(&sync_token_from_headers(headers), sync_token) {
         return Some(SyncAuthMode::Token);
     }
@@ -438,9 +540,47 @@ pub fn resolve_sync_authorization_with_policy(
     ) {
         return Some(SyncAuthMode::Tailscale);
     }
+    let host_raw = headers.get(header::HOST).and_then(|v| v.to_str().ok());
     if lan_mode
-        && !headers.contains_key("tailscale-funnel-request")
+        && is_loopback_ip(peer_ip)
+        && is_loopback_http_host(host_raw)
+        && !has_proxy_forwarding_headers(headers)
         && session_cookie_ok(headers, session_token)
+    {
+        return Some(SyncAuthMode::Session);
+    }
+    None
+}
+
+pub fn resolve_sync_authorization_with_ring(
+    peer_ip: IpAddr,
+    headers: &HeaderMap,
+    sync_token: &str,
+    lan_mode: bool,
+    session_ring: &SessionTokenRing,
+    expected_ts_host: Option<&str>,
+    allowed_ts_users: &[String],
+) -> Option<SyncAuthMode> {
+    if headers.contains_key("tailscale-funnel-request") {
+        return None;
+    }
+    if sync_token_matches(&sync_token_from_headers(headers), sync_token) {
+        return Some(SyncAuthMode::Token);
+    }
+    if is_trusted_tailscale_user_request_with_policy(
+        peer_ip,
+        headers,
+        expected_ts_host,
+        allowed_ts_users,
+    ) {
+        return Some(SyncAuthMode::Tailscale);
+    }
+    let host_raw = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    if lan_mode
+        && is_loopback_ip(peer_ip)
+        && is_loopback_http_host(host_raw)
+        && !has_proxy_forwarding_headers(headers)
+        && session_cookie_ok_ring(headers, session_ring)
     {
         return Some(SyncAuthMode::Session);
     }

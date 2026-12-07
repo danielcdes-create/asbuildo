@@ -7,6 +7,8 @@
  * são aceitas, com MIME, assinatura mágica e tamanho coerentes.
  */
 
+import { isLocalMediaRef } from './localMediaCodec.js';
+
 export const MAX_SAFE_IMAGE_BYTES = 750_000;
 export const MAX_MEASUREMENT_IMAGE_BYTES = 16 * 1024 * 1024;
 
@@ -180,4 +182,28 @@ export function imageValidationMessage(result, opts = {}) {
     return `Imagem excede o limite de ${limit} bytes.`;
   }
   return 'Imagem inválida. Use somente JPEG, PNG, WebP ou GIF em data URL base64 válida.';
+}
+
+const FORBIDDEN_STRIP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_STRIP_DEPTH = 64;
+
+/**
+ * Remove recursivamente bytes raster embutidos (data:image/* e referências locais),
+ * inclusive variantes de conflitos e snapshots.
+ * @param {any} value
+ * @param {number} [depth]
+ * @returns {any}
+ */
+export function stripEmbeddedMedia(value, depth = 0) {
+  if (depth > MAX_STRIP_DEPTH) return null;
+  if (typeof value === 'string' && (/^data:image\//i.test(value.trim()) || isLocalMediaRef(value)))
+    return '';
+  if (Array.isArray(value)) return value.map((v) => stripEmbeddedMedia(v, depth + 1));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !FORBIDDEN_STRIP_KEYS.has(key))
+        .map(([key, item]) => [key, stripEmbeddedMedia(item, depth + 1)])
+    );
+  return value;
 }

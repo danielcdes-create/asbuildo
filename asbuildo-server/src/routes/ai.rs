@@ -2,16 +2,16 @@ use crate::{
     error::AppError,
     routes::{extract_peer_ip, no_store_json, read_json_body, AppState},
     security::{
-        is_allowed_general_peer, is_loopback_http_host,
-        is_trusted_tailscale_user_request_with_policy, session_cookie_ok, sync_token_from_headers,
-        sync_token_matches,
+        has_proxy_forwarding_headers, is_allowed_general_peer, is_loopback_http_host,
+        is_tailscale_host, is_trusted_tailscale_user_request_with_policy, session_cookie_ok_ring,
+        sync_token_from_headers, sync_token_matches,
     },
     services::xai::XaiError,
 };
 use asbuildo_core::{
     ai::{merge_analysis_into_scope, normalize_profile_hint},
     media::{
-        image_validation_message, inspect_image_data_url, strip_image_metadata_from_data_url,
+        image_validation_message, inspect_image_data_url, strip_image_metadata_checked,
         MAX_SAFE_IMAGE_BYTES,
     },
     MAX_WIDE_PHOTOS,
@@ -39,14 +39,27 @@ pub fn enforce_ai_or_session_network_gate(
     peer_ip: std::net::IpAddr,
     headers: &HeaderMap,
 ) -> Result<(), AppError> {
+    if headers.contains_key("tailscale-funnel-request") {
+        return Err(AppError::forbidden(
+            "Acesso público via Tailscale Funnel bloqueado.",
+        ));
+    }
     if !is_allowed_general_peer(peer_ip, state.config.lan_mode) {
         return Err(AppError::forbidden(
             "Recurso disponível somente na própria máquina.",
         ));
     }
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
-    if !state.config.lan_mode
-        && !is_loopback_http_host(host)
+    let direct_unproxied_loopback = crate::security::is_loopback_ip(peer_ip)
+        && is_loopback_http_host(host)
+        && !has_proxy_forwarding_headers(headers);
+    let requires_identity_or_token = !state.config.lan_mode
+        || has_proxy_forwarding_headers(headers)
+        || is_tailscale_host(host)
+        || headers.contains_key("tailscale-user-login")
+        || (!state.config.tailscale_allowed_users.is_empty() && !direct_unproxied_loopback);
+    if requires_identity_or_token
+        && !direct_unproxied_loopback
         && !is_trusted_tailscale_user_request_with_policy(
             peer_ip,
             headers,
@@ -69,15 +82,16 @@ fn enforce_ai_session_and_rate_limit(
     is_job_poll: bool,
 ) -> Result<(), AppError> {
     enforce_ai_or_session_network_gate(state, peer_ip, headers)?;
-    if !session_cookie_ok(headers, &state.session_token) {
+    if !session_cookie_ok_ring(headers, &state.session_ring) {
         return Err(AppError::unauthorized(
             "Sessão local ausente ou expirada. Reabra o Asbuildo.",
         ));
     }
+    let current_tok = state.session_ring.current();
     let subject = crate::security::rate_limit_subject_key_verified(
         peer_ip,
         headers,
-        &state.session_token,
+        &current_tok,
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     );
@@ -158,10 +172,40 @@ fn require_safe_request_images(raw: Option<&Value>) -> Result<Vec<String>, AppEr
         let inspected = inspect_image_data_url(raw_img, MAX_SAFE_IMAGE_BYTES).map_err(|e| {
             AppError::bad_request_code("INVALID_IMAGE", image_validation_message(&e))
         })?;
-        let (stripped_url, _) = strip_image_metadata_from_data_url(&inspected.data_url);
+        let (stripped_url, _) = strip_image_metadata_checked(&inspected.data_url)
+            .map_err(|e| AppError::bad_request_code("INVALID_IMAGE", e.to_string()))?;
         cleaned.push(stripped_url);
     }
     Ok(cleaned)
+}
+
+fn validate_diagnostics_value(val: &Value, depth: usize, nodes: &mut usize) -> bool {
+    if depth > 12 {
+        return false;
+    }
+    *nodes += 1;
+    if *nodes > 1500 {
+        return false;
+    }
+    match val {
+        Value::Null | Value::Bool(_) => true,
+        Value::Number(n) => n.as_f64().is_some_and(f64::is_finite),
+        Value::String(s) => s.len() <= 8000,
+        Value::Array(arr) => {
+            arr.len() <= 200
+                && arr
+                    .iter()
+                    .all(|item| validate_diagnostics_value(item, depth + 1, nodes))
+        }
+        Value::Object(map) => {
+            map.len() <= 120
+                && map.iter().all(|(k, v)| {
+                    !k.is_empty()
+                        && k.len() <= 120
+                        && validate_diagnostics_value(v, depth + 1, nodes)
+                })
+        }
+    }
 }
 
 fn map_xai_error(err: XaiError) -> AppError {
@@ -319,7 +363,8 @@ pub async fn post_ai_diagnostics(
         .get("diagnostics")
         .or_else(|| body.get("payload"))
         .unwrap_or(&body);
-    if !payload.is_object() {
+    let mut node_count = 0usize;
+    if !payload.is_object() || !validate_diagnostics_value(payload, 0, &mut node_count) {
         return Err(AppError::bad_request_code(
             "INVALID_DIAGNOSTICS_PAYLOAD",
             "Payload determinístico de diagnóstico inválido.",
@@ -492,6 +537,37 @@ pub async fn handle_measurement_photo_job_by_id(
             "Method not allowed",
         )),
     }
+}
+
+pub async fn ack_measurement_photo_job(
+    State(state): State<Arc<AppState>>,
+    AxumPath(request_id): AxumPath<String>,
+    Query(query): Query<JobQuery>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let headers = req.headers().clone();
+    enforce_ai_session_and_rate_limit(&state, peer_ip, &headers, false)?;
+
+    let mut sid = query.session_id.unwrap_or_default();
+    if sid.is_empty() {
+        let body = read_json_body(
+            req.into_body(),
+            &headers,
+            4096,
+            Duration::from_millis(state.body_timeout_ms),
+        )
+        .await
+        .unwrap_or_else(|_| json!({}));
+        if let Some(s) = body.get("sessionId").and_then(Value::as_str) {
+            sid = s.to_string();
+        }
+    }
+    let mut job = state.photo_jobs.ack(&sid, &request_id).await?;
+    if let Some(obj) = job.as_object_mut() {
+        obj.insert("ok".into(), json!(true));
+    }
+    Ok(no_store_json(StatusCode::OK, job))
 }
 
 pub async fn get_measurement_photo_job_result(

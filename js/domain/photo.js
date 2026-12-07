@@ -34,10 +34,62 @@ export function stripJpegAppSegments(bytes) {
       break;
     }
     const marker = bytes[i + 1];
-    if (marker === 0xd9 || marker === 0xda) {
-      for (let j = i; j < bytes.length; j++) out.push(bytes[j]);
+    if (marker === 0xd9) {
+      out.push(0xff, 0xd9);
+      i += 2;
+      const hadTrailingBytes = i < bytes.length;
+      while (i < bytes.length - 1 && bytes[i] === 0x00) i += 1;
+      if (i + 1 < bytes.length && bytes[i] === 0xff && bytes[i + 1] === 0xd8) {
+        const sub = stripJpegAppSegments(bytes.subarray(i));
+        for (let k = 0; k < sub.bytes.length; k++) out.push(sub.bytes[k]);
+        if (sub.stripped) stripped = true;
+      } else if (hadTrailingBytes) {
+        stripped = true;
+      }
       terminatedCleanly = true;
       break;
+    }
+    if (marker === 0xda) {
+      if (i + 3 >= bytes.length) {
+        return stripped
+          ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
+          : { bytes, stripped: false };
+      }
+      const sosLen = (bytes[i + 2] << 8) | bytes[i + 3];
+      if (sosLen < 2 || i + 2 + sosLen > bytes.length) {
+        return stripped
+          ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
+          : { bytes, stripped: false };
+      }
+      for (let j = 0; j < 2 + sosLen; j++) out.push(bytes[i + j]);
+      i += 2 + sosLen;
+      while (i < bytes.length) {
+        if (bytes[i] !== 0xff) {
+          out.push(bytes[i]);
+          i += 1;
+          continue;
+        }
+        if (i + 1 >= bytes.length) {
+          out.push(0xff);
+          i += 1;
+          terminatedCleanly = true;
+          break;
+        }
+        const nextM = bytes[i + 1];
+        if (nextM === 0x00 || (nextM >= 0xd0 && nextM <= 0xd7)) {
+          out.push(0xff, nextM);
+          i += 2;
+          continue;
+        }
+        if (nextM === 0xff) {
+          out.push(0xff);
+          i += 1;
+          continue;
+        }
+        break;
+      }
+      if (i >= bytes.length) terminatedCleanly = true;
+      continue;
     }
     if (marker === 0x00 || marker === 0xff) {
       i += 1;
@@ -49,9 +101,17 @@ export function stripJpegAppSegments(bytes) {
       i += 2;
       continue;
     }
-    if (i + 3 >= bytes.length) return { bytes, stripped: false };
+    if (i + 3 >= bytes.length) {
+      return stripped
+        ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
+        : { bytes, stripped: false };
+    }
     const len = (bytes[i + 2] << 8) | bytes[i + 3];
-    if (len < 2 || i + 2 + len > bytes.length) return { bytes, stripped: false };
+    if (len < 2 || i + 2 + len > bytes.length) {
+      return stripped
+        ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
+        : { bytes, stripped: false };
+    }
     // APP1–APP15 + COM (0xFE): metadados (EXIF, IPTC, XMP, comentários). APP0 (JFIF) permanece.
     if ((marker >= 0xe1 && marker <= 0xef) || marker === 0xfe) {
       stripped = true;
@@ -61,7 +121,11 @@ export function stripJpegAppSegments(bytes) {
     for (let j = 0; j < 2 + len; j++) out.push(bytes[i + j]);
     i += 2 + len;
   }
-  if (!terminatedCleanly) return { bytes, stripped: false };
+  if (!terminatedCleanly) {
+    return stripped
+      ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
+      : { bytes, stripped: false };
+  }
   return { bytes: stripped ? new Uint8Array(out) : bytes, stripped };
 }
 
@@ -87,7 +151,10 @@ export function stripPngMetadataChunks(bytes) {
     const len =
       ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3]) >>> 0;
     const chunkEnd = i + 12 + len; // length(4) + type(4) + data(len) + crc(4)
-    if (chunkEnd > bytes.length) return { bytes, stripped: false };
+    if (chunkEnd > bytes.length) {
+      if (!stripped) return { bytes, stripped: false };
+      break;
+    }
     const type = String.fromCharCode(bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]);
     if (STRIP_TYPES.has(type)) {
       stripped = true;
@@ -101,7 +168,11 @@ export function stripPngMetadataChunks(bytes) {
       break;
     }
   }
-  if (!sawIend) return { bytes, stripped: false };
+  if (!sawIend) {
+    if (!stripped) return { bytes, stripped: false };
+    out.push(0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82);
+    return { bytes: new Uint8Array(out), stripped: true };
+  }
   return { bytes: stripped ? new Uint8Array(out) : bytes, stripped };
 }
 
@@ -136,7 +207,10 @@ export function stripWebpMetadataChunks(bytes) {
       (bytes[i + 4] | (bytes[i + 5] << 8) | (bytes[i + 6] << 16) | (bytes[i + 7] << 24)) >>> 0;
     const padded = size + (size % 2); // chunks RIFF são alinhados a 2 bytes
     const chunkEnd = i + 8 + padded;
-    if (chunkEnd > bytes.length) return { bytes, stripped: false };
+    if (chunkEnd > bytes.length) {
+      if (!stripped) return { bytes, stripped: false };
+      break;
+    }
     if (STRIP_FOURCC.has(fourcc)) {
       stripped = true;
       i = chunkEnd;
@@ -161,12 +235,104 @@ export function stripWebpMetadataChunks(bytes) {
 }
 
 /**
- * Remove metadados (EXIF/GPS/comentários) conforme o formato. JPEG/PNG/WebP
- * têm parser dedicado; GIF passa intacto (formato não carrega EXIF/GPS na
- * prática — não há segmento padrão para isso). Antes só cobria JPEG (achado
- * baixo da auditoria 2026-07-25) — na prática o caminho com DOM já reencoda
- * tudo via canvas→JPEG (descarta metadados independente do formato de
- * origem), então este caminho "puro" é o único que dependia só do MIME.
+ * Remove blocos de extensão de comentário (0x21 0xFE) e XMP/aplicação não-NETSCAPE (0x21 0xFF)
+ * de imagens GIF87a/GIF89a.
+ * @param {Uint8Array} bytes
+ * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ */
+export function stripGifMetadataExtensions(bytes) {
+  const isGif =
+    bytes &&
+    bytes.length >= 13 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61;
+  if (!isGif) return { bytes: bytes || new Uint8Array(), stripped: false };
+  const packed = bytes[10];
+  const gctSize = packed & 0x80 ? 3 * (1 << ((packed & 0x07) + 1)) : 0;
+  let i = 13 + gctSize;
+  if (i > bytes.length) return { bytes, stripped: false };
+  /** @type {number[]} */
+  const out = [...bytes.subarray(0, i)];
+  let stripped = false;
+  const skipSubBlocks = (pos, copyToOut) => {
+    let p = pos;
+    while (p < bytes.length) {
+      const sz = bytes[p];
+      if (copyToOut) out.push(sz);
+      p += 1;
+      if (sz === 0) return p;
+      if (p + sz > bytes.length) return -1;
+      if (copyToOut) {
+        for (let k = 0; k < sz; k++) out.push(bytes[p + k]);
+      }
+      p += sz;
+    }
+    return -1;
+  };
+  while (i < bytes.length) {
+    const intro = bytes[i];
+    if (intro === 0x3b) {
+      out.push(0x3b);
+      break;
+    }
+    if (intro === 0x21 && i + 1 < bytes.length) {
+      const label = bytes[i + 1];
+      if (label === 0xfe) {
+        const nextPos = skipSubBlocks(i + 2, false);
+        stripped = true;
+        if (nextPos < 0) {
+          out.push(0x3b);
+          return { bytes: new Uint8Array(out), stripped: true };
+        }
+        i = nextPos;
+        continue;
+      }
+      if (label === 0xff && i + 2 < bytes.length) {
+        const hdrLen = bytes[i + 2];
+        if (i + 3 + hdrLen <= bytes.length) {
+          const appId = String.fromCharCode(...bytes.subarray(i + 3, i + 3 + hdrLen));
+          const keepAnim = appId === 'NETSCAPE2.0' || appId === 'ANIMEXTS1.0';
+          if (!keepAnim) {
+            const nextPos = skipSubBlocks(i + 3 + hdrLen, false);
+            stripped = true;
+            if (nextPos < 0) {
+              out.push(0x3b);
+              return { bytes: new Uint8Array(out), stripped: true };
+            }
+            i = nextPos;
+            continue;
+          }
+        }
+      }
+      out.push(bytes[i], bytes[i + 1]);
+      const nextPos = skipSubBlocks(i + 2, true);
+      if (nextPos < 0) break;
+      i = nextPos;
+      continue;
+    }
+    if (intro === 0x2c && i + 10 <= bytes.length) {
+      const lpacked = bytes[i + 9];
+      const lctSize = lpacked & 0x80 ? 3 * (1 << ((lpacked & 0x07) + 1)) : 0;
+      const imgStart = i + 10 + lctSize;
+      if (imgStart >= bytes.length) break;
+      for (let k = i; k <= imgStart; k++) out.push(bytes[k]);
+      const nextPos = skipSubBlocks(imgStart + 1, true);
+      if (nextPos < 0) break;
+      i = nextPos;
+      continue;
+    }
+    for (let k = i; k < bytes.length; k++) out.push(bytes[k]);
+    break;
+  }
+  return { bytes: stripped ? new Uint8Array(out) : bytes, stripped };
+}
+
+/**
+ * Remove metadados (EXIF/GPS/XMP/comentários) conforme o formato (JPEG/UltraHDR, PNG, WebP e GIF).
  * @param {string} dataUrl
  * @returns {{ dataUrl: string, stripped: boolean }}
  */
@@ -178,6 +344,7 @@ export function stripImageMetadataFromDataUrl(dataUrl) {
     'image/jpeg': stripJpegAppSegments,
     'image/png': stripPngMetadataChunks,
     'image/webp': stripWebpMetadataChunks,
+    'image/gif': stripGifMetadataExtensions,
   };
   const stripFn = inspected.ok ? strippers[inspected.mime] : null;
   if (!stripFn) {

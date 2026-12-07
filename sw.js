@@ -19,6 +19,7 @@ if (
 const CACHE_PREFIX = 'asbuildo-shell-';
 const CACHE = `${CACHE_PREFIX}${manifest.version}`;
 const PRECACHE = manifest.assets.map((asset) => new URL(asset, sw.registration.scope).href);
+const LAZY_ASSETS = Array.isArray(manifest.lazyAssets) ? manifest.lazyAssets : [];
 const INDEX_URL = new URL('./index.html', sw.registration.scope).href;
 const INSTALL_CONCURRENCY = 16;
 
@@ -69,6 +70,31 @@ sw.addEventListener('install', (/** @type {any} */ event) => {
   );
 });
 
+async function warmVerifiedLazyAssets() {
+  if (!LAZY_ASSETS.length || !manifest.lazyIntegrity) return;
+  try {
+    if (!(await caches.has(CACHE))) return;
+    const cache = await caches.open(CACHE);
+    for (const relAsset of LAZY_ASSETS) {
+      const expected = manifest.lazyIntegrity[relAsset];
+      if (!expected) continue;
+      const url = new URL(relAsset, sw.registration.scope).href;
+      if (await cache.match(url)) continue;
+      const response = await fetch(new Request(url, { cache: 'reload' }));
+      if (!response.ok) continue;
+      const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+      const actual = Array.from(new Uint8Array(digest), (value) =>
+        value.toString(16).padStart(2, '0')
+      ).join('');
+      if (actual === expected) {
+        await cache.put(url, response);
+      }
+    }
+  } catch {
+    // Best-effort background warm-up; never blocks shell install or activation.
+  }
+}
+
 sw.addEventListener('activate', (/** @type {any} */ event) => {
   event.waitUntil(
     caches
@@ -81,6 +107,9 @@ sw.addEventListener('activate', (/** @type {any} */ event) => {
         )
       )
       .then(() => sw.clients.claim())
+      .then(() => {
+        void warmVerifiedLazyAssets();
+      })
   );
 });
 

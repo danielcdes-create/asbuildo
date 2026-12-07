@@ -9,3 +9,14 @@ Nenhuma permissão é concedida para copiar, modificar, publicar, sublicenciar,
 distribuir ou comercializar este Software ou trabalhos derivados, total ou
 parcialmente, sem autorização prévia, expressa e por escrito dos titulares dos
 direitos autorais.
+
+Exceção para Componentes Open-Source de Terceiros (Third-Party Open-Source Notice):
+As restrições acima aplicam-se exclusivamente ao código proprietário original da
+Asbuildo Engineering e NÃO restringem nem limitam os direitos concedidos pelas
+licenças de bibliotecas de código aberto de terceiros distribuídas junto com o
+Software — em especial `heic-to` / `libheif` (`assets/vendor/heic-to.js`),
+licenciado sob a GNU Lesser General Public License v3.0 ou posterior (LGPL-3.0).
+Os textos integrais da LGPL-3.0 (`assets/vendor/heic-to.LICENSE`) e da GNU GPL-3.0
+(`assets/vendor/gpl-3.0.LICENSE`), o código-fonte correspondente e as instruções
+para modificar, substituir ou revincular o módulo LGPL encontram-se em
+`THIRD_PARTY_NOTICES.md`.

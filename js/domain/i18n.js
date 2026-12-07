@@ -1959,7 +1959,8 @@ export function t(key, locale, params) {
 }
 
 export function applyChromeI18n(root, locale) {
-  const elRoot = root || (typeof document !== 'undefined' ? document : null);
+  const defaultDoc = /** @type {any} */ (globalThis).document || null;
+  const elRoot = root || defaultDoc;
   if (!elRoot || typeof elRoot.querySelectorAll !== 'function') return 0;
   elRoot.querySelectorAll('[data-system-text]').forEach((element) => {
     element.textContent = systemText(element.getAttribute('data-system-text') || '', locale);
@@ -1969,9 +1970,7 @@ export function applyChromeI18n(root, locale) {
   const doc =
     typeof elRoot.ownerDocument !== 'undefined' && elRoot.ownerDocument
       ? elRoot.ownerDocument
-      : typeof document !== 'undefined'
-        ? document
-        : null;
+      : defaultDoc;
   if (doc?.documentElement) {
     doc.documentElement.lang = loc;
   }

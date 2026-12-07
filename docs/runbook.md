@@ -1,4 +1,4 @@
-# Runbook Operacional (SRE & Produção) — Asbuildo (`v2.2.6`)
+# Runbook Operacional (SRE & Produção) — Asbuildo (`v2.2.7`)
 
 Procedimentos operacionais padronizados para implantação, validação pós-deploy, rollback de emergência e resposta a incidentes na VPS Linux e no canal OTA.
 
@@ -44,8 +44,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
    docker compose up -d
    ```
 4. **Smoke pós-deploy obrigatório:**
-   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.2.6"`, header `x-asbuildo-store-healthy: true`.
-   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20206` e `sha256` idêntico a `artifacts/checksums.txt`.
+   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.2.7"`, header `x-asbuildo-store-healthy: true`.
+   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20207` e `sha256` idêntico a `artifacts/checksums.txt`.
    - `HEAD http://127.0.0.1:5173/apk` e `HEAD http://127.0.0.1:5173/exe` → `200 OK` com `Content-Length` exato.
 
 ---

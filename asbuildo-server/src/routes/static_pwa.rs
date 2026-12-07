@@ -1,11 +1,14 @@
 use crate::{
-    routes::AppState,
-    security::{is_https_request, session_cookie_value},
+    routes::{extract_peer_ip, AppState},
+    security::{
+        has_proxy_forwarding_headers, is_allowed_general_peer, is_https_request, is_tailscale_host,
+        is_trusted_tailscale_user_request_with_policy, session_cookie_value,
+    },
 };
 use axum::{
     body::Body,
-    extract::State,
-    http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
+    extract::{Request, State},
+    http::{header, HeaderValue, Method, StatusCode},
     response::Response,
 };
 use std::path::Path;
@@ -91,15 +94,15 @@ fn text_response(status: StatusCode, msg: &'static str) -> Response {
         .unwrap()
 }
 
-pub async fn handle_static_pwa(
-    State(state): State<Arc<AppState>>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-) -> Response {
+pub async fn handle_static_pwa(State(state): State<Arc<AppState>>, req: Request) -> Response {
+    let method = req.method().clone();
     if method != Method::GET && method != Method::HEAD {
         return text_response(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed");
     }
+
+    let peer_ip = extract_peer_ip(&req);
+    let uri = req.uri().clone();
+    let headers = req.headers().clone();
 
     let raw_path = uri.path();
     let Some(decoded) = decode_uri_component(raw_path) else {
@@ -110,7 +113,23 @@ pub async fn handle_static_pwa(
         return text_response(StatusCode::NOT_FOUND, "Not found");
     }
 
-    let issue_cookie = decoded == "/" || decoded == "/index.html";
+    let issue_cookie = (decoded == "/" || decoded == "/index.html") && {
+        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+        let has_funnel = headers.contains_key("tailscale-funnel-request");
+        let has_ts_login = headers.contains_key("tailscale-user-login");
+        let ts_trusted = is_trusted_tailscale_user_request_with_policy(
+            peer_ip,
+            &headers,
+            state.config.tailscale_host.as_deref(),
+            &state.config.tailscale_allowed_users,
+        );
+        let pinned_ts_policy = !state.config.tailscale_allowed_users.is_empty()
+            && (is_tailscale_host(host) || has_proxy_forwarding_headers(&headers));
+        !has_funnel
+            && is_allowed_general_peer(peer_ip, state.config.sync_lan_mode)
+            && (!has_ts_login || ts_trusted)
+            && (!pinned_ts_policy || ts_trusted)
+    };
     let target_rel = if decoded == "/" {
         "index.html"
     } else {
@@ -148,7 +167,8 @@ pub async fn handle_static_pwa(
         .header(header::CACHE_CONTROL, "no-cache");
 
     if issue_cookie {
-        let cookie = session_cookie_value(&state.session_token, is_https_request(&headers));
+        let tok = state.session_ring.current();
+        let cookie = session_cookie_value(&tok, is_https_request(&headers));
         if let Ok(hv) = HeaderValue::from_str(&cookie) {
             builder = builder.header(header::SET_COOKIE, hv);
         }

@@ -1,9 +1,9 @@
-# Fase 0 (recon.py) — só isso basta.
-bleak>=3.0.2
+# Fase 0 (recon.py) — versões exatas pinadas (ASB-2026-28).
+bleak==3.0.2
 
 # Fase 2 (dump.py / decode_btsnoop.py) — lib tuya_ble vendorizada.
-bleak-retry-connector
-pycryptodome
+bleak-retry-connector==3.10.0
+pycryptodome==3.23.0
 
-# Fase 1 (_fetch_cloud_keys.py) — nuvem Tuya. Ja instalado nesta maquina.
-tinytuya>=1.20.0
+# Fase 1 (_fetch_cloud_keys.py) — nuvem Tuya.
+tinytuya==1.20.0

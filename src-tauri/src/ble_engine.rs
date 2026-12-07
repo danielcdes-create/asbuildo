@@ -400,6 +400,16 @@ impl NativeBleEngine {
             ));
         }
 
+        {
+            let mut guard = self.inner.lock().await;
+            let conn = guard
+                .as_mut()
+                .ok_or("Conexão BLE encerrada após confirmação de PAIR.")?;
+            conn.session
+                .mark_paired()
+                .map_err(|e| format!("Falha ao travar sessão criptográfica Tuya BLE: {e}"))?;
+        }
+
         // O D9 Pro às vezes empurra RECEIVE_DP direto; timeout de status é tolerado como em laserAdapter.js
         let _ = self
             .send_request(TuyaBleCode::DeviceStatus as u16, Vec::new(), 5_000)
@@ -543,13 +553,15 @@ impl NativeBleEngine {
                 || frame.code == TuyaBleCode::ReceiveTimeDp as u16)
                 && frame.response_to == 0
             {
+                if frame.code == TuyaBleCode::ReceiveTimeDp as u16 && frame.data.len() < 13 {
+                    return Err("Frame ReceiveTimeDp truncado (< 13 bytes).".to_string());
+                }
                 auto_dp_ack = Some((frame.seq, frame.code));
-                let dp_slice =
-                    if frame.code == TuyaBleCode::ReceiveTimeDp as u16 && frame.data.len() >= 13 {
-                        &frame.data[13..]
-                    } else {
-                        frame.data.as_slice()
-                    };
+                let dp_slice = if frame.code == TuyaBleCode::ReceiveTimeDp as u16 {
+                    &frame.data[13..]
+                } else {
+                    frame.data.as_slice()
+                };
                 let points = parse_datapoints(dp_slice).unwrap_or_default();
                 let summary = summarize_laser_datapoints(&points);
                 if let Some(u) = summary.unit_raw {
@@ -1176,6 +1188,63 @@ mod tests {
         let _ = peer_sess
             .absorb_device_info(&build_d9_device_info_payload(srand))
             .unwrap();
+
+        // ASB-2026-11 & ASB-2026-26: Post-pair 0x04 downgrade and truncated ReceiveTimeDp (< 13B) must be rejected
+        let forged_dp = pack_datapoint(9, TuyaDpType::Value, &TuyaDpValue::Int(9999)).unwrap();
+        let login_key = asbuildo_core::tuya_ble::derive_login_key(&creds.local_key).unwrap();
+        let downgrade_wire = asbuildo_core::tuya_ble::encrypt_wire(
+            &asbuildo_core::tuya_ble::pack_frame(&TuyaBleFrame {
+                seq: 197,
+                response_to: 0,
+                code: TuyaBleCode::ReceiveDp as u16,
+                data: forged_dp.clone(),
+            })
+            .unwrap(),
+            &login_key,
+            &[0x19_u8; 16],
+            asbuildo_core::tuya_ble::SECURITY_LOGIN,
+        )
+        .unwrap();
+        let mut downgrade_rejected = false;
+        for frag in fragment_gatt(&downgrade_wire, 3, TUYA_BLE_GATT_MTU) {
+            if engine
+                .feed_incoming_bytes_with_sink(&sink, &frag)
+                .await
+                .is_err()
+            {
+                downgrade_rejected = true;
+            }
+        }
+        assert!(
+            downgrade_rejected,
+            "ASB-2026-11: post-handshake 0x04 frame must be rejected by NativeBleEngine"
+        );
+
+        let trunc_time_dp_wire = peer_sess
+            .encrypt_frame(
+                &TuyaBleFrame {
+                    seq: 198,
+                    response_to: 0,
+                    code: TuyaBleCode::ReceiveTimeDp as u16,
+                    data: forged_dp, // 7 bytes (< 13-byte timestamp prefix)
+                },
+                &[0x1A_u8; 16],
+            )
+            .unwrap();
+        let mut trunc_rejected = false;
+        for frag in fragment_gatt(&trunc_time_dp_wire, 3, TUYA_BLE_GATT_MTU) {
+            if engine
+                .feed_incoming_bytes_with_sink(&sink, &frag)
+                .await
+                .is_err()
+            {
+                trunc_rejected = true;
+            }
+        }
+        assert!(
+            trunc_rejected,
+            "ASB-2026-26: ReceiveTimeDp < 13 bytes must be rejected without parsing payload as datapoints"
+        );
         let mut non_mm_dp = pack_datapoint(8, TuyaDpType::Enum, &TuyaDpValue::Enum(0)).unwrap();
         non_mm_dp.extend_from_slice(
             &pack_datapoint(9, TuyaDpType::Value, &TuyaDpValue::Int(2450)).unwrap(),

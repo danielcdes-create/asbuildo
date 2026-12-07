@@ -179,6 +179,12 @@ impl NativeLocalStore {
         self.wipe_generation.load(Ordering::SeqCst)
     }
 
+    /// Incrementa imediatamente a geração de limpeza antes de qualquer etapa assíncrona (como desconexão BLE),
+    /// invalidando gravações concorrentes que já estavam em voo.
+    pub fn begin_wipe(&self) -> u64 {
+        self.wipe_generation.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
     pub fn root_path(&self) -> &Path {
         &self.root
     }
@@ -369,6 +375,16 @@ impl NativeLocalStore {
     /// Grava uma chave KV. Para chaves de sessão (`asbuildo_sess_*` / `asbuildo_session_v1*`), valida o JSON e
     /// garante integridade estrutural via `asbuildo_core::session::hydrate_session` sem descartar campos extras da UI.
     pub fn set_kv(&self, key: &str, value: &str) -> Result<(), String> {
+        let start_gen = self.wipe_generation.load(Ordering::SeqCst);
+        self.set_kv_if_unwiped(key, value, start_gen)
+    }
+
+    pub fn set_kv_if_unwiped(
+        &self,
+        key: &str,
+        value: &str,
+        expected_generation: u64,
+    ) -> Result<(), String> {
         if key.is_empty() || key.len() > 256 {
             return Err("Chave de armazenamento inválida.".to_string());
         }
@@ -379,14 +395,27 @@ impl NativeLocalStore {
             hydrate_session(&cleaned).map_err(|e| format!("Sessão inválida recusada: {e}"))?;
         }
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        if self.wipe_generation.load(Ordering::SeqCst) != expected_generation {
+            return Err(
+                "Gravação KV abortada: limpeza de privacidade ocorreu em paralelo.".to_string(),
+            );
+        }
         let mut map = self.read_kv_unlocked()?;
         map.insert(key.to_string(), value.to_string());
         self.write_kv_unlocked(&map)
     }
 
     pub fn set_kv_batch(&self, entries: BTreeMap<String, String>) -> Result<(), String> {
-        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut map = self.read_kv_unlocked()?;
+        let start_gen = self.wipe_generation.load(Ordering::SeqCst);
+        self.set_kv_batch_if_unwiped(entries, start_gen)
+    }
+
+    pub fn set_kv_batch_if_unwiped(
+        &self,
+        entries: BTreeMap<String, String>,
+        expected_generation: u64,
+    ) -> Result<(), String> {
+        let mut validated = Vec::with_capacity(entries.len());
         for (k, v) in entries {
             if k.is_empty() || k.len() > 256 {
                 continue;
@@ -400,13 +429,30 @@ impl NativeLocalStore {
                     continue;
                 }
             }
+            validated.push((k, v));
+        }
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        if self.wipe_generation.load(Ordering::SeqCst) != expected_generation {
+            return Err(
+                "Gravação em lote KV abortada: limpeza de privacidade ocorreu em paralelo."
+                    .to_string(),
+            );
+        }
+        let mut map = self.read_kv_unlocked()?;
+        for (k, v) in validated {
             map.insert(k, v);
         }
         self.write_kv_unlocked(&map)
     }
 
     pub fn remove_kv(&self, key: &str) -> Result<(), String> {
+        let start_gen = self.wipe_generation.load(Ordering::SeqCst);
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        if self.wipe_generation.load(Ordering::SeqCst) != start_gen {
+            return Err(
+                "Remoção KV abortada: limpeza de privacidade ocorreu em paralelo.".to_string(),
+            );
+        }
         let mut map = self.read_kv_unlocked()?;
         if map.remove(key).is_some() {
             self.write_kv_unlocked(&map)?;
@@ -504,19 +550,9 @@ impl NativeLocalStore {
         cfg
     }
 
-    pub fn save_config(
-        &self,
-        mut config: NativeClientConfig,
-    ) -> Result<NativeClientConfig, String> {
-        config.server_url = normalize_allowed_native_server_url(&config.server_url)?;
-        config.sync_token = config.sync_token.trim().to_string();
-        config.tuya_credentials = config.tuya_credentials.and_then(TuyaCredentials::normalize);
-
-        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let bytes = serde_json::to_vec_pretty(&config)
-            .map_err(|e| format!("Falha ao serializar native_config: {e}"))?;
-        Self::atomic_write_bytes(&self.config_path(), &bytes)?;
-        Ok(config)
+    pub fn save_config(&self, config: NativeClientConfig) -> Result<NativeClientConfig, String> {
+        let start_gen = self.wipe_generation.load(Ordering::SeqCst);
+        self.save_config_if_unwiped(config, start_gen)
     }
 
     pub fn save_config_if_unwiped(
@@ -547,6 +583,18 @@ impl NativeLocalStore {
         asset_id: &str,
         mime_type: &str,
         base64_bytes: &str,
+    ) -> Result<StoredMediaAssetMeta, String> {
+        let start_gen = self.wipe_generation.load(Ordering::SeqCst);
+        self.put_media_asset_if_unwiped(session_id, asset_id, mime_type, base64_bytes, start_gen)
+    }
+
+    pub fn put_media_asset_if_unwiped(
+        &self,
+        session_id: &str,
+        asset_id: &str,
+        mime_type: &str,
+        base64_bytes: &str,
+        expected_generation: u64,
     ) -> Result<StoredMediaAssetMeta, String> {
         if !is_valid_native_asset_id(asset_id) {
             return Err("ID de asset inválido.".to_string());
@@ -579,6 +627,12 @@ impl NativeLocalStore {
         };
 
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        if self.wipe_generation.load(Ordering::SeqCst) != expected_generation {
+            return Err(
+                "Gravação de mídia abortada: limpeza de privacidade ocorreu em paralelo."
+                    .to_string(),
+            );
+        }
         let bin_path = dir.join(format!("{stem}.bin"));
         let meta_path = dir.join(format!("{stem}.meta.json"));
         Self::atomic_write_bytes(&bin_path, &raw_bytes)?;
@@ -641,6 +695,17 @@ impl NativeLocalStore {
         session: &Value,
         server_revision: i64,
     ) -> Result<(), String> {
+        let start_gen = self.wipe_generation.load(Ordering::SeqCst);
+        self.put_sync_base_if_unwiped(session_id, session, server_revision, start_gen)
+    }
+
+    pub fn put_sync_base_if_unwiped(
+        &self,
+        session_id: &str,
+        session: &Value,
+        server_revision: i64,
+        expected_generation: u64,
+    ) -> Result<(), String> {
         let path = self.sync_base_path(session_id)?;
         let payload = json!({
             "sessionId": session_id,
@@ -648,6 +713,12 @@ impl NativeLocalStore {
             "serverRevision": server_revision,
         });
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        if self.wipe_generation.load(Ordering::SeqCst) != expected_generation {
+            return Err(
+                "Gravação de syncBase abortada: limpeza de privacidade ocorreu em paralelo."
+                    .to_string(),
+            );
+        }
         let bytes = serde_json::to_vec(&payload)
             .map_err(|e| format!("Falha ao serializar sync base: {e}"))?;
         Self::atomic_write_bytes(&path, &bytes)
@@ -852,6 +923,28 @@ mod tests {
                 )
                 .is_err(),
             "AUDIT-09: stale in-flight save_config_if_unwiped must not resurrect native_config after wipe"
+        );
+        assert!(
+            store
+                .set_kv_if_unwiped(
+                    "asbuildo_sess_002",
+                    r#"{"id":"sess_002","roomName":"Sala","measures":{}}"#,
+                    pre_wipe_gen,
+                )
+                .is_err(),
+            "ASB-2026-07: stale in-flight set_kv_if_unwiped must not resurrect KV session after wipe"
+        );
+        assert!(
+            store
+                .put_media_asset_if_unwiped("sess_002", "asset_001", "image/png", png_b64, pre_wipe_gen)
+                .is_err(),
+            "ASB-2026-07: stale in-flight put_media_asset_if_unwiped must not resurrect media after wipe"
+        );
+        assert!(
+            store
+                .put_sync_base_if_unwiped("sess_002", &json!({"id": "sess_002"}), 1, pre_wipe_gen)
+                .is_err(),
+            "ASB-2026-07: stale in-flight put_sync_base_if_unwiped must not resurrect sync base after wipe"
         );
         assert!(store.load_all_kv().unwrap().is_empty());
         let remaining_backups: Vec<_> = fs::read_dir(&tmp)

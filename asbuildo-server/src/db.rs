@@ -787,6 +787,7 @@ impl MongoStore {
             .map_err(|e| e.to_string())?;
         let mut collections_map = Map::new();
         let mut findings = Vec::new();
+        let mut warnings = Vec::new();
 
         for &name in ALL_COLLECTIONS {
             let Some(spec) = specs.iter().find(|s| s.name == name) else {
@@ -894,7 +895,14 @@ impl MongoStore {
                 .find(doc! {})
                 .with_options(
                     FindOptions::builder()
-                        .projection(doc! { "_id": 1, "body.measurementPhotoAssets": 1 })
+                        .projection(doc! {
+                            "_id": 1,
+                            "body.measurementPhotoAssets": 1,
+                            "body.widePhotos": 1,
+                            "body.clarifiedPhotos": 1,
+                            "body.widePhotoDataUrl": 1,
+                            "body.measures": 1,
+                        })
                         .build(),
                 )
                 .await
@@ -931,7 +939,16 @@ impl MongoStore {
                 .find(doc! {})
                 .with_options(
                     FindOptions::builder()
-                        .projection(doc! { "_id": 1, "sessionId": 1, "assetId": 1, "state": 1 })
+                        .projection(doc! {
+                            "_id": 1,
+                            "sessionId": 1,
+                            "assetId": 1,
+                            "state": 1,
+                            "kind": 1,
+                            "stepId": 1,
+                            "storage": 1,
+                            "dataUrl": 1,
+                        })
                         .build(),
                 )
                 .await
@@ -940,6 +957,8 @@ impl MongoStore {
                 .await
                 .map_err(|e| e.to_string())?;
             let mut media_session_assets: HashSet<(String, String)> = HashSet::new();
+            let mut valid_media_by_id: std::collections::HashMap<String, &Document> =
+                std::collections::HashMap::new();
             for m in &media_docs {
                 let msid = m.get_str("sessionId").unwrap_or("");
                 let is_staged_asset =
@@ -954,6 +973,15 @@ impl MongoStore {
                 if let Ok(aid) = m.get_str("assetId") {
                     media_session_assets.insert((msid.to_string(), aid.to_string()));
                 }
+                let has_valid_payload = m.get_str("storage").ok() == Some("chunks-v1")
+                    || m.get_str("dataUrl")
+                        .ok()
+                        .is_some_and(asbuildo_core::media::is_safe_image_data_url);
+                if has_valid_payload {
+                    if let Ok(mid) = m.get_str("_id") {
+                        valid_media_by_id.insert(mid.to_string(), m);
+                    }
+                }
             }
 
             for sdoc in &sess_docs {
@@ -962,11 +990,127 @@ impl MongoStore {
                     if let Ok(amap) = bdoc.get_document("measurementPhotoAssets") {
                         for (aid, _) in amap {
                             if !media_session_assets.contains(&(sid.to_string(), aid.clone())) {
-                                findings.push(json!({
+                                warnings.push(json!({
                                     "kind": "measurement_asset_pending",
                                     "id": aid,
                                     "sessionId": sid,
                                 }));
+                            }
+                        }
+                    }
+                    // ASB-2026-13: inspect raw session_doc.body stubs BEFORE hydrate_session
+                    for (arr_field, mkind) in
+                        [("widePhotos", "wide"), ("clarifiedPhotos", "clarified")]
+                    {
+                        if let Ok(arr) = bdoc.get_array(arr_field) {
+                            for item in arr {
+                                let Some(pdoc) = item.as_document() else {
+                                    continue;
+                                };
+                                let Ok(pid) = pdoc.get_str("id") else {
+                                    continue;
+                                };
+                                if pid.trim().is_empty() {
+                                    continue;
+                                }
+                                let mid = media_doc_id(sid, mkind, pid);
+                                let found = valid_media_by_id.get(&mid).is_some_and(|row| {
+                                    row.get_str("sessionId").ok() == Some(sid)
+                                        && row.get_str("kind").ok() == Some(mkind)
+                                });
+                                if !found {
+                                    findings.push(json!({
+                                        "kind": "missing_media",
+                                        "sessionId": sid,
+                                        "mediaKind": mkind,
+                                        "referenceId": pid,
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                    if let Ok(mdocs) = bdoc.get_document("measures") {
+                        for (mkey, mval) in mdocs {
+                            let Some(mobj) = mval.as_document() else {
+                                continue;
+                            };
+                            let Ok(atts) = mobj.get_array("attachments") else {
+                                continue;
+                            };
+                            let canon_step =
+                                asbuildo_core::measure_ids::resolve_canonical_measure_id(mkey);
+                            for att in atts {
+                                let Some(adoc) = att.as_document() else {
+                                    continue;
+                                };
+                                if adoc
+                                    .get_str("measurementPhotoId")
+                                    .ok()
+                                    .is_some_and(|s| !s.is_empty())
+                                {
+                                    continue;
+                                }
+                                let Ok(aid) = adoc.get_str("id") else {
+                                    continue;
+                                };
+                                if aid.trim().is_empty() {
+                                    continue;
+                                }
+                                let cand_a = crate::mongo_docs::attachment_media_doc_id(
+                                    sid, canon_step, aid,
+                                );
+                                let cand_b = media_doc_id(sid, "att", aid);
+                                let found = [&cand_a, &cand_b].iter().any(|cid| {
+                                    valid_media_by_id.get(*cid).is_some_and(|row| {
+                                        row.get_str("sessionId").ok() == Some(sid)
+                                            && row.get_str("kind").ok() == Some("attachment")
+                                            && asbuildo_core::measure_ids::resolve_canonical_measure_id(
+                                                row.get_str("stepId").unwrap_or(""),
+                                            ) == canon_step
+                                    })
+                                });
+                                if !found {
+                                    findings.push(json!({
+                                        "kind": "missing_media",
+                                        "sessionId": sid,
+                                        "mediaKind": "attachment",
+                                        "stepId": canon_step,
+                                        "referenceId": aid,
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if collections_map.contains_key("projects") {
+                let proj_docs: Vec<Document> = self
+                    .projects()
+                    .find(doc! {})
+                    .with_options(
+                        FindOptions::builder()
+                            .projection(doc! { "_id": 1, "rooms": 1 })
+                            .build(),
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .try_collect()
+                    .await
+                    .map_err(|e| e.to_string())?;
+                for pdoc in &proj_docs {
+                    let pid = pdoc.get_str("_id").unwrap_or("");
+                    if let Ok(rooms) = pdoc.get_array("rooms") {
+                        for r in rooms {
+                            if let Some(rdoc) = r.as_document() {
+                                let rsid = rdoc.get_str("sessionId").unwrap_or("");
+                                if tomb_ids.contains(rsid) || !sess_ids.contains(rsid) {
+                                    findings.push(json!({
+                                        "kind": "stale_project_room_reference",
+                                        "projectId": pid,
+                                        "sessionId": rsid,
+                                    }));
+                                }
                             }
                         }
                     }
@@ -1005,6 +1149,7 @@ impl MongoStore {
             "expectedSchemaRevision": MONGO_SCHEMA_REVISION,
             "collections": collections_map,
             "findings": findings,
+            "warnings": warnings,
             "ok": is_ok,
         }))
     }
@@ -1228,13 +1373,37 @@ impl MongoStore {
         let opts = FindOptions::builder()
             .projection(doc! { "body": 0 })
             .build();
-        let docs = tx_find_docs(
+        let mut docs = tx_find_docs(
             &self.sessions(),
             doc! { "projectId": project_id },
             Some(opts),
             tx,
         )
         .await?;
+        let candidate_ids: Vec<String> = docs
+            .iter()
+            .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+            .collect();
+        if !candidate_ids.is_empty() {
+            let tomb_docs = tx_find_docs(
+                &self.tombstones(),
+                doc! { "_id": { "$in": &candidate_ids } },
+                Some(FindOptions::builder().projection(doc! { "_id": 1 }).build()),
+                tx,
+            )
+            .await?;
+            let tomb_set: HashSet<String> = tomb_docs
+                .into_iter()
+                .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+                .collect();
+            if !tomb_set.is_empty() {
+                docs.retain(|d| {
+                    d.get_str("_id")
+                        .ok()
+                        .is_none_or(|id| !tomb_set.contains(id))
+                });
+            }
+        }
 
         if docs.is_empty() {
             if let Some(mut prev) =
@@ -1472,7 +1641,22 @@ impl MongoStore {
         } else {
             raw_session.clone()
         };
-        let photo_merged = merge_measurement_photo_state(prev_body_val.as_ref(), &for_split)?;
+        let mut photo_merged = merge_measurement_photo_state(prev_body_val.as_ref(), &for_split)?;
+        // ASB-2026-14: enforce measurementOriginal/measurementImagine tombstones after merge_measurement_photo_state
+        if all_deleted.iter().any(|d| {
+            matches!(
+                d.kind.as_str(),
+                "measurementOriginal" | "measurementImagine"
+            )
+        }) {
+            if let Some(fobj) = for_split.as_object_mut() {
+                for (k, v) in photo_merged {
+                    fobj.insert(k, v);
+                }
+            }
+            for_split = apply_deleted_media(&for_split, &all_deleted);
+            photo_merged = Map::new();
+        }
         if let Some(fobj) = for_split.as_object_mut() {
             for (k, v) in photo_merged {
                 fobj.insert(k, v);
@@ -1878,6 +2062,35 @@ impl MongoStore {
                     }
                 }
                 tx_replace_one(&self.snapshots(), doc! { "_id": &id }, doc, true, &mut tx).await?;
+                // ASB-2026-24: prune excess active snapshots beyond MAX_STORE_SNAPSHOTS (40)
+                let active_snaps = tx_find_docs(
+                    &self.snapshots(),
+                    doc! { "deletedSnapshot.version": { "$ne": 1 } },
+                    Some(
+                        FindOptions::builder()
+                            .projection(doc! { "_id": 1 })
+                            .sort(doc! { "savedAt": -1 })
+                            .build(),
+                    ),
+                    &mut tx,
+                )
+                .await?;
+                if active_snaps.len() > MAX_STORE_SNAPSHOTS {
+                    let stale_ids: Vec<String> = active_snaps
+                        .into_iter()
+                        .skip(MAX_STORE_SNAPSHOTS)
+                        .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+                        .filter(|sid| sid != &id)
+                        .collect();
+                    if !stale_ids.is_empty() {
+                        tx_delete_many(
+                            &self.snapshots(),
+                            doc! { "_id": { "$in": stale_ids } },
+                            &mut tx,
+                        )
+                        .await?;
+                    }
+                }
                 Ok::<Value, AppError>(json!({ "ok": true, "id": &id }))
             }
             .await;
@@ -2073,10 +2286,17 @@ impl MongoStore {
                     return Err(AppError::from_store_value(&deleted_session_result()));
                 }
 
-                if let Some(existing) =
-                    tx_find_one(&self.media(), doc! { "_id": &doc_id }, &mut tx).await?
+                if let Some(existing) = tx_find_one(
+                    &self.media(),
+                    doc! { "sessionId": session_id, "assetId": asset_id },
+                    &mut tx,
+                )
+                .await?
                 {
-                    if existing.get_str("sha256").unwrap_or("") != validated.sha256 {
+                    if existing.get_str("_id").unwrap_or("") != doc_id
+                        || existing.get_str("kind").unwrap_or("") != validated.kind
+                        || existing.get_str("sha256").unwrap_or("") != validated.sha256
+                    {
                         return Err(AppError::conflict(None, "Asset imutável: ID já utilizado."));
                     }
                 } else {

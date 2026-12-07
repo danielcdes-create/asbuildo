@@ -24,7 +24,8 @@ import {
   isPlumbDeviationMeasureId,
   resolveEffectivePlumbSpanMm,
 } from './plumb.js';
-import { OPENING_DIAGONAL_SPREAD_MM, listOpeningSquareProofs } from './audit.js';
+import { OPENING_DIAGONAL_SPREAD_MM, listOpeningSquareProofs } from './openingSquare.js';
+import { computeFabricationContentSignature } from './documentState.js';
 import { parseCountableStep, normalizeSurveyScope } from './profiles.js';
 import { activeSurveyProject, projectSteps } from './surveyProjects.js';
 import { synthesizeProjectAxes, applyFieldControls } from './openingControl.js';
@@ -184,10 +185,14 @@ export function geometricRoleForMeasureId(measureId) {
   ) {
     return 'clearance';
   }
+  // Posicionamento 3D explícito prevalece antes de prefixos de obstáculo (ex.: ceiling_drop_position_x).
+  if (/_position_[xyz]$/.test(id)) {
+    return 'position';
+  }
   // Ocupação que o teste genérico de vão classificaria pelo mínimo.
   if (
-    /ac_unit_.*_(?:width|depth)$/.test(id) ||
-    /shaft_.*_(?:width|depth)$/.test(id) ||
+    /ac_unit_.*_(?:width|depth|height)$/.test(id) ||
+    /shaft_.*_(?:width|depth|height)$/.test(id) ||
     /threshold_.*_(?:height|depth)$/.test(id) ||
     /baseboard_(?:\d+_)?height$/.test(id) ||
     /cornice_.*_(?:drop|projection)$/.test(id) ||
@@ -199,8 +204,8 @@ export function geometricRoleForMeasureId(measureId) {
     /_baseboard_depth$/.test(id) ||
     /obstacle_.*(?:width|height|depth|projection)/.test(id) ||
     /electrical_(?:\d+_)?plate(?:_height|_depth|_projection)?$/.test(id) ||
-    /pipe_pt_[1-3]_(?:width|depth)$/.test(id) ||
-    /(?:pipe|trap|bowl|support)_(?:width|depth)$/.test(id) ||
+    /pipe_pt_\d+_(?:width|depth|diameter)$/.test(id) ||
+    /(?:pipe|trap|bowl|support)_(?:width|depth|diameter)$/.test(id) ||
     /pillar_.*(?:width|depth)/.test(id) ||
     /beam_/.test(id) ||
     /ceiling_drop/.test(id)
@@ -215,9 +220,10 @@ export function geometricRoleForMeasureId(measureId) {
     /washer_\d+_(?:width|depth|height)$/.test(id) ||
     /panel_\d+_(?:width|height|depth)$/.test(id) ||
     /pro_electrical_panel_\d+_(?:width|height|depth)$/.test(id) ||
-    /pro_(?:outlet|switch|water_point|gas_point|drain_point)_\d+_(?:width|height|depth)$/.test(
+    /pro_(?:outlet|switch|water_point|gas_point|drain_point|drain|gas_valve|water_valve|water_tap|other)_\d+_(?:width|height|depth|diameter)$/.test(
       id
     ) ||
+    /(?:drain|gas_valve|water_valve|water_tap|other)_\d+_(?:width|depth|diameter)$/.test(id) ||
     /pro_sink_\d+_body_(?:height|depth)$/.test(id) ||
     /pro_counter_\d+_slab_thickness$/.test(id) ||
     /pro_ceiling_panel_\d+_drop$/.test(id) ||
@@ -941,8 +947,21 @@ export function evaluatePlumbContext(measure, opts = {}) {
       baseHeightMm: opts.baseHeightMm,
     }) ?? (publication.applies && !/^target_/.test(idStr) ? finiteMm(publication.heightMm) : null);
   const baseHeightMm = ownPlumbHeight;
-  const recordedMm = finiteMm(measure?.asBuiltMm) ?? finiteMm(measure?.reading1);
-  const cons = conservativeReferenceMm({ ...(measure || {}), id: idStr }, 'geometric_deviation');
+  const rejectedForRecollect = Boolean(
+    measure?.needsRecollect ||
+    measure?.status === 'recollect' ||
+    measure?.notApplicable ||
+    measure?.status === 'absent' ||
+    measure?.measureLater ||
+    measure?.status === 'later' ||
+    measure?.status === 'unmeasured'
+  );
+  const recordedMm = rejectedForRecollect
+    ? null
+    : (finiteMm(measure?.asBuiltMm) ?? finiteMm(measure?.reading1));
+  const cons = rejectedForRecollect
+    ? { valueMm: null }
+    : conservativeReferenceMm({ ...(measure || {}), id: idStr }, 'geometric_deviation');
   const maxMagnitudeMm = cons.valueMm ?? (recordedMm != null ? Math.abs(recordedMm) : null);
   const directionKnown = Boolean(direction && direction !== 'unknown');
   const missingContext = [];
@@ -2622,14 +2641,6 @@ export function evaluateSession(session) {
       nextAction: r.nextAction,
       inputIds: r.inputIds || [],
     }));
-  const hasValidFabricationSignoff = Boolean(
-    rawSession?.fabricationApproval &&
-    rawSession.fabricationApproval.surveyRevision === (rawSession?.surveyRevision || 1) &&
-    process.canApprove &&
-    rawSession?.technicalReviewStatus === 'approved_for_declared_purpose' &&
-    rawSession?.technicalReviewPurpose === 'fabrication'
-  );
-  process.fabricationReady = hasValidFabricationSignoff;
   const projectStepList = (projectSteps(rawSession) || []).filter(
     (st) => !st.kind || st.kind === 'measure'
   );
@@ -2647,6 +2658,32 @@ export function evaluateSession(session) {
         rm.statuses.metrological_status !== 'inconsistent'
       );
     });
+  const activeProjForSignoff = rawSession ? activeSurveyProject(rawSession) : null;
+  const activeProjIdForSignoff = activeProjForSignoff?.id || 'whole';
+  const pendingSiteFinishes = Boolean(
+    (Array.isArray(rawSession?.workCondition?.pendingFinishes) &&
+      rawSession.workCondition.pendingFinishes.length > 0) ||
+    rawSession?.workCondition?.floor === 'subfloor' ||
+    activeProjForSignoff?.ceiling === 'planned'
+  );
+  const signatureIntact =
+    !rawSession?.fabricationApproval?.contentSignature ||
+    rawSession.fabricationApproval.contentSignature ===
+      computeFabricationContentSignature(rawSession);
+  const hasValidFabricationSignoff = Boolean(
+    rawSession?.fabricationApproval &&
+    rawSession.fabricationApproval.surveyRevision === (rawSession?.surveyRevision || 1) &&
+    (!rawSession.fabricationApproval.projectId ||
+      rawSession.fabricationApproval.projectId === activeProjIdForSignoff) &&
+    signatureIntact &&
+    !pendingSiteFinishes &&
+    pendencies.length === 0 &&
+    (projectStepList.length === 0 || mandatoryStepsComplete) &&
+    process.canApprove &&
+    rawSession?.technicalReviewStatus === 'approved_for_declared_purpose' &&
+    rawSession?.technicalReviewPurpose === 'fabrication'
+  );
+  process.fabricationReady = hasValidFabricationSignoff;
   const isPendingSignatureOnly =
     pendencies.length === 0 &&
     process.blockingPendencies.length === 0 &&

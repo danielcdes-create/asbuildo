@@ -20,6 +20,7 @@ import {
  * @property {Session} session
  * @property {number} sessionEpoch Monotonic navigation identity, including returning to a prior ID.
  * @property {number} wipeEpoch Monotonic counter incremented when local data is wiped.
+ * @property {boolean} [wipeInProgress] Blocks opportunistic persistence while an async wipe runs.
  * @property {number} stepIndex
  * @property {'menu'|'form'} guideListSubview
  * @property {SessionLibrary} library
@@ -41,6 +42,7 @@ function createInitialAppState() {
     session: createSessionWithFirstRunDefaults(),
     sessionEpoch: 0,
     wipeEpoch: 0,
+    wipeInProgress: false,
     stepIndex: 0,
     // Efêmero: lista vs formulário do Medir unificado (`list`) e do Pro.
     guideListSubview: 'menu',

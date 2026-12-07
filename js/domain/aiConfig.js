@@ -31,16 +31,22 @@ export const SCOPE_ANALYSIS_SCHEMA_VERSION = 1;
  * @returns {boolean}
  */
 export function isPrivateOrLocalHostname(hostname) {
-  const h = String(hostname || '')
+  const raw = String(hostname || '')
     .trim()
     .toLowerCase()
     .replace(/^\[|\]$/g, '');
+  if (!raw || raw.includes('%')) return true;
+  // Normaliza FQDNs com ponto final ("localhost.", "nas.local.")
+  const h = raw.replace(/\.+$/, '');
   if (
     !h ||
-    h.includes('%') ||
     h === 'localhost' ||
+    h === 'ts.net' ||
     h.endsWith('.localhost') ||
     h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h.endsWith('.home.arpa') ||
+    h.endsWith('.ts.net') ||
     h === '::1' ||
     h === '::' ||
     h === '0:0:0:0:0:0:0:1' ||
@@ -49,15 +55,20 @@ export function isPrivateOrLocalHostname(hostname) {
   )
     return true;
   if (/^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h) || /^::ffff:/i.test(h)) return true;
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
-  if (ipv4) {
-    const octets = ipv4.slice(1).map(Number);
+  // Rejeita IPv4 em formato hexadecimal, octal ou inteiro único/abreviado ("0x7f000001", "0177.0.0.1", "127.1", "2130706433")
+  if (/^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+)){0,3}$/i.test(h)) {
+    const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+    if (!ipv4) return true;
+    const parts = ipv4.slice(1);
+    if (parts.some((p) => p.length > 1 && p.startsWith('0'))) return true;
+    const octets = parts.map(Number);
     if (octets.some((o) => o > 255)) return true;
     const [a, b] = octets;
     if (
       a === 0 ||
       a === 10 ||
       a === 127 ||
+      a >= 224 ||
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
       (a === 192 && b === 168) ||

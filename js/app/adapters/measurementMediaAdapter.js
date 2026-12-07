@@ -6,9 +6,17 @@ import { checkSessionDeletionState, loadDeletedSessionIds } from '../../domain/s
 import {
   base64ToUint8,
   blobToRawBase64,
+  enqueueNativeStorageMutation,
+  getNativeWipeEpoch,
   isTauriNativeRuntime,
   tauriInvoke,
 } from './tauriNativeBridge.js';
+
+let mediaWipeEpoch = 0;
+
+export function getMediaWipeEpoch() {
+  return mediaWipeEpoch;
+}
 
 export async function sha256Bytes(bytes) {
   return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)), (b) =>
@@ -77,6 +85,12 @@ export function getDefaultMeasurementMediaAdapter(indexedDB = globalThis.indexed
   return createMeasurementMediaAdapter(indexedDB);
 }
 
+export function abortMediaOperationsForWipe() {
+  mediaWipeEpoch += 1;
+  sharedDefaultAdapter?.closeDb?.();
+  return mediaWipeEpoch;
+}
+
 export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) {
   const mirrorNative = Boolean(
     indexedDB && indexedDB === globalThis.indexedDB && isTauriNativeRuntime()
@@ -88,6 +102,19 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       throw new Error('Namespace excluído. Copie a evidência para uma nova identidade.');
   }
   let opening;
+  /** @type {IDBDatabase | null} */
+  let activeDb = null;
+  function closeDb() {
+    if (activeDb) {
+      try {
+        activeDb.close();
+      } catch {
+        /* ignore */
+      }
+      activeDb = null;
+    }
+    opening = null;
+  }
   function open() {
     if (!indexedDB)
       return Promise.reject(new Error('IndexedDB indisponível. A foto não foi salva.'));
@@ -109,11 +136,14 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
         };
         request.onsuccess = () => {
           const db = request.result;
+          activeDb = db;
           db.onversionchange = () => {
             db.close();
+            if (activeDb === db) activeDb = null;
             opening = null;
           };
           db.onclose = () => {
+            if (activeDb === db) activeDb = null;
             opening = null;
           };
           resolve(db);
@@ -140,6 +170,7 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
     return [sessionId, id];
   }
   return {
+    closeDb,
     async getSyncBase(sessionId) {
       const idbVal = await operation('syncBases', 'readonly', (s) =>
         s.get(key(sessionId, 'accepted'))
@@ -161,16 +192,23 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       return undefined;
     },
     async putSyncBase(sessionId, session, serverRevision) {
+      const startEpoch = mediaWipeEpoch;
+      const nativeEpoch = getNativeWipeEpoch();
       assertWritableNamespace(sessionId);
       const res = await operation('syncBases', 'readwrite', (s) =>
         s.put({ sessionId, id: 'accepted', session, serverRevision })
       );
+      if (mediaWipeEpoch !== startEpoch) return undefined;
       if (mirrorNative) {
-        void tauriInvoke('asbuildo_media_put_sync_base', {
-          sessionId,
-          session,
-          serverRevision,
-        }).catch(() => {});
+        void enqueueNativeStorageMutation(
+          () =>
+            tauriInvoke('asbuildo_media_put_sync_base', {
+              sessionId,
+              session,
+              serverRevision,
+            }),
+          nativeEpoch
+        ).catch(() => {});
       }
       return res;
     },
@@ -204,36 +242,49 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       return undefined;
     },
     async putLegacyAsset(sessionId, id, blob, sha256) {
+      const startEpoch = mediaWipeEpoch;
+      const nativeEpoch = getNativeWipeEpoch();
       assertWritableNamespace(sessionId);
       key(sessionId, id);
       if (id !== 'sha_' + sha256)
         throw new Error('ID do original deve corresponder ao hash imutável.');
       if ((await sha256Bytes(await blob.arrayBuffer())) !== sha256)
         throw new Error('Hash do original divergente.');
+      if (mediaWipeEpoch !== startEpoch) return undefined;
       const res = await operation('assets', 'readwrite', (store) =>
         store.put({ sessionId, id, blob, sha256, mime: blob.type, byteLength: blob.size })
       );
+      if (mediaWipeEpoch !== startEpoch) return undefined;
       if (mirrorNative) {
         void blobToRawBase64(blob)
-          .then((base64Bytes) =>
-            tauriInvoke('asbuildo_media_put_asset', {
-              sessionId,
-              assetId: id,
-              mimeType: blob.type,
-              base64Bytes,
-            })
-          )
+          .then((base64Bytes) => {
+            if (mediaWipeEpoch !== startEpoch) return undefined;
+            return enqueueNativeStorageMutation(
+              () =>
+                tauriInvoke('asbuildo_media_put_asset', {
+                  sessionId,
+                  assetId: id,
+                  mimeType: blob.type,
+                  base64Bytes,
+                }),
+              nativeEpoch
+            );
+          })
           .catch(() => {});
       }
       return res;
     },
     async putAsset(sessionId, metadata, blob) {
+      const startEpoch = mediaWipeEpoch;
+      const nativeEpoch = getNativeWipeEpoch();
       assertWritableNamespace(sessionId);
       key(sessionId, metadata.id);
       const actual = await inspectMeasurementBlob(blob);
+      if (mediaWipeEpoch !== startEpoch) return;
       for (const field of ['mime', 'width', 'height', 'byteLength', 'sha256'])
         if (actual[field] !== metadata[field]) throw new Error(`Asset divergente: ${field}`);
       const db = await open();
+      if (mediaWipeEpoch !== startEpoch) return;
       assertWritableNamespace(sessionId);
       await new Promise((resolve, reject) => {
         const tx = db.transaction('assets', 'readwrite'),
@@ -250,22 +301,30 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
           store.put({ ...metadata, sessionId, blob });
         };
       });
+      if (mediaWipeEpoch !== startEpoch) return;
       if (mirrorNative) {
         void blobToRawBase64(blob)
-          .then((base64Bytes) =>
-            tauriInvoke('asbuildo_media_put_asset', {
-              sessionId,
-              assetId: metadata.id,
-              mimeType: metadata.mime || blob.type,
-              base64Bytes,
-            })
-          )
+          .then((base64Bytes) => {
+            if (mediaWipeEpoch !== startEpoch) return undefined;
+            return enqueueNativeStorageMutation(
+              () =>
+                tauriInvoke('asbuildo_media_put_asset', {
+                  sessionId,
+                  assetId: metadata.id,
+                  mimeType: metadata.mime || blob.type,
+                  base64Bytes,
+                }),
+              nativeEpoch
+            );
+          })
           .catch(() => {});
       }
     },
-    putJournal(journal) {
+    async putJournal(journal) {
+      const startEpoch = mediaWipeEpoch;
       assertWritableNamespace(journal.sessionId);
       key(journal.sessionId, journal.id);
+      if (mediaWipeEpoch !== startEpoch) return undefined;
       return operation('migrationJournal', 'readwrite', (s) => s.put(journal));
     },
     getJournal(sessionId, id) {
@@ -281,21 +340,28 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
     getIntent(sessionId, id) {
       return operation('generationIntents', 'readonly', (s) => s.get(key(sessionId, id)));
     },
-    putIntent(intent) {
+    async putIntent(intent) {
+      const startEpoch = mediaWipeEpoch;
       assertWritableNamespace(intent.sessionId);
       key(intent.sessionId, intent.id);
+      if (mediaWipeEpoch !== startEpoch) return undefined;
       return operation('generationIntents', 'readwrite', (s) => s.put(intent));
     },
     async deleteAsset(sessionId, id) {
+      const nativeEpoch = getNativeWipeEpoch();
       const k = key(sessionId, id);
       if (indexedDB) {
         await operation('assets', 'readwrite', (s) => s.delete(k));
       }
       if (mirrorNative) {
-        await tauriInvoke('asbuildo_media_delete_asset', { sessionId, assetId: id });
+        await enqueueNativeStorageMutation(
+          () => tauriInvoke('asbuildo_media_delete_asset', { sessionId, assetId: id }),
+          nativeEpoch
+        );
       }
     },
     async deleteSessionAssets(sessionId) {
+      const nativeEpoch = getNativeWipeEpoch();
       if (!isPhotoId(sessionId)) throw new Error('Namespace de foto inválido.');
       if (indexedDB) {
         for (const name of ['assets', 'generationIntents', 'migrationJournal', 'syncBases']) {
@@ -308,16 +374,24 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
         }
       }
       if (mirrorNative || (!indexedDB && isTauriNativeRuntime())) {
-        await tauriInvoke('asbuildo_media_delete_session_assets', { sessionId });
+        await enqueueNativeStorageMutation(
+          () => tauriInvoke('asbuildo_media_delete_session_assets', { sessionId }),
+          nativeEpoch
+        );
       }
     },
     async clear() {
+      mediaWipeEpoch += 1;
+      const nativeEpoch = getNativeWipeEpoch();
       if (indexedDB) {
         for (const name of ['assets', 'generationIntents', 'migrationJournal', 'syncBases'])
           await operation(name, 'readwrite', (s) => s.clear());
       }
       if (mirrorNative) {
-        await tauriInvoke('asbuildo_media_clear_all');
+        await enqueueNativeStorageMutation(
+          () => tauriInvoke('asbuildo_media_clear_all'),
+          nativeEpoch
+        );
       }
     },
   };

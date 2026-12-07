@@ -1,7 +1,7 @@
 use crate::{
     error::AppError,
     routes::{extract_peer_ip, no_store_json, read_json_body, AppState},
-    security::{resolve_sync_authorization_with_policy, SyncAuthMode, AI_BODY_TIMEOUT_MS},
+    security::{resolve_sync_authorization_with_ring, SyncAuthMode, AI_BODY_TIMEOUT_MS},
     store::{PutSessionOpts, SyncBackend, SYNC_BODY_MAX_BYTES, SYNC_BODY_MAX_BYTES_MEDIA},
 };
 use asbuildo_core::{
@@ -38,7 +38,7 @@ fn enforce_sync_unauth_rate_limit(
     peer_ip: std::net::IpAddr,
 ) -> Result<(), AppError> {
     let key = format!("sync_unauth:{peer_ip}");
-    if let Err(retry_secs) = state.rate_limiter.check(&key, false) {
+    if let Err(retry_secs) = state.sync_auth_limiter.check(&key, false) {
         return Err(AppError::rate_limited(
             retry_secs,
             "Muitas tentativas de autenticação de sync. Aguarde e tente novamente.",
@@ -62,12 +62,12 @@ fn require_sync_store_and_auth<'a>(
             "Sync desligado. Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env.",
         ));
     };
-    let Some(mode) = resolve_sync_authorization_with_policy(
+    let Some(mode) = resolve_sync_authorization_with_ring(
         peer_ip,
         headers,
         &state.config.sync_token,
         state.config.lan_mode,
-        &state.session_token,
+        &state.session_ring,
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     ) else {
@@ -98,12 +98,12 @@ pub async fn get_sync_status(
         ));
     }
 
-    let Some(mode) = resolve_sync_authorization_with_policy(
+    let Some(mode) = resolve_sync_authorization_with_ring(
         peer_ip,
         headers,
         &state.config.sync_token,
         state.config.lan_mode,
-        &state.session_token,
+        &state.session_ring,
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     ) else {
@@ -365,6 +365,15 @@ pub async fn handle_sync_measurement_asset(
             Ok(no_store_json(StatusCode::OK, res))
         }
         Method::GET => {
+            let _dl_permit =
+                tokio::time::timeout(Duration::from_secs(30), state.media_download_gate.acquire())
+                    .await
+                    .map_err(|_| {
+                        AppError::rate_limited(1, "Downloads de mídia simultâneos em limite.")
+                    })?
+                    .map_err(|_| {
+                        AppError::service_unavailable("Semáforo de mídia indisponível.")
+                    })?;
             let res = store.get_measurement_asset(&session_id, &asset_id).await?;
             Ok(no_store_json(StatusCode::OK, res))
         }
@@ -392,12 +401,12 @@ pub async fn get_sync_tuya_credentials(
     }
     let peer_ip = extract_peer_ip(&req);
     let headers = req.headers();
-    let Some(mode) = resolve_sync_authorization_with_policy(
+    let Some(mode) = resolve_sync_authorization_with_ring(
         peer_ip,
         headers,
         &state.config.sync_token,
         false, // nunca autoriza por cookie de LAN aberta; exige Tailscale Serve autenticado ou Token de Sync
-        &state.session_token,
+        &state.session_ring,
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     ) else {

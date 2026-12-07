@@ -60,7 +60,7 @@ import {
   normalizePlumbDirection,
   normalizeReadingPosition,
   invalidateFrozenDocument,
-} from './surveyDocument.js';
+} from './documentState.js';
 import { COUNTABLE_KINDS, parseCountableStep } from './profiles.js';
 import { applyFieldControls } from './openingControl.js';
 import {

@@ -33,7 +33,9 @@
 
 import { listWallSlots } from './perimeter.js';
 import { displayMeasureTitle } from './sessionMeasures.js';
-import { wallNumberFromHostId } from './surveyDocument.js';
+import { wallNumberFromHostId } from './documentState.js';
+import { headingVector } from './wallFrame.js';
+export { headingVector };
 import { activeSurveyProject, isFocusedProject, projectMeasureId } from './surveyProjects.js';
 import {
   publishableMeasure,
@@ -95,15 +97,6 @@ function turnLeft(deg) {
  */
 function turnRight(deg) {
   return (deg + 270) % 360;
-}
-
-/**
- * Vetor unitário (dx,dy) para um heading em graus (0°=leste, 90°=norte).
- * @param {number} deg
- */
-export function headingVector(deg) {
-  const rad = (deg * Math.PI) / 180;
-  return { dx: Math.round(Math.cos(rad) * 1e6) / 1e6, dy: Math.round(Math.sin(rad) * 1e6) / 1e6 };
 }
 
 /**

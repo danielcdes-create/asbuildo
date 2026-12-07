@@ -58,6 +58,14 @@ const nodeGlobals = {
   Buffer: 'readonly',
 };
 
+const domainGlobals = {
+  ...sharedIsoGlobals,
+  crypto: 'readonly',
+  structuredClone: 'readonly',
+  localStorage: 'readonly',
+  sessionStorage: 'readonly',
+};
+
 const browserGlobals = {
   ...sharedIsoGlobals,
   document: 'readonly',
@@ -118,7 +126,16 @@ export default [
     rules: sharedRules,
   },
   {
-    files: ['js/domain/**/*.js', 'js/ui/**/*.js', 'js/app.js', 'js/app/**/*.js'],
+    files: ['js/domain/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: domainGlobals,
+    },
+    rules: sharedRules,
+  },
+  {
+    files: ['js/ui/**/*.js', 'js/app.js', 'js/app/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -127,7 +144,12 @@ export default [
     rules: sharedRules,
   },
   {
-    files: ['js/domain/aiConfig.js', 'js/domain/photo.js', 'js/domain/xaiClient.js'],
+    files: [
+      'js/domain/aiConfig.js',
+      'js/domain/heicPhoto.js',
+      'js/domain/photo.js',
+      'js/domain/xaiClient.js',
+    ],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
