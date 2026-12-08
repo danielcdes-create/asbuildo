@@ -238,7 +238,11 @@ export function normalizeProjectState(source = {}) {
     if (key.startsWith('target_')) {
       if (!removedSet.size) return false;
       for (const remId of removedSet) {
-        if (remId !== 'whole' && key.startsWith(`target_${remId}${PROJECT_MEASURE_DELIM}`)) {
+        if (
+          remId !== 'whole' &&
+          (key.startsWith(`target_${remId}${PROJECT_MEASURE_DELIM}`) ||
+            key.startsWith(`target_${remId}_`))
+        ) {
           return true;
         }
       }
@@ -1039,13 +1043,99 @@ export function deleteSurveyProject(session, id) {
         )
       )
     );
-    const keptPhotos = session?.measurementPhotos
-      ? Object.fromEntries(
-          Object.entries(session.measurementPhotos).filter(([, ph]) =>
-            Boolean(ph && typeof ph.measureId === 'string' && ph.measureId.startsWith('target_'))
-          )
-        )
-      : undefined;
+    const purgePhotoStateByPredicate = (
+      /** @type {Record<string, any>} */ sess,
+      /** @type {(stepId: string) => boolean} */ shouldPurgeStepId
+    ) => {
+      const rawPhotos =
+        sess?.measurementPhotos && typeof sess.measurementPhotos === 'object'
+          ? sess.measurementPhotos
+          : null;
+      const rawAssets =
+        sess?.measurementPhotoAssets && typeof sess.measurementPhotoAssets === 'object'
+          ? sess.measurementPhotoAssets
+          : null;
+      const rawDims =
+        sess?.photoDimensions && typeof sess.photoDimensions === 'object'
+          ? sess.photoDimensions
+          : null;
+      const rawConflicts =
+        sess?.photoDimensionConflicts && typeof sess.photoDimensionConflicts === 'object'
+          ? sess.photoDimensionConflicts
+          : null;
+      if (!rawPhotos && !rawAssets && !rawDims && !rawConflicts) return {};
+      const purgedPhotoIds = new Set();
+      const keptPhotos = {};
+      for (const [pid, ph] of Object.entries(rawPhotos || {})) {
+        const ownerStepId = String(ph?.ownerStepId || ph?.measureId || '');
+        if (ownerStepId && shouldPurgeStepId(ownerStepId)) {
+          purgedPhotoIds.add(pid);
+        } else {
+          keptPhotos[pid] = ph;
+        }
+      }
+      if (purgedPhotoIds.size === 0) return {};
+      const purgedDimIds = new Set();
+      const keptDims = {};
+      for (const [did, dim] of Object.entries(rawDims || {})) {
+        const bindMid = String(dim?.binding?.measureId || '');
+        if (purgedPhotoIds.has(dim?.photoId) || (bindMid && shouldPurgeStepId(bindMid))) {
+          purgedDimIds.add(did);
+        } else {
+          keptDims[did] = dim;
+        }
+      }
+      const keptPhotoConflicts = {};
+      for (const [cid, c] of Object.entries(rawConflicts || {})) {
+        if (!purgedPhotoIds.has(c?.entityId) && !purgedDimIds.has(c?.entityId)) {
+          keptPhotoConflicts[cid] = c;
+        }
+      }
+      const keptAssets = {};
+      const newTombstones = [];
+      for (const [aid, asset] of Object.entries(rawAssets || {})) {
+        if (purgedPhotoIds.has(asset?.photoId)) {
+          newTombstones.push({
+            kind: asset?.kind === 'imagine' ? 'measurementImagine' : 'measurementOriginal',
+            id: aid,
+          });
+        } else {
+          keptAssets[aid] = asset;
+        }
+      }
+      return {
+        ...(rawPhotos ? { measurementPhotos: keptPhotos } : {}),
+        ...(rawAssets ? { measurementPhotoAssets: keptAssets } : {}),
+        ...(rawDims ? { photoDimensions: keptDims } : {}),
+        ...(rawConflicts ? { photoDimensionConflicts: keptPhotoConflicts } : {}),
+        ...(newTombstones.length > 0
+          ? { mediaTombstones: [...(sess?.mediaTombstones || []), ...newTombstones] }
+          : {}),
+      };
+    };
+
+    const isFocusedOnlyZone = (/** @type {any} */ z) => {
+      if (!z || typeof z !== 'object') return false;
+      if (typeof z.projectId === 'string' && z.projectId.trim()) {
+        return z.projectId.trim() !== 'whole';
+      }
+      const refs = [
+        ...(Array.isArray(z.widthIds) ? z.widthIds : []),
+        ...(Array.isArray(z.heightIds) ? z.heightIds : []),
+        ...(Array.isArray(z.depthIds) ? z.depthIds : []),
+        ...(Array.isArray(z.obstacleIds) ? z.obstacleIds : []),
+        ...(typeof z.plumbRef === 'string' && z.plumbRef.trim() ? [z.plumbRef.trim()] : []),
+        ...(typeof z.floorPairRef === 'string' && z.floorPairRef.trim()
+          ? [z.floorPairRef.trim()]
+          : []),
+      ].filter((r) => typeof r === 'string' && r.trim());
+      return refs.length > 0 && refs.every((r) => r.startsWith('target_'));
+    };
+
+    const purgedWholePhotos = purgePhotoStateByPredicate(
+      session,
+      (stepId) => !stepId.startsWith('target_')
+    );
     const seqRemoved = [
       ...new Set([
         ...(session?.proSequenceRemovedIds || []),
@@ -1058,11 +1148,14 @@ export function deleteSurveyProject(session, id) {
         ...(session?.slopes || []).map((it) => it?.id).filter(Boolean),
       ]),
     ];
+    const rawZones = Array.isArray(session?.planningZones) ? session.planningZones : [];
+    const keptFocusedZones = rawZones.filter(isFocusedOnlyZone);
+    const removedWholeZoneIds = rawZones
+      .filter((z) => !isFocusedOnlyZone(z))
+      .map((z) => z?.id)
+      .filter(Boolean);
     const zoneRemoved = [
-      ...new Set([
-        ...(session?.planningZoneRemovedIds || []),
-        ...(session?.planningZones || []).map((it) => it?.id).filter(Boolean),
-      ]),
+      ...new Set([...(session?.planningZoneRemovedIds || []), ...removedWholeZoneIds]),
     ];
     const panelRemoved = [
       ...new Set([
@@ -1090,14 +1183,14 @@ export function deleteSurveyProject(session, id) {
         proSequence: [],
       }),
       wholeResetAt: resetAt,
-      ...(keptPhotos !== undefined ? { measurementPhotos: keptPhotos } : {}),
+      ...purgedWholePhotos,
       proSequence: [],
       proSequenceRemovedIds: seqRemoved,
       proSequenceClosed: false,
       proSequenceOpen: false,
       slopes: [],
       slopeRemovedIds: slopeRemoved,
-      planningZones: [],
+      planningZones: keptFocusedZones,
       planningZoneRemovedIds: zoneRemoved,
       ceilingPanels: [],
       ceilingPanelRemovedIds: panelRemoved,
@@ -1124,6 +1217,97 @@ export function deleteSurveyProject(session, id) {
       return !mid || !ownsMeasure(found, mid, ids);
     })
   );
+  const purgedFocusedPhotos = (() => {
+    const rawPhotos =
+      session?.measurementPhotos && typeof session.measurementPhotos === 'object'
+        ? session.measurementPhotos
+        : null;
+    const rawAssets =
+      session?.measurementPhotoAssets && typeof session.measurementPhotoAssets === 'object'
+        ? session.measurementPhotoAssets
+        : null;
+    const rawDims =
+      session?.photoDimensions && typeof session.photoDimensions === 'object'
+        ? session.photoDimensions
+        : null;
+    const rawConflicts =
+      session?.photoDimensionConflicts && typeof session.photoDimensionConflicts === 'object'
+        ? session.photoDimensionConflicts
+        : null;
+    if (!rawPhotos && !rawAssets && !rawDims && !rawConflicts) return {};
+    const purgedPhotoIds = new Set();
+    const keptPhotos = {};
+    for (const [pid, ph] of Object.entries(rawPhotos || {})) {
+      const ownerStepId = String(ph?.ownerStepId || ph?.measureId || '');
+      if (ownerStepId && ownsMeasure(found, ownerStepId, ids)) {
+        purgedPhotoIds.add(pid);
+      } else {
+        keptPhotos[pid] = ph;
+      }
+    }
+    if (purgedPhotoIds.size === 0) return {};
+    const purgedDimIds = new Set();
+    const keptDims = {};
+    for (const [did, dim] of Object.entries(rawDims || {})) {
+      const bindMid = String(dim?.binding?.measureId || '');
+      if (purgedPhotoIds.has(dim?.photoId) || (bindMid && ownsMeasure(found, bindMid, ids))) {
+        purgedDimIds.add(did);
+      } else {
+        keptDims[did] = dim;
+      }
+    }
+    const keptPhotoConflicts = {};
+    for (const [cid, c] of Object.entries(rawConflicts || {})) {
+      if (!purgedPhotoIds.has(c?.entityId) && !purgedDimIds.has(c?.entityId)) {
+        keptPhotoConflicts[cid] = c;
+      }
+    }
+    const keptAssets = {};
+    const newTombstones = [];
+    for (const [aid, asset] of Object.entries(rawAssets || {})) {
+      if (purgedPhotoIds.has(asset?.photoId)) {
+        newTombstones.push({
+          kind: asset?.kind === 'imagine' ? 'measurementImagine' : 'measurementOriginal',
+          id: aid,
+        });
+      } else {
+        keptAssets[aid] = asset;
+      }
+    }
+    return {
+      ...(rawPhotos ? { measurementPhotos: keptPhotos } : {}),
+      ...(rawAssets ? { measurementPhotoAssets: keptAssets } : {}),
+      ...(rawDims ? { photoDimensions: keptDims } : {}),
+      ...(rawConflicts ? { photoDimensionConflicts: keptPhotoConflicts } : {}),
+      ...(newTombstones.length > 0
+        ? { mediaTombstones: [...(session?.mediaTombstones || []), ...newTombstones] }
+        : {}),
+    };
+  })();
+  const rawZones = Array.isArray(session?.planningZones) ? session.planningZones : [];
+  const isZoneOwnedByDeleted = (/** @type {any} */ z) => {
+    if (!z || typeof z !== 'object') return false;
+    if (typeof z.projectId === 'string' && z.projectId.trim() === id) return true;
+    const refs = [
+      ...(Array.isArray(z.widthIds) ? z.widthIds : []),
+      ...(Array.isArray(z.heightIds) ? z.heightIds : []),
+      ...(Array.isArray(z.depthIds) ? z.depthIds : []),
+      ...(Array.isArray(z.obstacleIds) ? z.obstacleIds : []),
+      ...(typeof z.plumbRef === 'string' && z.plumbRef.trim() ? [z.plumbRef.trim()] : []),
+      ...(typeof z.floorPairRef === 'string' && z.floorPairRef.trim()
+        ? [z.floorPairRef.trim()]
+        : []),
+    ].filter((r) => typeof r === 'string' && r.trim());
+    return refs.length > 0 && refs.every((r) => ownsMeasure(found, r, ids));
+  };
+  const keptZones = rawZones.filter((z) => !isZoneOwnedByDeleted(z));
+  const deletedZoneIds = rawZones
+    .filter(isZoneOwnedByDeleted)
+    .map((z) => z?.id)
+    .filter(Boolean);
+  const nextZoneRemoved = deletedZoneIds.length
+    ? [...new Set([...(session?.planningZoneRemovedIds || []), ...deletedZoneIds])]
+    : session?.planningZoneRemovedIds;
   const whole = state.surveyProjects.find((p) => p.id === 'whole') || initial();
   const nextProjects = state.surveyProjects.filter((p) => p.id !== id);
   // §12: Nunca seleciona arbitrariamente outro projeto irmão para continuar coleta.
@@ -1140,6 +1324,10 @@ export function deleteSurveyProject(session, id) {
       measures: keptMeasures,
       measureConflicts: keptConflicts,
     }),
+    ...purgedFocusedPhotos,
+    ...(deletedZoneIds.length > 0
+      ? { planningZones: keptZones, planningZoneRemovedIds: nextZoneRemoved }
+      : {}),
     ...(wasActive
       ? {
           currentStepId: whole?.currentStepId || null,

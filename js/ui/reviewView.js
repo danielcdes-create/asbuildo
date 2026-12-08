@@ -568,6 +568,12 @@ export function renderReviewStage(ctx) {
   const activeAlertIds = new Set(listReviewAlerts(session, allMeasureSteps).map((a) => a.id));
 
   if (tbody) {
+    tbody.setAttribute?.('role', 'rowgroup');
+    const parentTable = tbody.parentElement;
+    if (parentTable) {
+      parentTable.setAttribute?.('role', 'table');
+      parentTable.querySelector?.('thead')?.setAttribute?.('role', 'rowgroup');
+    }
     tbody.innerHTML = '';
     for (const m of allMeasureSteps) {
       const e = session.measures[m.id];
@@ -576,6 +582,7 @@ export function renderReviewStage(ctx) {
         kpiStepPhotos += e.attachments.length;
       }
       const tr = document.createElement('tr');
+      tr.setAttribute?.('role', 'row');
       const role = getMeasureRole(m.id);
       let status = systemText('Pendente', s.locale);
       let statusKind = 'pending';
@@ -695,6 +702,7 @@ export function renderReviewStage(ctx) {
       if (directWallMatch) wallKeys.add(directWallMatch);
 
       const setCellMeta = (cell, col, key) => {
+        cell?.setAttribute?.('role', 'cell');
         if (cell?.dataset) {
           cell.dataset.col = col;
           cell.dataset.label = t(key, s.locale);
@@ -712,7 +720,7 @@ export function renderReviewStage(ctx) {
         jumpBtn.className = 'ghost review-row-step-btn';
         jumpBtn.dataset.stepId = m.id;
         jumpBtn.style.cssText =
-          'padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:2px';
+          'display:inline-flex;align-items:center;min-height:44px;padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:2px';
         jumpBtn.textContent = title + faceTag;
         jumpBtn.addEventListener('click', () => ctx.openGuideAtStepId?.(m.id));
         td0.appendChild(jumpBtn);
@@ -726,6 +734,7 @@ export function renderReviewStage(ctx) {
         input.type = 'text';
         input.inputMode = 'decimal';
         input.className = 'review-design-input';
+        if (input.dataset) input.dataset.measureId = m.id;
         input.placeholder = '—';
         const designLabel = uiText('Cota de projeto', 'Design dimension', s.locale);
         input.setAttribute('aria-label', `${designLabel} (${s.unit}) — ${disp}`);
@@ -736,11 +745,50 @@ export function renderReviewStage(ctx) {
                 useGrouping: false,
                 maximumFractionDigits: 6,
               }).format(fromMm(delta.designMm, s.unit));
+        /** @type {{ kind: 'design'|'step'|'id', key: string } | null} */
+        let pendingNextFocus = null;
+        input.addEventListener('focusout', (ev) => {
+          const rel = /** @type {HTMLElement|null} */ (
+            /** @type {FocusEvent} */ (ev).relatedTarget
+          );
+          if (rel?.dataset?.measureId) {
+            pendingNextFocus = { kind: 'design', key: rel.dataset.measureId };
+          } else if (rel?.dataset?.stepId && rel.classList?.contains('review-row-step-btn')) {
+            pendingNextFocus = { kind: 'step', key: rel.dataset.stepId };
+          } else if (rel?.id) {
+            pendingNextFocus = { kind: 'id', key: rel.id };
+          } else {
+            pendingNextFocus = null;
+          }
+        });
         input.addEventListener('input', () => input.setCustomValidity(''));
         input.addEventListener('change', () => {
+          const targetHint = pendingNextFocus || { kind: 'design', key: m.id };
           const error = ctx.saveDesignMeasure?.(m.id, input.value) || '';
           input.setCustomValidity(error);
-          if (error) input.reportValidity();
+          if (error) {
+            input.reportValidity();
+            return;
+          }
+          const doc = tbody.ownerDocument;
+          if (
+            doc &&
+            (!doc.activeElement || doc.activeElement === doc.body || !doc.activeElement.isConnected)
+          ) {
+            if (targetHint.kind === 'design') {
+              const found = [...tbody.querySelectorAll('.review-design-input')].find(
+                (el) => /** @type {HTMLElement} */ (el).dataset?.measureId === targetHint.key
+              );
+              /** @type {HTMLElement|undefined} */ (found)?.focus?.({ preventScroll: true });
+            } else if (targetHint.kind === 'step') {
+              const found = [...tbody.querySelectorAll('.review-row-step-btn')].find(
+                (el) => /** @type {HTMLElement} */ (el).dataset?.stepId === targetHint.key
+              );
+              /** @type {HTMLElement|undefined} */ (found)?.focus?.({ preventScroll: true });
+            } else if (targetHint.kind === 'id') {
+              doc.getElementById(targetHint.key)?.focus?.({ preventScroll: true });
+            }
+          }
         });
         input.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') {

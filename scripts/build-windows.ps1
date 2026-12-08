@@ -49,7 +49,15 @@ $resolvedKsPath = if ([string]$keyCfg.keystore_path -and (Test-Path -LiteralPath
 } else {
     $jksPath
 }
-$otaCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($resolvedKsPath, [string]$keyCfg.keystore_password)
+$otaCert = try {
+    New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(
+        $resolvedKsPath,
+        [string]$keyCfg.keystore_password,
+        [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
+    )
+} catch {
+    New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($resolvedKsPath, [string]$keyCfg.keystore_password)
+}
 $shaHasher = [System.Security.Cryptography.SHA256]::Create()
 try {
     $certSha256 = ([BitConverter]::ToString($shaHasher.ComputeHash($otaCert.RawData)) -replace '-', '').ToUpperInvariant()
@@ -72,6 +80,12 @@ $tauriConf = Get-Content -LiteralPath (Join-Path $repoRoot 'src-tauri\tauri.conf
 $expectedVersionCode = [int]$tauriConf.bundle.android.versionCode
 if ($expectedVersionCode -le 0 -or $expectedVersionName -ne [string]$tauriConf.version) {
     throw 'A versão Windows deve ser positiva e coincidir em package.json e tauri.conf.json.'
+}
+$rootCargoRaw = Get-Content -LiteralPath (Join-Path $repoRoot 'Cargo.toml') -Raw
+$tauriCargoRaw = Get-Content -LiteralPath (Join-Path $repoRoot 'src-tauri\Cargo.toml') -Raw
+if ($rootCargoRaw -notmatch "(?m)^\s*version\s*=\s*`"$([regex]::Escape($expectedVersionName))`"" -or
+    $tauriCargoRaw -notmatch "(?m)^\s*version\s*=\s*`"$([regex]::Escape($expectedVersionName))`"") {
+    throw "Cargo.toml / src-tauri\Cargo.toml divergem da versão v$expectedVersionName declarada em package.json."
 }
 
 Push-Location $repoRoot

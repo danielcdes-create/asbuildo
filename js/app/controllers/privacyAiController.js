@@ -255,20 +255,23 @@ export function createPrivacyAiController(store, deps) {
    * a rede, sem exigir clique novo do usuário.
    */
   async function onAiPipeline() {
-    const state = store.getState();
-    const photos = collectSessionPhotoDataUrls().slice(0, MAX_WIDE_PHOTOS);
-    if (!photos.length) {
+    const initialState = store.getState();
+    const initialPhotos = collectSessionPhotoDataUrls().slice(0, MAX_WIDE_PHOTOS);
+    if (!initialPhotos.length) {
       return { ok: false, reason: 'no_photos' };
     }
-    const payloadBytes = photos.reduce((sum, p) => sum + p.length, 0);
-    if (payloadBytes > AI_PIPELINE_MAX_PAYLOAD_BYTES) {
-      return { ok: false, reason: 'too_large', payloadBytes };
+    const initialBytes = initialPhotos.reduce((sum, p) => sum + p.length, 0);
+    if (initialBytes > AI_PIPELINE_MAX_PAYLOAD_BYTES) {
+      return { ok: false, reason: 'too_large', payloadBytes: initialBytes };
     }
-    if (state.aiPipelineRunning) return { ok: false, reason: 'running' };
+    if (initialState.aiPipelineRunning) return { ok: false, reason: 'running' };
     if (typeof nav !== 'undefined' && nav.onLine === false) {
       store.setState({ aiPipelineQueued: true });
       return { ok: false, reason: 'offline', queued: true };
     }
+    const originSessionId = initialState.session?.id;
+    const originEpoch = initialState.sessionEpoch;
+    const originWipeEpoch = initialState.wipeEpoch || 0;
     store.setState({ aiPipelineQueued: false });
     if (!hasAiPhotoConsent(ls)) {
       const accepted = await Promise.resolve(confirmFn(t('ai.consent.dialog', locale())));
@@ -279,12 +282,45 @@ export function createPrivacyAiController(store, deps) {
           consent: { ok: false, granted: false, reason: 'denied' },
         };
       }
+      const afterModal = store.getState();
+      if (
+        afterModal.wipeInProgress ||
+        (afterModal.wipeEpoch || 0) !== originWipeEpoch ||
+        (originSessionId &&
+          (afterModal.session?.id !== originSessionId || afterModal.sessionEpoch !== originEpoch))
+      ) {
+        return {
+          ok: false,
+          reason: 'session_switched',
+          error: t('ai.pipeline.sessionSwitched', locale()),
+        };
+      }
       const consent = await Promise.resolve(ensureAiPhotoConsent({ confirmed: true }));
       if (!consent.ok) return { ok: false, reason: 'consent', consent };
     }
 
-    const originSessionId = state.session?.id;
-    const originEpoch = state.sessionEpoch;
+    const state = store.getState();
+    if (
+      state.wipeInProgress ||
+      (state.wipeEpoch || 0) !== originWipeEpoch ||
+      (originSessionId &&
+        (state.session?.id !== originSessionId || state.sessionEpoch !== originEpoch))
+    ) {
+      return {
+        ok: false,
+        reason: 'session_switched',
+        error: t('ai.pipeline.sessionSwitched', locale()),
+      };
+    }
+    const photos = collectSessionPhotoDataUrls().slice(0, MAX_WIDE_PHOTOS);
+    if (!photos.length) {
+      return { ok: false, reason: 'no_photos' };
+    }
+    const payloadBytes = photos.reduce((sum, p) => sum + p.length, 0);
+    if (payloadBytes > AI_PIPELINE_MAX_PAYLOAD_BYTES) {
+      return { ok: false, reason: 'too_large', payloadBytes };
+    }
+    if (state.aiPipelineRunning) return { ok: false, reason: 'running' };
     store.setState({
       aiPipelineRunning: true,
       lastAiAnalysis: null,

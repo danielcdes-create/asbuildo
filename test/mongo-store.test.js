@@ -17,7 +17,13 @@ const TINY_PNG_B =
 function matchFilter(filter, doc) {
   if (!filter || Object.keys(filter).length === 0) return true;
   if (filter.sessionId !== undefined && doc.sessionId !== filter.sessionId) return false;
-  if (filter.kind !== undefined && doc.kind !== filter.kind) return false;
+  if (filter.kind && typeof filter.kind === 'object' && filter.kind.$in) {
+    if (!filter.kind.$in.includes(doc.kind)) return false;
+  } else if (filter.kind && typeof filter.kind === 'object' && filter.kind.$nin) {
+    if (filter.kind.$nin.includes(doc.kind)) return false;
+  } else if (filter.kind !== undefined && doc.kind !== filter.kind) {
+    return false;
+  }
   if (filter.stepId !== undefined && doc.stepId !== filter.stepId) return false;
   if (filter._id && typeof filter._id === 'object' && filter._id.$in) {
     if (!filter._id.$in.includes(doc._id)) return false;
@@ -26,10 +32,20 @@ function matchFilter(filter, doc) {
   } else if (filter._id !== undefined) {
     if (doc._id !== filter._id) return false;
   }
-  if (filter.assetId && typeof filter.assetId === 'object' && filter.assetId.$nin) {
+  if (filter.assetId && typeof filter.assetId === 'object' && filter.assetId.$in) {
+    if (!filter.assetId.$in.includes(doc.assetId)) return false;
+  } else if (filter.assetId && typeof filter.assetId === 'object' && filter.assetId.$nin) {
     if (filter.assetId.$nin.includes(doc.assetId)) return false;
   } else if (filter.assetId !== undefined) {
     if (doc.assetId !== filter.assetId) return false;
+  }
+  if (filter['rooms.sessionId'] !== undefined) {
+    if (
+      !Array.isArray(doc.rooms) ||
+      !doc.rooms.some((r) => r?.sessionId === filter['rooms.sessionId'])
+    ) {
+      return false;
+    }
   }
   if (filter.serverRevision !== undefined) {
     const rev = filter.serverRevision;

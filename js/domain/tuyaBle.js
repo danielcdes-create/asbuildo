@@ -33,8 +33,8 @@ export const TuyaDpType = Object.freeze({
   BITMAP: 5,
 });
 
-const SECURITY_LOGIN = 0x04;
-const SECURITY_SESSION = 0x05;
+export const SECURITY_LOGIN = 0x04;
+export const SECURITY_SESSION = 0x05;
 
 /**
  * @param {string} hex
@@ -408,6 +408,31 @@ export function buildTime1Payload(nowMs = Date.now(), timezoneOffsetMin) {
 }
 
 /**
+ * Resposta a FUN_RECEIVE_TIME2_REQ (0x8012): struct binária de 10 bytes
+ * `[0, year%100, month(1..12), day(1..31), hour, min, sec, weekday(1=Seg..7=Dom), tz_hi, tz_lo]`.
+ * @param {Date | number} [dateInput]
+ * @param {number} [timezoneOffsetMin]
+ */
+export function buildTime2Payload(dateInput = new Date(), timezoneOffsetMin) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const offset = typeof timezoneOffsetMin === 'number' ? timezoneOffsetMin : d.getTimezoneOffset();
+  const hundredths = Math.round((-offset * 100) / 60);
+  const jsDay = d.getDay();
+  const isoWeekday = jsDay === 0 ? 7 : jsDay;
+  const out = new Uint8Array(10);
+  out[0] = 0;
+  out[1] = ((d.getFullYear() % 100) + 100) % 100;
+  out[2] = d.getMonth() + 1;
+  out[3] = d.getDate();
+  out[4] = d.getHours();
+  out[5] = d.getMinutes();
+  out[6] = d.getSeconds();
+  out[7] = isoWeekday;
+  writeU16be(out, 8, hundredths & 0xffff);
+  return out;
+}
+
+/**
  * @param {string} localKey
  */
 export function createTuyaBleSession(localKey) {
@@ -416,6 +441,7 @@ export function createTuyaBleSession(localKey) {
   let sessionKey = null;
   /** @type {Uint8Array | null} */
   let authKey = null;
+  let paired = false;
 
   return {
     loginKey,
@@ -425,11 +451,25 @@ export function createTuyaBleSession(localKey) {
     get authKey() {
       return authKey;
     },
+    get paired() {
+      return paired;
+    },
+    /**
+     * Trava monotonicamente a sessão no nível SECURITY_SESSION (0x05) após PairResp válido,
+     * bloqueando downgrade para loginKey (0x04) ou replay de DEVICE_INFO (0x0000).
+     */
+    markPaired() {
+      if (!sessionKey) {
+        throw new Error('session_key ausente ao consolidar pareamento Tuya BLE');
+      }
+      paired = true;
+    },
     /**
      * @param {number} flag
      * @returns {Uint8Array | null}
      */
     keyForFlag(flag) {
+      if (paired && flag !== SECURITY_SESSION) return null;
       if (flag === SECURITY_LOGIN) return loginKey;
       if (flag === SECURITY_SESSION) return sessionKey;
       if (flag === 1) return authKey;
@@ -437,6 +477,7 @@ export function createTuyaBleSession(localKey) {
     },
     /** @param {Uint8Array} data */
     absorbDeviceInfo(data) {
+      if (paired) return false;
       const info = parseDeviceInfo(data);
       if (!info) return false;
       sessionKey = deriveSessionKey(localKey, info.srand);
@@ -449,14 +490,18 @@ export function createTuyaBleSession(localKey) {
      */
     decryptMessage(message) {
       const flag = message[0];
+      if (paired && flag !== SECURITY_SESSION) return null;
       const key = this.keyForFlag(flag);
       if (!key) return null;
       const plain = decryptWire(message, key);
       if (!plain) return null;
       const frame = unpackFrame(plain);
       if (!frame) return null;
-      if (frame.code === TuyaBleCode.DEVICE_INFO && frame.responseTo !== 0) {
-        this.absorbDeviceInfo(frame.data);
+      if (frame.code === TuyaBleCode.DEVICE_INFO) {
+        if (paired) return null;
+        if (frame.responseTo !== 0) {
+          if (!this.absorbDeviceInfo(frame.data)) return null;
+        }
       }
       return { flag, frame };
     },
@@ -464,6 +509,9 @@ export function createTuyaBleSession(localKey) {
      * @param {{ seq: number, responseTo?: number, code: number, data?: Uint8Array, iv: Uint8Array }} opts
      */
     encryptFrame(opts) {
+      if (paired && opts.code === TuyaBleCode.DEVICE_INFO) {
+        throw new Error('sessão Tuya BLE já pareada bloqueia renegociação DEVICE_INFO');
+      }
       const flag = opts.code === TuyaBleCode.DEVICE_INFO ? SECURITY_LOGIN : SECURITY_SESSION;
       const key = this.keyForFlag(flag);
       if (!key) throw new Error('session_key ainda não derivada');

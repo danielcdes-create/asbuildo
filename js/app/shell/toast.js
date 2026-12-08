@@ -8,11 +8,25 @@
 
 /**
  * @param {(id: string) => HTMLElement|null} $
- * @returns {{ showUndoToast: (opts: { message: string, onUndo: () => void, timeoutMs?: number }) => void }}
+ * @returns {{ showUndoToast: (opts: { message: string, onUndo: () => void, timeoutMs?: number }) => void, clear: () => void }}
  */
 export function createToastHost($) {
   /** @type {ReturnType<typeof setTimeout>|null} */
   let hideTimer = null;
+  let toastGeneration = 0;
+
+  function clear() {
+    toastGeneration += 1;
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    const host = $('toast-host');
+    if (host) {
+      host.innerHTML = '';
+      host.classList.add('hidden');
+    }
+  }
 
   /**
    * @param {{ message: string, onUndo: () => void, timeoutMs?: number }} opts
@@ -25,6 +39,8 @@ export function createToastHost($) {
       return;
     }
     const timeoutMs = opts.timeoutMs ?? 6000;
+    toastGeneration += 1;
+    const myGen = toastGeneration;
     if (hideTimer) clearTimeout(hideTimer);
     host.innerHTML = '';
     const toast = document.createElement('div');
@@ -41,9 +57,8 @@ export function createToastHost($) {
         ? 'Undo'
         : 'Desfazer';
     undoBtn.addEventListener('click', () => {
-      if (hideTimer) clearTimeout(hideTimer);
-      host.innerHTML = '';
-      host.classList.add('hidden');
+      if (toastGeneration !== myGen) return;
+      clear();
       opts.onUndo();
     });
     toast.appendChild(msg);
@@ -52,11 +67,12 @@ export function createToastHost($) {
     host.appendChild(toast);
     host.classList.remove('hidden');
     hideTimer = setTimeout(() => {
-      host.innerHTML = '';
-      host.classList.add('hidden');
+      if (toastGeneration === myGen) {
+        clear();
+      }
     }, timeoutMs);
     /** @type {any} */ (hideTimer)?.unref?.();
   }
 
-  return { showUndoToast };
+  return { showUndoToast, clear };
 }

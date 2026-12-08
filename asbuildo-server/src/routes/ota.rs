@@ -4,7 +4,8 @@ use crate::{
 };
 use asbuildo_core::ota::{
     build_ota_info_json, parse_ota_manifest_json, verify_binary_digest_against_manifest,
-    OtaReleaseManifest,
+    verify_ota_manifest_signature, OtaReleaseManifest, OtaRsaVerifierKey,
+    REFERENCE_PROD_SIGNER_SHA256,
 };
 use axum::{
     body::Body,
@@ -93,6 +94,7 @@ async fn resolve_verified_artifact(
     binary_names: &[&str],
     manifest_names: &[&str],
     default_download_path: &str,
+    artifact_kind: &str,
 ) -> Result<(File, OtaReleaseManifest), AppError> {
     let mut found_any_manifest = false;
     let mut last_integrity_error: Option<String> = None;
@@ -107,7 +109,7 @@ async fn resolve_verified_artifact(
         let Some((mut binary, bpath, bmeta)) = open_artifact(dir, binary_names).await else {
             last_integrity_error =
                 Some("Pacote binário OTA ausente para o manifesto publicado.".to_string());
-            continue;
+            break;
         };
 
         let cache_key = OtaCacheKey {
@@ -144,16 +146,32 @@ async fn resolve_verified_artifact(
             Ok(p) => p,
             Err(e) => {
                 last_integrity_error = Some(e);
-                continue;
+                break;
             }
         };
+
+        if parsed.manifest_signature.is_some()
+            && parsed
+                .signer_sha256
+                .as_deref()
+                .is_none_or(|s| s.eq_ignore_ascii_case(REFERENCE_PROD_SIGNER_SHA256))
+        {
+            if let Err(sig_err) = verify_ota_manifest_signature(
+                artifact_kind,
+                &parsed,
+                &OtaRsaVerifierKey::pinned_production(),
+            ) {
+                last_integrity_error = Some(sig_err);
+                break;
+            }
+        }
 
         if parsed.size_bytes > 0 && cache_key.binary.len != parsed.size_bytes {
             last_integrity_error = Some(format!(
                 "Tamanho do binário OTA ({}) difere do manifesto ({}).",
                 cache_key.binary.len, parsed.size_bytes
             ));
-            continue;
+            break;
         }
 
         let (size, sha256) = read_binary_digest(&mut binary)
@@ -166,7 +184,7 @@ async fn resolve_verified_artifact(
             .map_err(|_| AppError::service_unavailable("Falha ao inspecionar binário OTA."))?;
         if inspected != cache_key.binary {
             last_integrity_error = Some("Binário OTA mudou durante a verificação.".to_string());
-            continue;
+            break;
         }
         match verify_binary_digest_against_manifest(size, sha256, &parsed) {
             Ok(verified) => {
@@ -183,6 +201,7 @@ async fn resolve_verified_artifact(
             }
             Err(err) => {
                 last_integrity_error = Some(err);
+                break;
             }
         }
     }
@@ -264,6 +283,7 @@ pub async fn get_apk_info(
         &["asbuildo-arm64.apk", "asbuildo.apk", "app-release.apk"],
         &["apk-info.json", "asbuildo-arm64.manifest.json"],
         "/apk",
+        "android-apk",
     )
     .await?;
     let payload = build_ota_info_json(&verified, "android-apk");
@@ -297,6 +317,7 @@ pub async fn download_apk(
         &["asbuildo-arm64.apk", "asbuildo.apk", "app-release.apk"],
         &["apk-info.json", "asbuildo-arm64.manifest.json"],
         "/apk",
+        "android-apk",
     )
     .await?;
 
@@ -342,6 +363,7 @@ pub async fn get_exe_info(
         &["asbuildo-windows-x64.exe", "asbuildo.exe"],
         &["exe-info.json", "asbuildo-windows-x64.manifest.json"],
         "/exe",
+        "windows-exe",
     )
     .await?;
     let payload = build_ota_info_json(&verified, "windows-exe");
@@ -375,6 +397,7 @@ pub async fn download_exe(
         &["asbuildo-windows-x64.exe", "asbuildo.exe"],
         &["exe-info.json", "asbuildo-windows-x64.manifest.json"],
         "/exe",
+        "windows-exe",
     )
     .await?;
 
@@ -431,6 +454,7 @@ mod tests {
             &["asbuildo.apk"],
             &["apk-info.json"],
             "/apk",
+            "android-apk",
         )
         .await
         .unwrap();

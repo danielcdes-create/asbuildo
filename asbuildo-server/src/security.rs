@@ -179,6 +179,7 @@ pub fn is_tailscale_host(host_header: Option<&str>) -> bool {
 
 pub fn has_proxy_forwarding_headers(headers: &HeaderMap) -> bool {
     headers.contains_key("tailscale-funnel-request")
+        || headers.contains_key("tailscale-user-login")
         || headers.contains_key("forwarded")
         || headers.contains_key("x-forwarded-for")
         || headers.contains_key("x-forwarded-host")
@@ -469,24 +470,27 @@ impl SessionTokenRing {
         }
         false
     }
-}
-
-pub fn session_cookie_ok_ring(headers: &HeaderMap, ring: &SessionTokenRing) -> bool {
-    let prefix = format!("{SESSION_COOKIE_NAME}=");
-    for val in headers.get_all(header::COOKIE) {
-        let Ok(raw) = val.to_str() else {
-            continue;
-        };
-        for part in raw.split(';') {
-            let trimmed = part.trim();
-            if let Some(got) = trimmed.strip_prefix(&prefix) {
-                if !got.is_empty() && ring.matches(got) {
-                    return true;
+    pub fn extract_matching_cookie(&self, headers: &HeaderMap) -> Option<String> {
+        let prefix = format!("{SESSION_COOKIE_NAME}=");
+        for val in headers.get_all(header::COOKIE) {
+            let Ok(raw) = val.to_str() else {
+                continue;
+            };
+            for part in raw.split(';') {
+                let trimmed = part.trim();
+                if let Some(got) = trimmed.strip_prefix(&prefix) {
+                    if !got.is_empty() && self.matches(got) {
+                        return Some(got.to_string());
+                    }
                 }
             }
         }
+        None
     }
-    false
+}
+
+pub fn session_cookie_ok_ring(headers: &HeaderMap, ring: &SessionTokenRing) -> bool {
+    ring.extract_matching_cookie(headers).is_some()
 }
 
 pub fn session_cookie_ok(headers: &HeaderMap, expected_token: &str) -> bool {
@@ -635,7 +639,13 @@ impl RateLimiter {
             map.retain(|_, b| now.duration_since(b.started_at) < win);
         }
         if map.len() >= 2048 && !map.contains_key(key) {
-            return Err(1);
+            if let Some(oldest_key) = map
+                .iter()
+                .min_by_key(|(_, b)| b.started_at)
+                .map(|(k, _)| k.clone())
+            {
+                map.remove(&oldest_key);
+            }
         }
         let max_allowed = if is_poll {
             self.limit.max(240)
@@ -733,6 +743,40 @@ impl AiConcurrencyGate {
     pub fn can_start(&self) -> bool {
         self.active.load(Ordering::SeqCst) < self.max_concurrent
     }
+}
+
+pub fn rate_limit_subject_key_verified_with_ring(
+    peer_ip: IpAddr,
+    headers: &HeaderMap,
+    session_ring: &SessionTokenRing,
+    expected_ts_host: Option<&str>,
+    allowed_ts_users: &[String],
+) -> String {
+    if is_trusted_tailscale_user_request_with_policy(
+        peer_ip,
+        headers,
+        expected_ts_host,
+        allowed_ts_users,
+    ) {
+        if let Some(login) = headers
+            .get("tailscale-user-login")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return format!("ts:{login}");
+        }
+    }
+    if is_loopback_ip(peer_ip) {
+        if let Some(matched_tok) = session_ring.extract_matching_cookie(headers) {
+            let digest = Sha256::digest(matched_tok.as_bytes());
+            return format!(
+                "{peer_ip}:{:02x}{:02x}{:02x}{:02x}",
+                digest[0], digest[1], digest[2], digest[3]
+            );
+        }
+    }
+    peer_ip.to_string()
 }
 
 pub fn rate_limit_subject_key_verified(
@@ -869,5 +913,20 @@ mod tests {
         drop(p1);
         drop(p3);
         assert!(gate.can_start());
+    }
+
+    #[test]
+    fn rate_limiter_evicts_oldest_bucket_at_cap_and_proxy_headers_include_tailscale_login() {
+        let mut h_ts = HeaderMap::new();
+        h_ts.insert("tailscale-user-login", "user@tailnet".parse().unwrap());
+        assert!(has_proxy_forwarding_headers(&h_ts));
+
+        let limiter = RateLimiter::new(2, Duration::from_secs(60));
+        for idx in 0..2050 {
+            assert!(
+                limiter.check(&format!("peer_key_{idx}"), false).is_ok(),
+                "bucket {idx} must be admitted after LRU eviction"
+            );
+        }
     }
 }

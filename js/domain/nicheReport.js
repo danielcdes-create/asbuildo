@@ -108,7 +108,7 @@ export function formatNicheReport(session) {
     );
     if (body.bodyHeightMm != null) {
       lines.push(
-        `Corpo rígido: altura ${body.bodyHeightMm} mm (mínimo ${body.controllingHeightMm} mm − folga superior ${body.topMm} mm − calço de piso ${body.floorShimMm} mm${uSub})${clrNote}.`
+        `Corpo rígido: altura ${body.bodyHeightMm} mm (mínimo ${body.controllingHeightMm} mm − folga superior ${body.topMm} mm − calço de piso ${body.floorShimMm} mm)${clrNote}.`
       );
     }
     if (body.trimMm != null) {

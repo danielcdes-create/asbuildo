@@ -4,7 +4,7 @@ import { emptyMeasureEntry } from './sessionMeasures.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import { isPhotoId, photoContract } from './measurementPhotos.js';
 import { applyFieldControls } from './openingControl.js';
-import { invalidateFrozenDocument } from './documentState.js';
+import { invalidateFrozenForMeasureId } from './documentState.js';
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const equivalent = (a, b) => stablePhotoJson(a) === stablePhotoJson(b);
 const revision = (entry) =>
@@ -138,9 +138,14 @@ export function resolveMeasureConflict(session, id, index) {
   if (!c || ![0, 1].includes(index)) throw new Error('Conflito de medida indisponível.');
   const raw = copy(c.variants[index]);
   const entry = emptyMeasureEntry(c.measureId, raw.notes, raw);
-  entry.updatedAt = new Date(
-    Math.max(Date.now(), ...c.variants.map((v) => (Date.parse(v.updatedAt) || 0) + 1))
-  ).toISOString();
+  const maxVariantMs = Math.max(
+    Date.now(),
+    ...c.variants.map((v) => {
+      const parsed = typeof v?.updatedAt === 'string' ? Date.parse(v.updatedAt) : NaN;
+      return Number.isFinite(parsed) ? parsed + 1 : 0;
+    })
+  );
+  entry.updatedAt = new Date(Math.min(8_639_999_999_999_999, maxVariantMs)).toISOString();
   entry.syncResolvedRevisionIds = [
     ...new Set([...(entry.syncResolvedRevisionIds || []), ...c.variants.map(revision)]),
   ];
@@ -149,12 +154,13 @@ export function resolveMeasureConflict(session, id, index) {
   const conflicts = { ...session.measureConflicts };
   delete conflicts[id];
   return applyFieldControls(
-    invalidateFrozenDocument(
+    invalidateFrozenForMeasureId(
       {
         ...session,
         measures: { ...session.measures, [c.measureId]: entry },
         measureConflicts: conflicts,
       },
+      c.measureId,
       'measure_conflict_resolution'
     )
   );

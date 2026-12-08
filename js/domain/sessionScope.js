@@ -11,6 +11,7 @@ import {
   normalizeSurveyScope,
   addScopeElement,
 } from './profiles.js';
+import { invalidateFrozenDocument } from './documentState.js';
 
 /**
  * Define perfil do cômodo e pré-liga módulos (ainda editáveis).
@@ -22,12 +23,16 @@ import {
  * @returns {import('./session.js').Session}
  */
 export function setSurveyProfile(session, profileId, opts = {}) {
+  const prevScope = normalizeSurveyScope(session?.surveyScope);
   const surveyScope = applyProfile(session.surveyScope, profileId, opts);
-  return {
+  const next = {
     ...session,
     surveyScope,
     roomType: surveyScope.profileId,
   };
+  return JSON.stringify(prevScope) !== JSON.stringify(surveyScope)
+    ? invalidateFrozenDocument(next, 'survey_scope', { projectId: 'whole' })
+    : next;
 }
 
 /**
@@ -39,10 +44,14 @@ export function setSurveyProfile(session, profileId, opts = {}) {
  */
 export function setSurveyModule(session, moduleId, enabled) {
   const base = normalizeSurveyScope(session.surveyScope);
-  return {
+  const surveyScope = setModuleEnabled(base, moduleId, enabled);
+  const next = {
     ...session,
-    surveyScope: setModuleEnabled(base, moduleId, enabled),
+    surveyScope,
   };
+  return JSON.stringify(base) !== JSON.stringify(surveyScope)
+    ? invalidateFrozenDocument(next, 'survey_scope', { projectId: 'whole' })
+    : next;
 }
 
 /**
@@ -54,10 +63,14 @@ export function setSurveyModule(session, moduleId, enabled) {
  */
 export function setSurveyQuantity(session, kind, qty) {
   const base = normalizeSurveyScope(session.surveyScope);
-  return {
+  const surveyScope = setQuantity(base, kind, qty);
+  const next = {
     ...session,
-    surveyScope: setQuantity(base, kind, qty),
+    surveyScope,
   };
+  return JSON.stringify(base) !== JSON.stringify(surveyScope)
+    ? invalidateFrozenDocument(next, 'survey_scope', { projectId: 'whole' })
+    : next;
 }
 
 /**
@@ -72,8 +85,12 @@ export function setSurveyQuantity(session, kind, qty) {
 export function addElementInstance(session, countKey) {
   const base = normalizeSurveyScope(session.surveyScope);
   const { scope, addedInstance, atMax } = addScopeElement(base, countKey);
+  const next = { ...session, surveyScope: scope };
   return {
-    session: { ...session, surveyScope: scope },
+    session:
+      JSON.stringify(base) !== JSON.stringify(scope)
+        ? invalidateFrozenDocument(next, 'survey_scope', { projectId: 'whole' })
+        : next,
     addedInstance,
     atMax,
   };

@@ -13,7 +13,7 @@ set "RUST_BIN=%~dp0target\release\asbuildo-server.exe"
 set "NATIVE_EXE_ART=%~dp0artifacts\asbuildo-windows-x64.exe"
 set "NATIVE_EXE_TAURI=%~dp0src-tauri\target\release\asbuildo.exe"
 
-title Asbuildo v2.3.0 (Aplicativo Nativo Windows / Rust)
+title Asbuildo v2.3.1 (Aplicativo Nativo Windows / Rust)
 color 07
 
 if "%~1"=="" (
@@ -29,7 +29,7 @@ if "%~1"=="" (
 
 echo.
 echo  ==============================================================
-echo   Asbuildo v2.3.0 — Servidor / Relay Auxiliar em Rust
+echo   Asbuildo v2.3.1 — Servidor / Relay Auxiliar em Rust
 echo  ==============================================================
 echo.
 
@@ -43,7 +43,7 @@ if "%~1"=="--local" (
   exit /b %errorlevel%
 )
 
-powershell -NoProfile -Command "try { (New-Object Net.Sockets.TcpClient('127.0.0.1',%PORT%)).Close(); exit 0 } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -Command "try { $p = [int]$env:PORT; if ($p -lt 1 -or $p -gt 65535) { exit 1 }; (New-Object Net.Sockets.TcpClient('127.0.0.1', $p)).Close(); exit 0 } catch { exit 1 }" >nul 2>&1
 if %errorlevel%==0 (
   echo  Tunel ou processo local ja ativo na porta %PORT%.
   if exist "%RUST_BIN%" (

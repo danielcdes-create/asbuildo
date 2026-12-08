@@ -5,11 +5,7 @@
  */
 
 import { APP_VERSION } from '../../domain/appVersion.js';
-import {
-  loadTuyaBleCredentials,
-  normalizeTuyaBleCredentials,
-  saveTuyaBleCredentials,
-} from '../../domain/privacy.js';
+import { loadTuyaBleCredentials, normalizeTuyaBleCredentials } from '../../domain/privacy.js';
 
 /**
  * @returns {any | null}
@@ -83,12 +79,13 @@ export function applyAndroidSafeInsets(insets) {
 
 /**
  * Sincroniza imediatamente o modo tela cheia imersiva e os insets de recorte (ex.: S23 Ultra) no Android.
+ * @param {{ enforceFullscreen?: boolean }} [opts]
  */
-export function syncAndroidSafeInsets() {
+export function syncAndroidSafeInsets(opts = {}) {
   const android = getAndroidBridge();
   if (!android) return null;
   try {
-    if (typeof android.enforceFullscreen === 'function') {
+    if (opts.enforceFullscreen !== false && typeof android.enforceFullscreen === 'function') {
       android.enforceFullscreen();
     }
     if (typeof android.getSafeInsetsJson === 'function') {
@@ -326,7 +323,7 @@ export async function bootstrapTauriNativeRuntime() {
   if (typeof window !== 'undefined') {
     if (isAndroidNativeApk()) {
       window.addEventListener('resize', () => {
-        syncAndroidSafeInsets();
+        syncAndroidSafeInsets({ enforceFullscreen: false });
       });
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
@@ -736,6 +733,8 @@ export function createTauriNativeLaserAdapter(deps = {}) {
 
   /** @type {Promise<any>} */
   let bleNotifyChain = Promise.resolve();
+  /** @type {Promise<any> | null} */
+  let inflightConnect = null;
 
   function ensureNativeEventsWired() {
     if (eventsWired) return;
@@ -757,9 +756,14 @@ export function createTauriNativeLaserAdapter(deps = {}) {
         bleNotifyChain = bleNotifyChain
           .then(() => tauriInvoke('asbuildo_ble_feed_raw_notify', { base64Chunk: b64Chunk }))
           .catch(() => {});
-      } else if (kind === 'ble-disconnected') {
+      } else if (kind === 'ble-disconnected' || kind === 'ble-write-failed') {
+        const epochSnapshot = cachedState.connectionEpoch || null;
         bleNotifyChain = bleNotifyChain
-          .then(() => tauriInvoke('asbuildo_ble_notify_raw_disconnected'))
+          .then(() =>
+            tauriInvoke('asbuildo_ble_notify_raw_disconnected', {
+              expectedEpoch: epochSnapshot,
+            })
+          )
           .catch(() => {});
       }
     });
@@ -860,21 +864,48 @@ export function createTauriNativeLaserAdapter(deps = {}) {
     isAvailable: () => true,
 
     async resolveCredentials() {
+      const startEpoch = nativeWipeEpoch;
       const local = loadTuyaBleCredentials(storage);
       if (local) {
-        void tauriInvoke('asbuildo_ble_save_credentials', { credentials: local }).catch(() => {});
-        return local;
+        await enqueueNativeStorageMutation(
+          () => tauriInvoke('asbuildo_ble_save_credentials', { credentials: local }),
+          startEpoch
+        ).catch(() => {});
+        try {
+          storage?.removeItem?.('asbuildo_tuya_ble_creds_v1');
+        } catch {
+          /* ignore */
+        }
+        if (nativeWipeEpoch !== startEpoch) return null;
+        return {
+          ...local,
+          localKey: '',
+          configured: true,
+        };
       }
       try {
         const resolved = await tauriInvoke('asbuildo_ble_resolve_credentials');
-        const norm = normalizeTuyaBleCredentials(resolved);
-        if (norm) {
-          const withAddr = resolved?.address
-            ? { ...norm, address: String(resolved.address) }
-            : norm;
-          saveTuyaBleCredentials(withAddr, storage);
-          return withAddr;
+        if (nativeWipeEpoch !== startEpoch || !resolved || typeof resolved !== 'object') {
+          return null;
         }
+        const uuid = String(resolved.uuid || '').trim();
+        const deviceId = String(resolved.deviceId || resolved.device_id || '').trim();
+        const localKey = String(resolved.localKey || resolved.local_key || '').trim();
+        if (!uuid || !deviceId || (!localKey && !resolved.configured)) {
+          return null;
+        }
+        return {
+          uuid,
+          localKey: '',
+          deviceId,
+          address: resolved.address ? String(resolved.address).trim() : '',
+          category: resolved.category ? String(resolved.category).trim() : '',
+          productId:
+            resolved.productId || resolved.product_id
+              ? String(resolved.productId || resolved.product_id).trim()
+              : '',
+          configured: true,
+        };
       } catch {
         /* fallback manual */
       }
@@ -953,52 +984,73 @@ export function createTauriNativeLaserAdapter(deps = {}) {
 
     /** @param {import('../../domain/privacy.js').TuyaBleCredentials} creds */
     async connect(creds) {
-      ensureNativeEventsWired();
-      const normalized = normalizeTuyaBleCredentials(creds);
-      if (!normalized) throw new Error('Credenciais Tuya BLE incompletas.');
+      if (inflightConnect) return inflightConnect;
+      const runConnect = async () => {
+        ensureNativeEventsWired();
+        const startEpoch = nativeWipeEpoch;
+        const normalized = normalizeTuyaBleCredentials(creds);
+        const rawUuid = String(creds?.uuid || '').trim();
+        const rawDeviceId = String(creds?.deviceId || '').trim();
+        const baseCreds =
+          normalized ||
+          (rawUuid && rawDeviceId && /** @type {any} */ (creds)?.configured
+            ? {
+                uuid: rawUuid,
+                localKey: '',
+                deviceId: rawDeviceId,
+              }
+            : null);
+        if (!baseCreds) throw new Error('Credenciais Tuya BLE incompletas.');
 
-      let discoveredAddress = String(/** @type {any} */ (creds)?.address || '').trim();
-      let androidReady = false;
-      if (isAndroidNativeApk()) {
-        const radio = await connectAndroidGattRadio(discoveredAddress);
-        if (radio?.address) {
-          discoveredAddress = String(radio.address).trim();
-        }
-        androidReady = true;
-      }
-
-      const fullCreds = {
-        ...normalized,
-        address: discoveredAddress,
-        configured: true,
-      };
-
-      let state;
-      try {
-        state = await tauriInvoke('asbuildo_ble_connect', {
-          credentials: fullCreds,
-          androidBridgeReady: androidReady,
-        });
-      } catch (err) {
-        if (androidReady) {
-          try {
-            getAndroidBridge()?.disconnectBle?.();
-          } catch {
-            /* best-effort */
+        let discoveredAddress = String(/** @type {any} */ (creds)?.address || '').trim();
+        let androidReady = false;
+        if (isAndroidNativeApk()) {
+          const radio = await connectAndroidGattRadio(discoveredAddress);
+          if (radio?.address) {
+            discoveredAddress = String(radio.address).trim();
           }
+          androidReady = true;
         }
-        throw err;
-      }
 
-      // ASB-2026-11: Só persiste o MAC descoberto após DEVICE_INFO + PAIR criptográfico concluídos com sucesso
-      if (discoveredAddress) {
-        saveTuyaBleCredentials(fullCreds, storage);
+        const fullCreds = {
+          ...baseCreds,
+          address: discoveredAddress,
+          configured: true,
+        };
+
+        let state;
+        try {
+          state = await tauriInvoke('asbuildo_ble_connect', {
+            credentials: fullCreds,
+            androidBridgeReady: androidReady,
+          });
+        } catch (err) {
+          if (androidReady) {
+            try {
+              getAndroidBridge()?.disconnectBle?.();
+            } catch {
+              /* best-effort */
+            }
+          }
+          throw err;
+        }
+
+        // ASB-2026-11 + ASB-2026-R2-09: Só persiste no NativeLocalStore em Rust se nenhum wipe ocorreu durante o handshake (nunca grava localKey em localStorage)
+        if (nativeWipeEpoch === startEpoch) {
+          await enqueueNativeStorageMutation(
+            () => tauriInvoke('asbuildo_ble_save_credentials', { credentials: fullCreds }),
+            startEpoch
+          ).catch(() => {});
+        }
+        publishState(state);
+        return state;
+      };
+      inflightConnect = runConnect();
+      try {
+        return await inflightConnect;
+      } finally {
+        inflightConnect = null;
       }
-      await tauriInvoke('asbuildo_ble_save_credentials', { credentials: fullCreds }).catch(
-        () => {}
-      );
-      publishState(state);
-      return state;
     },
 
     subscribeMeasures(fn) {
@@ -1058,7 +1110,7 @@ export async function tauriSaveNativeConfig(serverUrl, syncToken) {
   const res = await enqueueNativeStorageMutation(
     () =>
       tauriInvoke('asbuildo_set_native_config', {
-        serverUrl: serverUrl || null,
+        serverUrl: typeof serverUrl === 'string' ? serverUrl : null,
         syncToken: syncToken !== undefined ? syncToken : null,
       }),
     epoch

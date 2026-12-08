@@ -1,4 +1,4 @@
-# Arquitetura de Sistema — Asbuildo (`v2.2.7`)
+# Arquitetura de Sistema — Asbuildo (`v2.3.1`)
 
 Documento de referência arquitetural consolidado para engenharia, auditoria de segurança e operações SRE. Complementa [DOCUMENTACAO.md](./DOCUMENTACAO.md) e [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 
@@ -19,7 +19,7 @@ flowchart LR
 
     subgraph FrontendLayers["Grafo ESM Cliente (DAG Acíclico · Sem Bundler)"]
         APP["js/app/*\n(Shell, Router, Controllers, Adapters)"]
-        UI["js/ui/*\n(36 Views Puras HTML/SVG)"]
+        UI["js/ui/*\n(37 Views Puras HTML/SVG)"]
         DOM["js/domain/*\n(104 Módulos Puros Metrológicos · Zero DOM)"]
         APP --> UI --> DOM
     end

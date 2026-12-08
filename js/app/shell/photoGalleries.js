@@ -282,7 +282,7 @@ export function createPhotoGalleries(api, opts = {}) {
 
   async function removeOriginal(id) {
     const photo = listWidePhotos(getSession()).find((p) => p.id === id);
-    if (!photo) return;
+    if (!photo) return false;
     try {
       const removed = await removeOriginalReviewed({
         photo,
@@ -293,12 +293,15 @@ export function createPhotoGalleries(api, opts = {}) {
         refreshPhotoSurfaces();
         void api.library?.pushActiveToSync?.({ includePhoto: true });
       }
+      return Boolean(removed);
     } catch (error) {
       showGalleryError(error);
+      return false;
     }
   }
   function lightboxHandlersForKind(kind) {
     return {
+      confirmRemove: kind !== 'wide',
       onDownload: isTauriNativeRuntime() ? downloadMeasurementBlob : undefined,
       onIndexChange: kind === 'wide' ? (index) => syncPhotoBindSelect(index) : undefined,
       onAnnotate: (index) => {
@@ -306,15 +309,14 @@ export function createPhotoGalleries(api, opts = {}) {
         else onAnnotateClarifiedPhoto(index);
       },
       onRemove: (_index, item) => {
-        if (!item?.id) return;
+        if (!item?.id) return false;
         if (kind === 'wide') {
-          void removeOriginal(item.id);
-          return;
-        } else {
-          store.setState({ session: removeClarifiedPhoto(getSession(), item.id) });
+          return removeOriginal(item.id);
         }
+        store.setState({ session: removeClarifiedPhoto(getSession(), item.id) });
         persistAndSyncPhotos();
         refreshPhotoSurfaces();
+        return true;
       },
     };
   }

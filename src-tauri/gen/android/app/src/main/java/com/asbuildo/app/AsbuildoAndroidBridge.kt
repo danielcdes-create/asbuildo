@@ -543,18 +543,21 @@ class AsbuildoAndroidBridge(
     }
 
     private fun drainNextWrite(previousSucceeded: Boolean) {
+        var failed = false
         synchronized(writeLock) {
             clearWriteWatchdogLocked()
             if (!previousSucceeded) {
                 writeQueue.clear()
                 writeInFlight = false
-                return
-            }
-            if (writeQueue.isEmpty()) {
+                failed = true
+            } else if (writeQueue.isEmpty()) {
                 writeInFlight = false
-                return
+            } else {
+                pumpWriteLocked(retryAttempt = 0)
             }
-            pumpWriteLocked(retryAttempt = 0)
+        }
+        if (failed) {
+            dispatchToJs("ble-write-failed", JSONObject().put("reason", "gatt_write_status").toString())
         }
     }
 
@@ -592,27 +595,34 @@ class AsbuildoAndroidBridge(
             writeQueue.pollFirst()
             clearWriteWatchdogLocked()
             val watchdog = Runnable {
+                var timedOut = false
                 synchronized(writeLock) {
                     if (activeGatt === gatt && writeInFlight) {
                         writeQueue.clear()
                         writeInFlight = false
+                        timedOut = true
                     }
+                }
+                if (timedOut) {
+                    dispatchToJs("ble-write-failed", JSONObject().put("reason", "watchdog_timeout").toString())
                 }
             }
             activeWriteTimeoutRunnable = watchdog
             mainHandler.postDelayed(watchdog, 5_000L)
-        } else if (retryAttempt < 4) {
+        } else if (retryAttempt < 20) {
+            val delayMs = (25L + retryAttempt * 5L).coerceAtMost(60L)
             mainHandler.postDelayed({
                 synchronized(writeLock) {
                     if (activeGatt === gatt && writeInFlight) {
                         pumpWriteLocked(retryAttempt = retryAttempt + 1)
                     }
                 }
-            }, 25L)
+            }, delayMs)
         } else {
             clearWriteWatchdogLocked()
             writeQueue.clear()
             writeInFlight = false
+            dispatchToJs("ble-write-failed", JSONObject().put("reason", "retry_exhausted").toString())
         }
     }
 
@@ -713,10 +723,7 @@ class AsbuildoAndroidBridge(
         val out = mutableSetOf<String>()
         val md = MessageDigest.getInstance("SHA-256")
         val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signingInfo = pkgInfo.signingInfo
-            if (signingInfo == null) emptyArray()
-            else if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
-            else signingInfo.signingCertificateHistory
+            pkgInfo.signingInfo?.apkContentsSigners ?: emptyArray()
         } else {
             @Suppress("DEPRECATION")
             pkgInfo.signatures ?: emptyArray()
@@ -933,14 +940,10 @@ class AsbuildoAndroidBridge(
             }
             val cspMeta = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; connect-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">"
             val hardenedHtml = run {
-                val headIdx = html.indexOf("<head", ignoreCase = true)
-                if (headIdx >= 0) {
-                    val closeIdx = html.indexOf('>', headIdx)
-                    if (closeIdx >= 0) {
-                        html.substring(0, closeIdx + 1) + cspMeta + html.substring(closeIdx + 1)
-                    } else {
-                        "<head>$cspMeta</head>$html"
-                    }
+                val headMatch = Regex("<head(?:\\s[^>]*)?>", RegexOption.IGNORE_CASE).find(html)
+                if (headMatch != null) {
+                    val insertAt = headMatch.range.last + 1
+                    html.substring(0, insertAt) + cspMeta + html.substring(insertAt)
                 } else {
                     "<head>$cspMeta</head>$html"
                 }
@@ -963,6 +966,20 @@ class AsbuildoAndroidBridge(
                         .put("ok", false)
                         .put("error", "Falha ao remover cache privado Android ($sub).")
                         .toString()
+                }
+            }
+            val extPics = activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+            if (extPics != null && extPics.exists()) {
+                val children = extPics.listFiles()
+                if (children != null) {
+                    for (child in children) {
+                        if (child.exists() && !child.deleteRecursively() && child.exists()) {
+                            return JSONObject()
+                                .put("ok", false)
+                                .put("error", "Falha ao remover fotos temporárias da câmera Android.")
+                                .toString()
+                        }
+                    }
                 }
             }
             activity.getSharedPreferences("asbuildo_ui_prefs", Context.MODE_PRIVATE).edit().clear().commit()

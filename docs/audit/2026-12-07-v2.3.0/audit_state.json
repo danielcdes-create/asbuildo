@@ -1,0 +1,133 @@
+{
+  "schemaVersion": "1.0.0",
+  "auditId": "asbuildo-audit-2026-12-07-v2.3.0",
+  "status": "completed",
+  "timestampStarted": "2026-12-07T22:31:02-03:00",
+  "timestampCompleted": "2026-12-07T23:36:00-03:00",
+  "target": {
+    "repositoryPath": "c:\\Users\\danie\\asbuildo",
+    "version": "2.3.0",
+    "versionCode": 20300,
+    "gitCommit": "142b4fcaabe4d5f7a092e3fdea77e969544209d5",
+    "gitBranch": "master",
+    "trackedSourceModifiedBytesDuringAudit": 0,
+    "databaseMutationsExecuted": 0,
+    "secretsExposed": 0,
+    "preservedPreviousAudits": [
+      "docs/audit/2026-12-04.md",
+      "docs/audit/2026-12-07/"
+    ]
+  },
+  "environment": {
+    "os": "win32",
+    "node": "v24.14.0",
+    "npm": "11.9.0",
+    "rustc": "1.93.1 (01f6ddf75 2026-02-11)",
+    "cargo": "1.93.1",
+    "python": "3.14.3"
+  },
+  "phases": {
+    "phase1_discovery_and_context": "completed",
+    "phase2_adaptive_audit_matrix": "completed",
+    "phase3_deep_technical_audit": "completed",
+    "phase4_adversarial_journey_analysis": "completed",
+    "phase5_experimental_validation_and_pocs": "completed",
+    "phase6_independent_adversarial_review": "completed",
+    "phase7_findings_classification_and_deduplication": "completed",
+    "phase8_coverage_traceability_and_deliverables": "completed"
+  },
+  "inventory": {
+    "jsDomainModules": 104,
+    "jsAppModules": 38,
+    "jsUiModules": 37,
+    "rustCoreModules": 10,
+    "rustServerModules": 19,
+    "rustTauriModules": 5,
+    "androidKotlinAndManifestFiles": 12,
+    "scriptsAndLaunchers": 30,
+    "testFilesTotal": 257,
+    "unitTestFilesExecuted": 183,
+    "rustTestsPassed": 58,
+    "playwrightTargetedScenariosPassed": 5,
+    "experimentalPocsReproduced": 10,
+    "runtimeCircularDependencySccsInDomain": 0
+  },
+  "coverageMetrics": {
+    "tool": "c8",
+    "defaultGateScope": "js/domain/**",
+    "statementsPct": 94.54,
+    "branchesPct": 80.85,
+    "functionsPct": 98.12,
+    "linesPct": 94.54,
+    "unmeasuredByDefaultGate": [
+      "js/app/**",
+      "js/ui/**"
+    ]
+  },
+  "gatesExecuted": [
+    { "command": "npm audit --json", "exitCode": 0, "detail": "0 vulnerabilities across 174 packages" },
+    { "command": "npm run check:fast", "exitCode": 0, "detail": "5/5 OK in 1.85s (pwa:check, eslint, prettier, tsc, python unittest)" },
+    { "command": "npm run audit", "exitCode": 0, "detail": "FAIL=0 WARN=0 INFO=2 (587 steps, 528 measures)" },
+    { "command": "npm run review", "exitCode": 0, "detail": "FAIL=0 WARN=0 OK=71" },
+    { "command": "npm run probe", "exitCode": 0, "detail": "66/66 pass (104 domain, 37 ui)" },
+    { "command": "npm run coverage", "exitCode": 0, "detail": "183 files, 0 failures; 94.54% lines / 80.85% branches / 98.12% functions" },
+    { "command": "cargo fmt --all -- --check", "exitCode": 0, "detail": "OK" },
+    { "command": "cargo clippy --workspace --all-targets -- -D warnings", "exitCode": 0, "detail": "0 warnings" },
+    { "command": "cargo test --workspace", "exitCode": 0, "detail": "53/53 passed (20 core + 22 server + 9 http_contracts + 2 mongo_topologies)" },
+    { "command": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check", "exitCode": 0, "detail": "OK" },
+    { "command": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings", "exitCode": 0, "detail": "0 warnings" },
+    { "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib", "exitCode": 0, "detail": "5/5 passed" },
+    { "command": "node --test --test-concurrency=1 test/breeze-ui-contracts-browser.test.js test/rust-server-e2e.test.js test/security-privacy-e2e.test.js", "exitCode": 0, "detail": "5/5 passed in 28.98s" },
+    { "command": "node scripts/audit-mongo.mjs", "exitCode": 1, "detail": "Read-only Atlas audit: 0 invalid docs, 1 historical missing_media (clar_4b2cb49f...)" },
+    { "command": "target\\debug\\asbuildo-server.exe --audit-mongo", "exitCode": 1, "detail": "Read-only Atlas audit: parity confirmed on missing_media + 4 non-fatal measurement_asset_pending warnings" }
+  ],
+  "findingsSummary": {
+    "total": 24,
+    "P0": [],
+    "P1": [
+      "ASB-2026-R2-01",
+      "ASB-2026-R2-02",
+      "ASB-2026-R2-03",
+      "ASB-2026-R2-04",
+      "ASB-2026-R2-05",
+      "ASB-2026-R2-06",
+      "ASB-2026-R2-07",
+      "ASB-2026-R2-08",
+      "ASB-2026-R2-09"
+    ],
+    "P2": [
+      "ASB-2026-R2-10",
+      "ASB-2026-R2-11",
+      "ASB-2026-R2-12",
+      "ASB-2026-R2-13",
+      "ASB-2026-R2-14",
+      "ASB-2026-R2-15",
+      "ASB-2026-R2-16",
+      "ASB-2026-R2-17",
+      "ASB-2026-R2-18",
+      "ASB-2026-R2-19"
+    ],
+    "P3": [
+      "ASB-2026-R2-20",
+      "ASB-2026-R2-21",
+      "ASB-2026-R2-22",
+      "ASB-2026-R2-23"
+    ],
+    "P4": [
+      "ASB-2026-R2-24"
+    ],
+    "refutedCount": 12
+  },
+  "deliverables": [
+    "docs/audit/2026-12-07-v2.3.0/00_PROJECT_DISCOVERY.md",
+    "docs/audit/2026-12-07-v2.3.0/01_AUDIT_PLAN.md",
+    "docs/audit/2026-12-07-v2.3.0/02_AUDIT_COVERAGE.md",
+    "docs/audit/2026-12-07-v2.3.0/03_AUDIT_FINDINGS.md",
+    "docs/audit/2026-12-07-v2.3.0/04_VALIDATION_EVIDENCE.md",
+    "docs/audit/2026-12-07-v2.3.0/05_ADVERSARIAL_REVIEW.md",
+    "docs/audit/2026-12-07-v2.3.0/06_REMEDIATION_PLAN.md",
+    "docs/audit/2026-12-07-v2.3.0/07_EXECUTIVE_SUMMARY.md",
+    "docs/audit/2026-12-07-v2.3.0/findings.json",
+    "docs/audit/2026-12-07-v2.3.0/audit_state.json"
+  ]
+}

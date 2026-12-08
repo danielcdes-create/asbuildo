@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::{fs as async_fs, io::AsyncWriteExt};
 use uuid::Uuid;
@@ -88,36 +88,58 @@ pub struct OtaStagedApk {
 
 #[derive(Clone)]
 pub struct NativeHttpBridge {
-    client: reqwest::Client,
+    client: Arc<RwLock<reqwest::Client>>,
     store: Arc<NativeLocalStore>,
     ota_verifier_key: OtaRsaVerifierKey,
 }
 
+fn build_native_reqwest_client() -> Result<reqwest::Client, String> {
+    let redirect_limit = Policy::limited(10);
+    reqwest::Client::builder()
+        .cookie_store(true)
+        .user_agent(format!("Asbuildo-Native/{APP_VERSION} (Tauri-v2; Rust)"))
+        .connect_timeout(Duration::from_secs(12))
+        .redirect(Policy::custom(move |attempt| {
+            if attempt
+                .previous()
+                .first()
+                .is_some_and(|initial| initial.origin() != attempt.url().origin())
+            {
+                attempt.stop()
+            } else {
+                redirect_limit.redirect(attempt)
+            }
+        }))
+        .build()
+        .map_err(|e| format!("Falha ao inicializar cliente HTTPS Rust: {e}"))
+}
+
 impl NativeHttpBridge {
     pub fn new(store: Arc<NativeLocalStore>) -> Result<Self, String> {
-        let redirect_limit = Policy::limited(10);
-        let client = reqwest::Client::builder()
-            .cookie_store(true)
-            .user_agent(format!("Asbuildo-Native/{APP_VERSION} (Tauri-v2; Rust)"))
-            .connect_timeout(Duration::from_secs(12))
-            .redirect(Policy::custom(move |attempt| {
-                if attempt
-                    .previous()
-                    .first()
-                    .is_some_and(|initial| initial.origin() != attempt.url().origin())
-                {
-                    attempt.stop()
-                } else {
-                    redirect_limit.redirect(attempt)
-                }
-            }))
-            .build()
-            .map_err(|e| format!("Falha ao inicializar cliente HTTPS Rust: {e}"))?;
+        let client = build_native_reqwest_client()?;
         Ok(Self {
-            client,
+            client: Arc::new(RwLock::new(client)),
             store,
             ota_verifier_key: OtaRsaVerifierKey::pinned_production(),
         })
+    }
+
+    fn http_client(&self) -> Result<reqwest::Client, String> {
+        self.client
+            .read()
+            .map(|g| g.clone())
+            .map_err(|_| "Estado do cliente HTTPS nativo corrompido.".to_string())
+    }
+
+    /// Recria o cliente HTTP descartando integralmente o cookie jar em memória (ex.: após wipe ou troca de Origin).
+    pub fn reset_cookie_store(&self) -> Result<(), String> {
+        let fresh = build_native_reqwest_client()?;
+        let mut guard = self
+            .client
+            .write()
+            .map_err(|_| "Estado do cliente HTTPS nativo corrompido.".to_string())?;
+        *guard = fresh;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -243,7 +265,8 @@ impl NativeHttpBridge {
             .map_err(|_| format!("Método HTTP inválido: {}", req.method))?;
 
         let timeout = Duration::from_millis(req.timeout_ms.clamp(1_000, 300_000));
-        let mut builder = self.client.request(method, url.clone()).timeout(timeout);
+        let client = self.http_client()?;
+        let mut builder = client.request(method, url.clone()).timeout(timeout);
 
         let mut has_sync_token_hdr = false;
         for (k, v) in &req.headers {
@@ -368,7 +391,10 @@ impl NativeHttpBridge {
             let Ok((url, token)) = self.resolve_url(endpoint) else {
                 continue;
             };
-            let mut req = self.client.get(url).timeout(Duration::from_secs(6));
+            let Ok(client) = self.http_client() else {
+                continue;
+            };
+            let mut req = client.get(url).timeout(Duration::from_secs(6));
             if !token.is_empty() {
                 req = req
                     .header("X-Asbuildo-Sync-Token", &token)
@@ -422,7 +448,27 @@ impl NativeHttpBridge {
             }
         };
 
-        let mut req = self.client.get(url).timeout(Duration::from_secs(15));
+        let client = match self.http_client() {
+            Ok(c) => c,
+            Err(e) => {
+                return OtaCheckResult {
+                    ok: false,
+                    available: false,
+                    update_available: false,
+                    current_version_name: APP_VERSION.to_string(),
+                    current_version_code: current_code,
+                    remote_version_name: None,
+                    remote_version_code: None,
+                    size_bytes: None,
+                    sha256: None,
+                    signer_sha256: None,
+                    published_at: None,
+                    server_url: cfg.server_url,
+                    error: Some(e),
+                };
+            }
+        };
+        let mut req = client.get(url).timeout(Duration::from_secs(15));
         if !token.is_empty() {
             req = req
                 .header("X-Asbuildo-Sync-Token", &token)
@@ -491,28 +537,29 @@ impl NativeHttpBridge {
 
         match read_ota_manifest(resp, default_dl_path).await {
             Ok(manifest) => {
-                if info_endpoint == "/api/exe/info" {
-                    if let Err(sig_err) = verify_ota_manifest_signature(
-                        "windows-exe",
-                        &manifest,
-                        &self.ota_verifier_key,
-                    ) {
-                        return OtaCheckResult {
-                            ok: false,
-                            available: false,
-                            update_available: false,
-                            current_version_name: APP_VERSION.to_string(),
-                            current_version_code: current_code,
-                            remote_version_name: None,
-                            remote_version_code: None,
-                            size_bytes: None,
-                            sha256: None,
-                            signer_sha256: None,
-                            published_at: None,
-                            server_url: cfg.server_url,
-                            error: Some(sig_err),
-                        };
-                    }
+                let sig_check = if info_endpoint == "/api/exe/info" {
+                    verify_ota_manifest_signature("windows-exe", &manifest, &self.ota_verifier_key)
+                } else if manifest.manifest_signature.is_some() {
+                    verify_ota_manifest_signature("android-apk", &manifest, &self.ota_verifier_key)
+                } else {
+                    Ok(())
+                };
+                if let Err(sig_err) = sig_check {
+                    return OtaCheckResult {
+                        ok: false,
+                        available: false,
+                        update_available: false,
+                        current_version_name: APP_VERSION.to_string(),
+                        current_version_code: current_code,
+                        remote_version_name: None,
+                        remote_version_code: None,
+                        size_bytes: None,
+                        sha256: None,
+                        signer_sha256: None,
+                        published_at: None,
+                        server_url: cfg.server_url,
+                        error: Some(sig_err),
+                    };
                 }
                 OtaCheckResult {
                     ok: true,
@@ -562,7 +609,8 @@ impl NativeHttpBridge {
         };
         let (info_url, token) = self.resolve_url(info_endpoint)?;
         let ota_origin = info_url.origin();
-        let mut info_req = self.client.get(info_url).timeout(Duration::from_secs(15));
+        let client = self.http_client()?;
+        let mut info_req = client.get(info_url).timeout(Duration::from_secs(15));
         if !token.is_empty() {
             info_req = info_req
                 .header("X-Asbuildo-Sync-Token", &token)
@@ -581,6 +629,8 @@ impl NativeHttpBridge {
         let manifest = read_ota_manifest(info_resp, default_dl_path).await?;
         if info_endpoint == "/api/exe/info" {
             verify_ota_manifest_signature("windows-exe", &manifest, &self.ota_verifier_key)?;
+        } else if manifest.manifest_signature.is_some() {
+            verify_ota_manifest_signature("android-apk", &manifest, &self.ota_verifier_key)?;
         }
 
         if manifest.version_code <= current_code {
@@ -610,7 +660,7 @@ impl NativeHttpBridge {
         if dl_url.origin() != ota_origin {
             return Err("O servidor de atualização mudou durante a consulta OTA.".to_string());
         }
-        let mut dl_req = self.client.get(dl_url).timeout(Duration::from_secs(180));
+        let mut dl_req = client.get(dl_url).timeout(Duration::from_secs(180));
         if !token.is_empty() {
             dl_req = dl_req
                 .header("X-Asbuildo-Sync-Token", &token)
@@ -983,22 +1033,25 @@ mod tests {
                                     .to_string()
                                     .into_bytes(),
                                 ),
-                                // Valid signed 9.9.9 manifest
-                                _ => (
-                                    "HTTP/1.1 200 OK",
-                                    "application/json",
-                                    json!({
+                                // Valid 9.9.9 manifest (signed for windows-exe)
+                                _ => {
+                                    let mut obj = json!({
                                         "version_name": "9.9.9",
                                         "version_code": 90909,
                                         "size_bytes": binary_payload.len(),
                                         "sha256": sha_c,
                                         "signer_sha256": valid_signer,
-                                        "manifest_signature": valid_manifest_sig,
                                         "download_path": dl_path
-                                    })
-                                    .to_string()
-                                    .into_bytes(),
-                                ),
+                                    });
+                                    if path == "/api/exe/info" || cur_mode == 24 {
+                                        obj["manifest_signature"] = json!(valid_manifest_sig);
+                                    }
+                                    (
+                                        "HTTP/1.1 200 OK",
+                                        "application/json",
+                                        obj.to_string().into_bytes(),
+                                    )
+                                }
                             }
                         } else if path == dl_path {
                             if cur_mode == 22 {
@@ -1114,7 +1167,14 @@ mod tests {
         assert_eq!(chk_200.remote_version_code, Some(90909));
         assert_eq!(chk_200.signer_sha256.as_deref(), Some(valid_signer));
 
-        // C) download_verified_ota_apk: unsigned Windows OTA, downgrade/signature mismatch, path traversal, tampered bytes, TOCTOU, and valid stage
+        if !cfg!(target_os = "windows") {
+            mode.store(24, Ordering::SeqCst);
+            let chk_cross_sig = bridge.check_ota_update().await;
+            assert!(
+                !chk_cross_sig.ok,
+                "ASB-2026-R2-17: cross-artifact signature on /api/apk/info must fail closed"
+            );
+        }
         if cfg!(target_os = "windows") {
             mode.store(23, Ordering::SeqCst);
             let chk_unsigned = bridge.check_ota_update().await;

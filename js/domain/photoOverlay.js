@@ -1,4 +1,6 @@
 // @ts-check
+import { roundMm } from './consensus.js';
+import { effectiveSafeMm } from './validationEngine.js';
 import {
   homography,
   project,
@@ -170,15 +172,20 @@ export function normalizePhotoOverlays(raw = {}) {
 
       if (o.calibration != null) {
         const k = o.calibration;
+        const isPositiveTenthMm = (/** @type {unknown} */ n) =>
+          typeof n === 'number' &&
+          Number.isFinite(n) &&
+          n > 0 &&
+          n <= Number.MAX_SAFE_INTEGER &&
+          Math.abs(n - roundMm(n)) < 1e-6;
         photoContract(
           ['baseline', 'wall-plane'].includes(k.kind) &&
             isPhotoId(k.wallId) &&
             isPhotoId(k.measureId) &&
-            Number.isSafeInteger(k.lengthMm) &&
-            k.lengthMm > 0 &&
+            isPositiveTenthMm(k.lengthMm) &&
             (k.kind === 'baseline'
               ? point(k.a) && point(k.b)
-              : isPhotoId(k.heightMeasureId) && Number.isSafeInteger(k.heightMm) && k.heightMm > 0),
+              : isPhotoId(k.heightMeasureId) && isPositiveTenthMm(k.heightMm)),
           'overlay.calibration'
         );
         if (k.kind === 'wall-plane') {
@@ -273,9 +280,7 @@ export function resolveOverlayAnnotationLabel(session, annotation) {
   }
   const mm =
     annotation.valueKind === 'conservative'
-      ? m.maxMm != null && /baseboard|obstacle|plate/.test(annotation.measureId)
-        ? m.maxMm
-        : (m.minMm ?? m.asBuiltMm)
+      ? (effectiveSafeMm(m, annotation.measureId) ?? m.minMm ?? m.asBuiltMm)
       : m.asBuiltMm;
   if (typeof mm === 'number' && Number.isFinite(mm)) {
     return annotation.text ? `${annotation.text}: ${mm} mm` : `${mm} mm`;
@@ -445,7 +450,7 @@ export function photoPointToBaseline(overlay, p, previewWidth = overlay.width) {
     throw new Error(
       'Fora do rodapé calibrado: use anotação qualitativa ou calibre o plano com quatro cantos.'
     );
-  return { x: Math.round(t * k.lengthMm), y: 0, z: 0 };
+  return { x: Math.round(t * k.lengthMm) || 0, y: 0, z: 0 };
 }
 export function baselineToPhotoPoint(overlay, xMm, yMm = 0) {
   const k = overlay.calibration;
@@ -555,9 +560,16 @@ export function calibrationIsCurrent(overlay, session) {
     })
   )
     return false;
+  const lenAsBuilt = session.measures?.[k.measureId]?.asBuiltMm;
+  const hgtAsBuilt = k.kind === 'wall-plane' ? session.measures?.[k.heightMeasureId]?.asBuiltMm : 0;
   return (
-    session.measures?.[k.measureId]?.asBuiltMm === k.lengthMm &&
-    (k.kind !== 'wall-plane' || session.measures?.[k.heightMeasureId]?.asBuiltMm === k.heightMm) &&
+    typeof lenAsBuilt === 'number' &&
+    Number.isFinite(lenAsBuilt) &&
+    Math.abs(lenAsBuilt - k.lengthMm) < 0.05 &&
+    (k.kind !== 'wall-plane' ||
+      (typeof hgtAsBuilt === 'number' &&
+        Number.isFinite(hgtAsBuilt) &&
+        Math.abs(hgtAsBuilt - k.heightMm) < 0.05)) &&
     !Object.values(session.measureConflicts || {}).some((c) => ids.includes(c.measureId))
   );
 }

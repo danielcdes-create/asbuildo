@@ -500,6 +500,13 @@ const EN = {
   'Salvar ou reabrir JSON': 'Save or reopen JSON',
   'Capa, planta, fotos e assinatura': 'Cover, floor plan, photos & sign-off',
   '7 formatos + pacote ZIP': '7 formats + ZIP package',
+  'Visualizar relatório (A4)': 'Preview report (A4)',
+  Aberto: 'Open',
+  'Movido de': 'Moved from',
+  'já criado': 'already created',
+  'Projetos do cômodo': 'Room projects',
+  'Editar local': 'Edit location',
+  'Ocultar local': 'Hide location',
 };
 
 /** Translates a known product message. User-authored values remain separate from this function. */

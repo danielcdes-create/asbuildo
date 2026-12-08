@@ -76,6 +76,12 @@ import {
   POSITION_ANCHORS,
 } from './wallPosition.js';
 import { cornerAngleFromLengths, normalizeServiceType } from './openingControl.js';
+import { invalidateFrozenDocument } from './documentState.js';
+
+/** @param {import('./session.js').Session} next */
+function invalidateWholePro(next) {
+  return invalidateFrozenDocument(next, 'pro_sequence', { projectId: 'whole' });
+}
 
 /**
  * Tipos de abertura suportados no Modo Profissional — todos hospedados numa
@@ -216,13 +222,13 @@ export function insertProWallAfter(session, afterWallId) {
   );
   return {
     ok: true,
-    session: {
+    session: invalidateWholePro({
       ...session,
       proSequence: nextSeq,
       proSequenceRemovedIds: withoutRemovedId(session, item.id),
       proSequenceClosed: false,
       proSequenceOpen: false,
-    },
+    }),
     item: placed,
   };
 }
@@ -306,11 +312,11 @@ export function addProOpening(session, typeId, hostWallId) {
   };
   return {
     ok: true,
-    session: {
+    session: invalidateWholePro({
       ...session,
       proSequence: [...sequence, item],
       proSequenceRemovedIds: withoutRemovedId(session, item.id),
-    },
+    }),
     item,
   };
 }
@@ -419,20 +425,26 @@ export function undoLastProItem(session) {
   const measures = Object.fromEntries(
     Object.entries(session.measures || {}).filter(([id]) => !staleIds.has(id))
   );
+  const measureConflicts = Object.fromEntries(
+    Object.entries(session.measureConflicts || {}).filter(
+      ([cid, conflict]) => !staleIds.has(conflict?.measureId || cid)
+    )
+  );
   const removedIds = Array.isArray(session.proSequenceRemovedIds)
     ? session.proSequenceRemovedIds
     : [];
-  const nextSession = {
+  const nextSession = invalidateWholePro({
     ...session,
     proSequence: sequence.slice(0, -1),
     proSequenceRemovedIds: removedIds.includes(last.id) ? removedIds : [...removedIds, last.id],
     measures,
+    ...(session.measureConflicts ? { measureConflicts } : {}),
     currentStepId:
       session.currentStepId != null && staleIds.has(session.currentStepId)
         ? null
         : session.currentStepId,
     ...(last.kind === 'wall' ? { proSequenceClosed: false, proSequenceOpen: false } : null),
-  };
+  });
   return { ok: true, session: nextSession, removed: last };
 }
 
@@ -486,12 +498,19 @@ export function setProWallTurn(session, wallItemId, turnDeg, turnDirection) {
   const sequence = sequenceOf(session);
   const deg = Number.isFinite(turnDeg) ? Math.min(180, Math.max(0, turnDeg)) : 90;
   const dir = turnDirection === 'right' ? 'right' : 'left';
-  return {
+  let changed = false;
+  const nextSeq = sequence.map((it) => {
+    if (it.kind === 'wall' && it.id === wallItemId) {
+      if (it.turnDeg !== deg || it.turnDirection !== dir) changed = true;
+      return { ...it, turnDeg: deg, turnDirection: dir };
+    }
+    return it;
+  });
+  if (!changed) return session;
+  return invalidateWholePro({
     ...session,
-    proSequence: sequence.map((it) =>
-      it.kind === 'wall' && it.id === wallItemId ? { ...it, turnDeg: deg, turnDirection: dir } : it
-    ),
-  };
+    proSequence: nextSeq,
+  });
 }
 
 /**
@@ -559,7 +578,8 @@ export function toggleProWallDetail(session, wallItemId, detail, enabled) {
     return it;
   });
   const next = { ...session, proSequence: nextSeq };
-  return stale.length ? stripMeasureIds(next, stale) : next;
+  const cleaned = stale.length ? stripMeasureIds(next, stale) : next;
+  return wall ? invalidateWholePro(cleaned) : cleaned;
 }
 
 /**
@@ -683,11 +703,11 @@ export function removeProOpening(session, itemId) {
     : [];
   return {
     ok: true,
-    session: {
+    session: invalidateWholePro({
       ...stripped,
       proSequence: sequence.filter((it) => it.id !== itemId),
       proSequenceRemovedIds: removedIds.includes(item.id) ? removedIds : [...removedIds, item.id],
-    },
+    }),
     removed: item,
   };
 }
@@ -700,7 +720,8 @@ export function removeProOpening(session, itemId) {
  * @returns {import('./session.js').Session}
  */
 export function closeProSequence(session) {
-  return { ...session, proSequenceClosed: true, proSequenceOpen: false };
+  if (session?.proSequenceClosed === true && !session?.proSequenceOpen) return session;
+  return invalidateWholePro({ ...session, proSequenceClosed: true, proSequenceOpen: false });
 }
 
 /**
@@ -710,7 +731,8 @@ export function closeProSequence(session) {
  * @returns {import('./session.js').Session}
  */
 export function finishProSequenceOpen(session) {
-  return { ...session, proSequenceOpen: true, proSequenceClosed: false };
+  if (session?.proSequenceOpen === true && !session?.proSequenceClosed) return session;
+  return invalidateWholePro({ ...session, proSequenceOpen: true, proSequenceClosed: false });
 }
 
 /**
@@ -718,7 +740,8 @@ export function finishProSequenceOpen(session) {
  * @returns {import('./session.js').Session}
  */
 export function reopenProSequence(session) {
-  return { ...session, proSequenceClosed: false, proSequenceOpen: false };
+  if (!session?.proSequenceClosed && !session?.proSequenceOpen) return session;
+  return invalidateWholePro({ ...session, proSequenceClosed: false, proSequenceOpen: false });
 }
 
 // ---------------------------------------------------------------------------
@@ -2597,7 +2620,7 @@ export function configureProPosition(session, itemId, detail = null, axis = null
   );
   return {
     ok: true,
-    session: { ...session, proSequence },
+    session: invalidateWholePro({ ...session, proSequence }),
     ids: axis ? [position[axis].measureId] : wallPositionIds(position),
   };
 }
@@ -2610,16 +2633,21 @@ export function enableProElementSize(session, itemId) {
     ? ['width', 'height', 'depth']
     : [item.dimMeasureIds.depth ? 'depth' : 'body_depth'];
   const dims = { ...item.dimMeasureIds };
+  let changed = false;
   for (const key of keys)
-    if (!dims[key]) dims[key] = 'pro_' + item.typeId + '_' + item.order + '_' + key;
+    if (!dims[key]) {
+      dims[key] = 'pro_' + item.typeId + '_' + item.order + '_' + key;
+      changed = true;
+    }
+  const next = {
+    ...session,
+    proSequence: sequenceOf(session).map((it) =>
+      it.id === itemId ? { ...item, dimMeasureIds: dims } : it
+    ),
+  };
   return {
     ok: true,
-    session: {
-      ...session,
-      proSequence: sequenceOf(session).map((it) =>
-        it.id === itemId ? { ...item, dimMeasureIds: dims } : it
-      ),
-    },
+    session: changed ? invalidateWholePro(next) : next,
     ids: keys.map((key) => dims[key]),
   };
 }
@@ -2677,15 +2705,17 @@ export function enableWindowTopGap(session, openingId) {
   );
   if (!item || item.kind !== 'opening') return { session, measureId: null };
   const measureId = item.dimMeasureIds.top_gap || `pro_window_${item.order}_top_gap`;
+  const changed = item.dimMeasureIds.top_gap !== measureId;
+  const next = {
+    ...session,
+    proSequence: sequenceOf(session).map((it) =>
+      it.id === item.id
+        ? { ...item, dimMeasureIds: { ...item.dimMeasureIds, top_gap: measureId } }
+        : it
+    ),
+  };
   return {
-    session: {
-      ...session,
-      proSequence: sequenceOf(session).map((it) =>
-        it.id === item.id
-          ? { ...item, dimMeasureIds: { ...item.dimMeasureIds, top_gap: measureId } }
-          : it
-      ),
-    },
+    session: changed ? invalidateWholePro(next) : next,
     measureId,
   };
 }
@@ -2733,7 +2763,7 @@ export function adoptFrontLeftReading(session, itemId, detail = null) {
   };
   return {
     ok: true,
-    session: {
+    session: invalidateWholePro({
       ...session,
       proSequence: sequenceOf(session).map((it) =>
         it.id !== itemId
@@ -2742,7 +2772,7 @@ export function adoptFrontLeftReading(session, itemId, detail = null) {
             ? { ...it, [detail]: { ...found.subject, position3d } }
             : { ...it, position3d }
       ),
-    },
+    }),
   };
 }
 

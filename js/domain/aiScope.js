@@ -13,6 +13,7 @@ import {
   PROFILES,
 } from './profiles.js';
 import { buildAiElementToModule, buildAiElementToQty } from './elementCatalog.js';
+import { invalidateFrozenDocument } from './documentState.js';
 
 /**
  * @typedef {{
@@ -416,15 +417,18 @@ export function applyAnalysisToSession(session, analysis, opts = {}) {
     }
   }
 
+  const nextRaw = {
+    ...baseSession,
+    surveyScope: after,
+    roomType: after.profileId || baseSession.roomType,
+    basicDescription,
+    measures: baseSession.measures,
+    technicalReviewStatus: baseSession.technicalReviewStatus || 'not_done',
+  };
   return {
-    session: {
-      ...baseSession,
-      surveyScope: after,
-      roomType: after.profileId || baseSession.roomType,
-      basicDescription,
-      measures: baseSession.measures,
-      technicalReviewStatus: baseSession.technicalReviewStatus || 'not_done',
-    },
+    session: applied
+      ? invalidateFrozenDocument(nextRaw, 'ai_scope_applied', { projectId: 'whole' })
+      : nextRaw,
     before,
     after,
     diff,

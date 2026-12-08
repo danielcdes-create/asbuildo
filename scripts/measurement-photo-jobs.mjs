@@ -687,7 +687,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           await persistActiveIndex().catch(() => {});
         }
 
-        if (running.size >= maxConcurrent || running.size + queuedArgs.size >= maxConcurrent * 2)
+        if (running.size + queuedArgs.size >= maxConcurrent * 2)
           throw clientErr('Aguarde a geração em andamento.', 429);
         const job = {
           sessionId: body.sessionId,

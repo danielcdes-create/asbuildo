@@ -2080,6 +2080,7 @@ body.sun-mode {
   --state-danger: var(--danger);
 }
 
+html.sun-mode body,
 body.sun-mode {
   font-size: 1.15rem;
 }
@@ -9105,7 +9106,9 @@ button.breeze-goal-card[aria-pressed='true'] .breeze-goal-icon {
 
 /* 8. Editores de Foto (Overlay Vetorial & Vincular Medida 3 Leituras) — Breeze + Safe-Area S23 Ultra */
 .photo-overlay-editor,
-.measurement-photo-editor {
+.photo-overlay-editor[open],
+.measurement-photo-editor,
+.measurement-photo-editor[open] {
   background: var(--bg);
   color: var(--text);
   padding: calc(0.75rem + var(--safe-top)) calc(0.75rem + var(--safe-right))
@@ -9413,7 +9416,15 @@ dialog.report-preview-modal .app-modal-panel {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 1.1rem;
+  padding: calc(1.1rem + var(--safe-top)) calc(1.1rem + var(--safe-right))
+    calc(1.1rem + var(--safe-bottom)) calc(1.1rem + var(--safe-left));
+}
+
+@media (max-width: 639px) {
+  dialog.report-preview-modal .app-modal-panel {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .report-preview-header {

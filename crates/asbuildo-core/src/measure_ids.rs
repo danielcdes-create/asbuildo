@@ -68,7 +68,17 @@ fn entry_completeness(entry: &Map<String, Value>) -> u8 {
         .and_then(Value::as_f64)
         .is_some_and(f64::is_finite);
 
-    if status == "unmeasured" || (has_as_built && !needs_recollect && !na && status != "absent") {
+    let has_point_function = entry
+        .get("pointFunction")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+
+    if status == "unmeasured"
+        || ((has_as_built || (status == "ok" && has_point_function))
+            && !needs_recollect
+            && !na
+            && status != "absent")
+    {
         return 4;
     }
     if na || status == "absent" {

@@ -1,6 +1,6 @@
 # Documentação Asbuildo
 
-Índice canônico da documentação viva e das notas técnicas preservadas (`v2.2.7` — 07/12/2026).
+Índice canônico da documentação viva e das notas técnicas preservadas (`v2.3.1` — 08/12/2026).
 
 ## Referência do produto e contratos vigentes
 
@@ -33,6 +33,7 @@
 | **[AVALIACAO-NOTA-LEVANTAMENTO-DIMENSIONAL.md](./AVALIACAO-NOTA-LEVANTAMENTO-DIMENSIONAL.md)** | Avaliação comparativa do protocolo dimensional de alta precisão contra o domínio implementado |
 | **[../nota_tecnica_deploy_vps.md](../nota_tecnica_deploy_vps.md)** | Arquitetura de produção e runbook operacional na VPS Linux (`alpine:3.21` + `musl` + Tailscale Serve + canal OTA SHA-256) |
 | **[audit/2026-12-04.md](./audit/2026-12-04.md)** | Relatório da auditoria adversarial autônoma full-stack (`AUDIT-01`..`AUDIT-22`), plano de remediação e evidências de smoke real (`v2.2.0`) |
+| **[audit/2026-12-07-v2.3.0/07_EXECUTIVE_SUMMARY.md](./audit/2026-12-07-v2.3.0/07_EXECUTIVE_SUMMARY.md)** | Relatório completo (10 entregáveis) da auditoria técnica exaustiva e adversarial sobre a `v2.3.0` (`ASB-2026-R2-01`..`ASB-2026-R2-24`, remediados na `v2.3.1`) |
 | `Asbuildo_Nota_Tecnica_Checklist_Adaptativo_Grok_Build_v1.docx` | Documento de referência original do checklist adaptativo por intervenção |
 
 ## Como interpretar documentos datados

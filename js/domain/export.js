@@ -76,6 +76,7 @@ import {
 } from './floorPlanLayout.js';
 import {
   buildTradeCompleteness,
+  computeFabricationContentSignature,
   formatDoorLeafSweepLines,
   formatSurveyDocumentHeader,
   listInterferences,
@@ -1357,8 +1358,9 @@ export function exportCadBimText(session, steps) {
     }
   }
 
+  const activeProjCad = isFocusedProject(session) ? activeSurveyProject(session).id : null;
   lines.push('', '# slopes_percent_degrees');
-  const slopesCad = normalizeSessionSlopes(session.slopes).slopes;
+  const slopesCad = activeProjCad ? [] : normalizeSessionSlopes(session.slopes).slopes;
   if (slopesCad.length === 0) {
     lines.push('# (none)');
   } else {
@@ -1371,12 +1373,13 @@ export function exportCadBimText(session, steps) {
 
   const scopeCad = normalizeSurveyScope(session.surveyScope);
   const qCad = scopeCad.quantities || {};
-  const activeProjCad = isFocusedProject(session) ? activeSurveyProject(session).id : null;
   lines.push('', '# floor_levelness_pairs');
-  const floorCadRows = listFloorLevelResults(
-    session.measures || {},
-    clampQty(qCad.floor_pair ?? 1, COUNTABLE_KINDS.floor_pair?.max || MAX_INSTANCE)
-  ).filter((r) => r.complete && r.result?.ok);
+  const floorCadRows = activeProjCad
+    ? []
+    : listFloorLevelResults(
+        session.measures || {},
+        clampQty(qCad.floor_pair ?? 1, COUNTABLE_KINDS.floor_pair?.max || MAX_INSTANCE)
+      ).filter((r) => r.complete && r.result?.ok);
   if (floorCadRows.length === 0) {
     lines.push('# (none)');
   } else {
@@ -1848,8 +1851,11 @@ export function exportCadBimJson(session, steps) {
           ai_synthesis: diag.aiSynthesis,
         },
         technically_verified: Boolean(
-          session.technicalVerification?.status === 'verified' ||
-          session.technicalReviewStatus === 'approved_for_declared_purpose'
+          evaluation.publication?.verified ||
+          (session.technicalVerification?.status === 'verified' &&
+            (!session.fabricationApproval?.contentSignature ||
+              session.fabricationApproval.contentSignature ===
+                computeFabricationContentSignature(rawSession)))
         ),
         fabrication_ready: Boolean(diag.geometricIntelligence.readiness.aptForFabrication),
       };
@@ -2088,7 +2094,7 @@ export function isHorizontalFloorPlanDispensed(session) {
  */
 export function exportDxfR12(session, steps) {
   session = publicationSession(session);
-  if (!steps || !steps.length) {
+  if (isFocusedProject(session) || !steps || !steps.length) {
     steps = projectSteps(session) || steps;
   }
   const s = settingsOf(session);
@@ -2426,11 +2432,12 @@ export function encodeAnsi1252Bytes(text) {
  * @param {import('./session.js').Session} session
  * @param {import('./guide.js').GuideStep[]} steps
  * @param {{
- *   measurementCompositions?: Array<{id:string,dataUrl:string,caption:string}>,
+ *   measurementCompositions?: Array<{id:string,dataUrl:string,caption:string,ownerStepId?:string}>,
  *   includePhoto?: boolean,
  *   includeFloorPlan?: boolean,
  *   includeCutList?: boolean,
  *   includeInstallSheets?: boolean,
+ *   omitPrintToolbar?: boolean,
  *   signature?: { dataUrl: string, signerName?: string } | null,
  * }} [opts]
  * @returns {string}
@@ -2548,8 +2555,11 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
             <li><strong>Finalidade / Documento:</strong> ${escapeHtml(
               formatSurveyDocumentHeader(rawSession, {
                 technicallyVerified: Boolean(
-                  rawSession.technicalVerification?.status === 'verified' ||
-                  rawSession.technicalReviewStatus === 'approved_for_declared_purpose'
+                  evaluateSession(rawSession).publication?.verified ||
+                  (rawSession.technicalVerification?.status === 'verified' &&
+                    (!rawSession.fabricationApproval?.contentSignature ||
+                      rawSession.fabricationApproval.contentSignature ===
+                        computeFabricationContentSignature(rawSession)))
                 ),
                 fabricationReady: fabApproved,
               }).replace(/\n/g, ' · ')
@@ -3167,13 +3177,30 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         `<figure><img src="${escapeHtml(dataUrl)}" alt="${escapeHtml(alt)}"><figcaption>${escapeHtml(caption)}</figcaption></figure>`
       );
     };
+    const activeProjForPhotos = activeSurveyProject(session);
+    const activeTargetPrefix =
+      focused && activeProjForPhotos ? `target_${activeProjForPhotos.id}::` : '';
+    const activeLegacyPrefix =
+      focused && activeProjForPhotos ? `target_${activeProjForPhotos.id}_` : '';
+    const stepMatchesActivePhotoScope = (/** @type {unknown} */ stepRef) => {
+      if (typeof stepRef !== 'string' || !stepRef) return true;
+      if (focused) {
+        return stepRef.startsWith(activeTargetPrefix) || stepRef.startsWith(activeLegacyPrefix);
+      }
+      return !stepRef.startsWith('target_');
+    };
     for (const p of opts.measurementCompositions || []) {
       if (usedMeasurementPhotos.has(p.id) || !isSafeImageDataUrl(p.dataUrl)) continue;
+      const photoRec =
+        session.measurementPhotos?.[p.id] || rawSession?.measurementPhotos?.[p.id] || null;
+      const ownerStepId = p.ownerStepId || photoRec?.ownerStepId || photoRec?.measureId || '';
+      if (ownerStepId && !stepMatchesActivePhotoScope(ownerStepId)) continue;
       usedMeasurementPhotos.add(p.id);
       emitFigure(p.dataUrl, p.caption, 'Foto cotada', 'bound');
     }
     for (const p of session.widePhotos || []) {
       const isStepBound = Boolean(p?.stepId);
+      if (isStepBound && !stepMatchesActivePhotoScope(p.stepId)) continue;
       const linkedStep = isStepBound
         ? steps.find((st) => st.id === p.stepId)?.title || p.stepId
         : 'Vista geral do ambiente';
@@ -3225,7 +3252,10 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     const internalReviewDone = Boolean(
       fabApproved ||
       evalState.publication.verified ||
-      session.technicalVerification?.status === 'verified'
+      (session.technicalVerification?.status === 'verified' &&
+        (!rawSession.fabricationApproval?.contentSignature ||
+          rawSession.fabricationApproval.contentSignature ===
+            computeFabricationContentSignature(rawSession)))
     );
     signatureHtml = `
     <div class="section">
@@ -3311,7 +3341,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
 </style>
 </head>
 <body>
-  <button type="button" class="no-print">Imprimir / Salvar como PDF</button>
+  ${opts.omitPrintToolbar === true ? '' : '<button type="button" class="no-print">Imprimir / Salvar como PDF</button>'}
   ${watermarkHtml}
   ${coverHtml}
   ${focusedGeometryHtml}

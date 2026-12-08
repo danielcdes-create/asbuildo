@@ -28,7 +28,7 @@ use mongodb::{
     error::{ErrorKind, WriteFailure},
     options::{
         ClientOptions, FindOptions, IndexOptions, ReadConcern, ReplaceOptions, TransactionOptions,
-        UpdateOptions, ValidationAction, ValidationLevel, WriteConcern,
+        ValidationAction, ValidationLevel, WriteConcern,
     },
     results::{CollectionType, DeleteResult, InsertOneResult, UpdateResult},
     Client, ClientSession, Collection, Database, IndexModel,
@@ -934,7 +934,7 @@ impl MongoStore {
                 }
             }
 
-            let media_docs: Vec<Document> = self
+            let mut media_cursor = self
                 .media()
                 .find(doc! {})
                 .with_options(
@@ -952,14 +952,11 @@ impl MongoStore {
                         .build(),
                 )
                 .await
-                .map_err(|e| e.to_string())?
-                .try_collect()
-                .await
                 .map_err(|e| e.to_string())?;
             let mut media_session_assets: HashSet<(String, String)> = HashSet::new();
-            let mut valid_media_by_id: std::collections::HashMap<String, &Document> =
+            let mut valid_media_by_id: std::collections::HashMap<String, (String, String, String)> =
                 std::collections::HashMap::new();
-            for m in &media_docs {
+            while let Some(m) = media_cursor.try_next().await.map_err(|e| e.to_string())? {
                 let msid = m.get_str("sessionId").unwrap_or("");
                 let is_staged_asset =
                     m.get_str("state").ok() == Some("staged") && m.get_str("assetId").is_ok();
@@ -979,7 +976,14 @@ impl MongoStore {
                         .is_some_and(asbuildo_core::media::is_safe_image_data_url);
                 if has_valid_payload {
                     if let Ok(mid) = m.get_str("_id") {
-                        valid_media_by_id.insert(mid.to_string(), m);
+                        valid_media_by_id.insert(
+                            mid.to_string(),
+                            (
+                                msid.to_string(),
+                                m.get_str("kind").unwrap_or("").to_string(),
+                                m.get_str("stepId").unwrap_or("").to_string(),
+                            ),
+                        );
                     }
                 }
             }
@@ -1014,10 +1018,9 @@ impl MongoStore {
                                     continue;
                                 }
                                 let mid = media_doc_id(sid, mkind, pid);
-                                let found = valid_media_by_id.get(&mid).is_some_and(|row| {
-                                    row.get_str("sessionId").ok() == Some(sid)
-                                        && row.get_str("kind").ok() == Some(mkind)
-                                });
+                                let found = valid_media_by_id.get(&mid).is_some_and(
+                                    |(r_sid, r_kind, _)| r_sid == sid && r_kind == mkind,
+                                );
                                 if !found {
                                     findings.push(json!({
                                         "kind": "missing_media",
@@ -1061,13 +1064,15 @@ impl MongoStore {
                                 );
                                 let cand_b = media_doc_id(sid, "att", aid);
                                 let found = [&cand_a, &cand_b].iter().any(|cid| {
-                                    valid_media_by_id.get(*cid).is_some_and(|row| {
-                                        row.get_str("sessionId").ok() == Some(sid)
-                                            && row.get_str("kind").ok() == Some("attachment")
-                                            && asbuildo_core::measure_ids::resolve_canonical_measure_id(
-                                                row.get_str("stepId").unwrap_or(""),
-                                            ) == canon_step
-                                    })
+                                    valid_media_by_id.get(*cid).is_some_and(
+                                        |(r_sid, r_kind, r_step)| {
+                                            r_sid == sid
+                                                && r_kind == "attachment"
+                                                && asbuildo_core::measure_ids::resolve_canonical_measure_id(
+                                                    r_step,
+                                                ) == canon_step
+                                        },
+                                    )
                                 });
                                 if !found {
                                     findings.push(json!({
@@ -1090,7 +1095,9 @@ impl MongoStore {
                     .find(doc! {})
                     .with_options(
                         FindOptions::builder()
-                            .projection(doc! { "_id": 1, "rooms": 1 })
+                            .projection(
+                                doc! { "_id": 1, "rooms": 1, "roomCount": 1, "totalRoomCount": 1 },
+                            )
                             .build(),
                     )
                     .await
@@ -1101,6 +1108,22 @@ impl MongoStore {
                 for pdoc in &proj_docs {
                     let pid = pdoc.get_str("_id").unwrap_or("");
                     if let Ok(rooms) = pdoc.get_array("rooms") {
+                        let expected_total = rooms.len() as i64;
+                        let actual_total = pdoc
+                            .get_i32("totalRoomCount")
+                            .map(i64::from)
+                            .or_else(|_| pdoc.get_i64("totalRoomCount"))
+                            .ok();
+                        if let Some(tot) = actual_total {
+                            if tot != expected_total {
+                                findings.push(json!({
+                                    "kind": "stale_project_room_count",
+                                    "projectId": pid,
+                                    "expected": expected_total,
+                                    "actual": tot,
+                                }));
+                            }
+                        }
                         for r in rooms {
                             if let Some(rdoc) = r.as_document() {
                                 let rsid = rdoc.get_str("sessionId").unwrap_or("");
@@ -1291,7 +1314,16 @@ impl MongoStore {
         };
 
         let media_docs: Vec<Document> = if include_photo {
-            tx_find_docs(&self.media(), doc! { "sessionId": session_id }, None, tx).await?
+            tx_find_docs(
+                &self.media(),
+                doc! {
+                    "sessionId": session_id,
+                    "kind": { "$in": ["wide", "clarified", "attachment", "legacyWide"] },
+                },
+                None,
+                tx,
+            )
+            .await?
         } else {
             Vec::new()
         };
@@ -1314,28 +1346,20 @@ impl MongoStore {
                 .collect();
             let mut stored_sha_by_id: BTreeMap<String, String> = BTreeMap::new();
             if !asset_ids.is_empty() {
-                if include_photo {
-                    for d in &media_docs {
-                        if let (Ok(aid), Ok(sha)) = (d.get_str("assetId"), d.get_str("sha256")) {
-                            stored_sha_by_id.insert(aid.to_string(), sha.to_string());
-                        }
-                    }
-                } else {
-                    let stored_rows: Vec<Document> = tx_find_docs(
-                        &self.media(),
-                        doc! { "sessionId": session_id, "assetId": { "$in": &asset_ids } },
-                        Some(
-                            FindOptions::builder()
-                                .projection(doc! { "assetId": 1, "sha256": 1 })
-                                .build(),
-                        ),
-                        tx,
-                    )
-                    .await?;
-                    for d in stored_rows {
-                        if let (Ok(aid), Ok(sha)) = (d.get_str("assetId"), d.get_str("sha256")) {
-                            stored_sha_by_id.insert(aid.to_string(), sha.to_string());
-                        }
+                let stored_rows: Vec<Document> = tx_find_docs(
+                    &self.media(),
+                    doc! { "sessionId": session_id, "assetId": { "$in": &asset_ids } },
+                    Some(
+                        FindOptions::builder()
+                            .projection(doc! { "assetId": 1, "sha256": 1 })
+                            .build(),
+                    ),
+                    tx,
+                )
+                .await?;
+                for d in stored_rows {
+                    if let (Ok(aid), Ok(sha)) = (d.get_str("assetId"), d.get_str("sha256")) {
+                        stored_sha_by_id.insert(aid.to_string(), sha.to_string());
                     }
                 }
             }
@@ -1410,6 +1434,7 @@ impl MongoStore {
                 tx_find_one(&self.projects(), doc! { "_id": project_id }, tx).await?
             {
                 prev.insert("roomCount", 0_i32);
+                prev.insert("totalRoomCount", 0_i32);
                 prev.insert("rooms", Bson::Array(vec![]));
                 prev.insert("updatedAt", BsonDateTime::now());
                 tx_replace_one(
@@ -1777,16 +1802,11 @@ impl MongoStore {
         for desc in &all_deleted {
             let ref_ids = media_reference_ids(sid, desc);
             if !ref_ids.is_empty() {
-                let mut filter = doc! {
+                let filter = doc! {
                     "sessionId": sid,
                     "kind": &desc.kind,
                     "_id": { "$in": ref_ids },
                 };
-                if desc.kind == "attachment" {
-                    if let Some(ref st) = desc.step_id {
-                        filter.insert("stepId", st);
-                    }
-                }
                 tx_delete_many(&self.media(), filter, tx).await?;
             }
         }
@@ -2148,6 +2168,12 @@ impl MongoStore {
                     }))
                     .unwrap_or_else(|| doc! { "_id": snap_id, "sessionId": snap_id, "savedAt": BsonDateTime::now(), "session": {} })
                 });
+                let retired_sid = retired
+                    .get_str("sessionId")
+                    .ok()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| snap_id.to_string());
+                retired.insert("session", doc! { "id": &retired_sid });
                 retired.insert(
                     "deletedSnapshot",
                     doc! {
@@ -2164,6 +2190,35 @@ impl MongoStore {
                     &mut tx,
                 )
                 .await?;
+                const MAX_DELETED_SNAPSHOT_TOMBSTONES: usize = 128;
+                let retired_snaps = tx_find_docs(
+                    &self.snapshots(),
+                    doc! { "deletedSnapshot.version": 1 },
+                    Some(
+                        FindOptions::builder()
+                            .projection(doc! { "_id": 1 })
+                            .sort(doc! { "deletedSnapshot.deletedAt": -1 })
+                            .build(),
+                    ),
+                    &mut tx,
+                )
+                .await?;
+                if retired_snaps.len() > MAX_DELETED_SNAPSHOT_TOMBSTONES {
+                    let stale_tomb_ids: Vec<String> = retired_snaps
+                        .into_iter()
+                        .skip(MAX_DELETED_SNAPSHOT_TOMBSTONES)
+                        .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+                        .filter(|id| id != snap_id)
+                        .collect();
+                    if !stale_tomb_ids.is_empty() {
+                        tx_delete_many(
+                            &self.snapshots(),
+                            doc! { "_id": { "$in": stale_tomb_ids } },
+                            &mut tx,
+                        )
+                        .await?;
+                    }
+                }
                 Ok::<(bool, Value), AppError>((prev.is_some(), json!({ "ok": true, "id": snap_id })))
             }
             .await;
@@ -2502,17 +2557,14 @@ impl MongoStore {
                 if self.is_session_deleted_tx(sid, &mut tx).await? {
                     return Ok(());
                 }
-                let opts = UpdateOptions::builder().upsert(true).build();
-                if let Some(ref mut s) = tx {
-                    self.photo_jobs()
-                        .update_one(
-                            doc! { "sessionId": sid, "requestId": rid },
-                            doc! { "$set": doc.clone() },
-                        )
-                        .with_options(opts)
-                        .session(s)
-                        .await?;
-                }
+                tx_replace_one(
+                    &self.photo_jobs(),
+                    doc! { "sessionId": sid, "requestId": rid },
+                    doc.clone(),
+                    true,
+                    &mut tx,
+                )
+                .await?;
                 Ok::<(), AppError>(())
             }
             .await;

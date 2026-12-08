@@ -197,14 +197,29 @@ export async function createMongoStore(opts = {}) {
     /** @type {object[]} */
     let mediaDocs = [];
     if (getOpts.includePhoto === true) {
-      mediaDocs = await media.find({ sessionId: id }, mongoOpts).toArray();
+      mediaDocs = await media
+        .find(
+          { sessionId: id, kind: { $in: ['wide', 'clarified', 'attachment', 'legacyWide'] } },
+          mongoOpts
+        )
+        .toArray();
     }
     const session = joinSessionFromMongo(sessionDoc, mediaDocs);
     if (!session) return { ok: false, error: 'Documento de sessão ilegível.', status: 500 };
     const availability = {};
-    for (const asset of Object.values(session.measurementPhotoAssets || {})) {
-      const stored = await media.findOne({ sessionId: id, assetId: asset.id }, mongoOpts);
-      availability[asset.id] = stored?.sha256 === asset.sha256 ? 'committed' : 'pending';
+    const assetsList = Object.values(session.measurementPhotoAssets || {});
+    if (assetsList.length > 0) {
+      const assetIds = assetsList.map((a) => a.id).filter(Boolean);
+      const storedRows = await media
+        .find(
+          { sessionId: id, assetId: { $in: assetIds } },
+          { projection: { assetId: 1, sha256: 1 }, ...mongoOpts }
+        )
+        .toArray();
+      const shaById = new Map(storedRows.map((r) => [r.assetId, r.sha256]));
+      for (const asset of assetsList) {
+        availability[asset.id] = shaById.get(asset.id) === asset.sha256 ? 'committed' : 'pending';
+      }
     }
     return {
       ok: true,
@@ -473,7 +488,7 @@ export async function createMongoStore(opts = {}) {
       if (!previous) return;
       await projects.replaceOne(
         { _id: projectId },
-        { ...previous, roomCount: 0, rooms: [], updatedAt: new Date() },
+        { ...previous, roomCount: 0, totalRoomCount: 0, rooms: [], updatedAt: new Date() },
         mongoOpts
       );
       return;
@@ -492,9 +507,12 @@ export async function createMongoStore(opts = {}) {
   }
 
   async function rebuildProjects(mongoOpts = {}) {
-    const docs = await sessions
+    const rawDocs = await sessions
       .find({ projectId: { $type: 'string' } }, { projection: { body: 0 }, ...mongoOpts })
       .toArray();
+    const tombDocs = await tombstones.find({}, { projection: { _id: 1 }, ...mongoOpts }).toArray();
+    const tombSet = new Set(tombDocs.map((t) => t._id));
+    const docs = rawDocs.filter((d) => !tombSet.has(d._id));
     const byProject = new Map();
     for (const d of docs) {
       if (!d.projectId) continue;
@@ -518,7 +536,7 @@ export async function createMongoStore(opts = {}) {
     for (const project of stale) {
       await projects.replaceOne(
         { _id: project._id },
-        { ...project, roomCount: 0, rooms: [], updatedAt: new Date() },
+        { ...project, roomCount: 0, totalRoomCount: 0, rooms: [], updatedAt: new Date() },
         mongoOpts
       );
     }
@@ -552,6 +570,19 @@ export async function createMongoStore(opts = {}) {
         error: 'Snapshot excluído; restaure como nova identidade.',
       };
     await snapshots.replaceOne({ _id: doc._id }, doc, { upsert: true, ...mongoOpts });
+    const activeSnaps = await snapshots
+      .find({ 'deletedSnapshot.version': { $ne: 1 } }, { projection: { _id: 1 }, ...mongoOpts })
+      .sort({ savedAt: -1 })
+      .toArray();
+    if (activeSnaps.length > MAX_STORE_SNAPSHOTS) {
+      const staleIds = activeSnaps
+        .slice(MAX_STORE_SNAPSHOTS)
+        .map((s) => s._id)
+        .filter((sid) => sid && sid !== doc._id);
+      if (staleIds.length > 0) {
+        await snapshots.deleteMany({ _id: { $in: staleIds } }, mongoOpts);
+      }
+    }
     return { ok: true, id: doc._id };
   }
 
@@ -563,8 +594,7 @@ export async function createMongoStore(opts = {}) {
     await guardNamespace(id, mongoOpts);
     const previous = await snapshots.findOne({ _id: id }, mongoOpts);
     if (previous?.deletedSnapshot?.version === 1) return { ok: true, id };
-    // Existing bodies remain as history. For an absent ID, retain a versioned
-    // deletion intention; its sentinel body is never returned as a snapshot.
+    // Retain a compact versioned deletion intention; strip heavy session payload.
     const retired =
       previous ||
       snapshotToMongoDoc({ id, sessionId: id, session: { id }, reason: 'deleted_identity' });
@@ -572,6 +602,7 @@ export async function createMongoStore(opts = {}) {
       { _id: id },
       {
         ...retired,
+        session: { id: retired?.sessionId || id },
         deletedSnapshot: {
           version: 1,
           deletedAt: new Date(),
@@ -580,6 +611,19 @@ export async function createMongoStore(opts = {}) {
       },
       { upsert: true, ...mongoOpts }
     );
+    const retiredSnaps = await snapshots
+      .find({ 'deletedSnapshot.version': 1 }, { projection: { _id: 1 }, ...mongoOpts })
+      .sort({ 'deletedSnapshot.deletedAt': -1 })
+      .toArray();
+    if (retiredSnaps.length > 128) {
+      const staleTombIds = retiredSnaps
+        .slice(128)
+        .map((s) => s._id)
+        .filter((sid) => sid && sid !== id);
+      if (staleTombIds.length > 0) {
+        await snapshots.deleteMany({ _id: { $in: staleTombIds } }, mongoOpts);
+      }
+    }
     if (!previous)
       return {
         ok: false,

@@ -355,7 +355,10 @@ impl MeasurementPhotoJobs {
             .root_dir
             .join(format!("active-jobs.{}.tmp", Uuid::new_v4()));
         tokio::fs::write(&temp, &serialized).await?;
-        tokio::fs::rename(&temp, &file).await?;
+        if let Err(e) = tokio::fs::rename(&temp, &file).await {
+            let _ = tokio::fs::remove_file(&temp).await;
+            return Err(AppError::Io(e));
+        }
         Ok(())
     }
 
@@ -636,7 +639,10 @@ impl MeasurementPhotoJobs {
         let serialized = serde_json::to_vec(job)
             .map_err(|_| AppError::service_unavailable("Falha ao serializar job."))?;
         tokio::fs::write(&temp, &serialized).await?;
-        tokio::fs::rename(&temp, &file).await?;
+        if let Err(e) = tokio::fs::rename(&temp, &file).await {
+            let _ = tokio::fs::remove_file(&temp).await;
+            return Err(AppError::Io(e));
+        }
         if let Ok(legacy_json) = self.legacy_job_path(&job.session_id, &job.request_id, "json") {
             if let Ok(bytes) = self.tracked_fs_read(&legacy_json).await {
                 if serde_json::from_slice::<JobRecord>(&bytes)
@@ -670,36 +676,64 @@ impl MeasurementPhotoJobs {
         sid: &str,
         rid: &str,
     ) -> Result<Option<JobRecord>, AppError> {
-        let file = self.job_path(sid, rid, "json")?;
+        let mut mongo_rec: Option<JobRecord> = None;
         if let Some(store) = &self.inner.store {
             if let Some(stored_val) = store.load_photo_job_journal(sid, rid).await? {
                 if let Ok(rec) = serde_json::from_value::<JobRecord>(stored_val) {
                     if rec.session_id == sid && rec.request_id == rid {
-                        return Ok(Some(rec));
+                        mongo_rec = Some(rec);
                     }
                 }
             }
         }
-        match self.tracked_fs_read(&file).await {
-            Ok(bytes) => {
-                let rec = serde_json::from_slice::<JobRecord>(&bytes)
-                    .map_err(|_| AppError::service_unavailable("Journal de job corrompido."))?;
-                return Ok(Some(rec));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+
+        let file = self.job_path(sid, rid, "json")?;
+        let mut disk_rec: Option<JobRecord> = match self.tracked_fs_read(&file).await {
+            Ok(bytes) => Some(
+                serde_json::from_slice::<JobRecord>(&bytes)
+                    .map_err(|_| AppError::service_unavailable("Journal de job corrompido."))?,
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(AppError::Io(e)),
-        }
-        let legacy = self.legacy_job_path(sid, rid, "json")?;
-        match self.tracked_fs_read(&legacy).await {
-            Ok(bytes) => {
-                let rec = serde_json::from_slice::<JobRecord>(&bytes)
-                    .map_err(|_| AppError::service_unavailable("Journal de job corrompido."))?;
-                if rec.session_id == sid && rec.request_id == rid {
-                    return Ok(Some(rec));
+        };
+
+        if disk_rec.is_none() {
+            let legacy = self.legacy_job_path(sid, rid, "json")?;
+            match self.tracked_fs_read(&legacy).await {
+                Ok(bytes) => {
+                    let rec = serde_json::from_slice::<JobRecord>(&bytes)
+                        .map_err(|_| AppError::service_unavailable("Journal de job corrompido."))?;
+                    if rec.session_id == sid && rec.request_id == rid {
+                        disk_rec = Some(rec);
+                    }
                 }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(AppError::Io(e)),
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(AppError::Io(e)),
+        }
+
+        let is_terminal = |st: &str| matches!(st, "ready" | "failed" | "cancelled");
+        match (mongo_rec, disk_rec) {
+            (Some(m), Some(d)) => {
+                let m_term = is_terminal(&m.state);
+                let d_term = is_terminal(&d.state);
+                if d_term && !m_term {
+                    return Ok(Some(d));
+                }
+                if m_term && !d_term {
+                    return Ok(Some(m));
+                }
+                let m_ts = DateTime::parse_from_rfc3339(&m.updated_at)
+                    .map(|dt| dt.timestamp_millis())
+                    .unwrap_or(0);
+                let d_ts = DateTime::parse_from_rfc3339(&d.updated_at)
+                    .map(|dt| dt.timestamp_millis())
+                    .unwrap_or(0);
+                return Ok(Some(if d_ts >= m_ts { d } else { m }));
+            }
+            (Some(m), None) => return Ok(Some(m)),
+            (None, Some(d)) => return Ok(Some(d)),
+            (None, None) => {}
         }
         // Reconcile recoverable intent if `.source` was already promoted before interruption (AUD-15)
         if let Some(mut intent) = self.read_intent(sid, rid).await? {
@@ -892,10 +926,6 @@ impl MeasurementPhotoJobs {
 
     fn is_running(&self, key: &str) -> bool {
         self.inner.runtime.lock().unwrap().running.contains(key)
-    }
-
-    fn running_count(&self) -> usize {
-        self.inner.runtime.lock().unwrap().running.len()
     }
 
     fn running_plus_queued_count(&self) -> usize {
@@ -1257,9 +1287,7 @@ impl MeasurementPhotoJobs {
             }
         }
 
-        if self.running_count() >= self.inner.max_concurrent
-            || self.running_plus_queued_count() >= self.inner.max_concurrent.saturating_mul(2)
-        {
+        if self.running_plus_queued_count() >= self.inner.max_concurrent.saturating_mul(2) {
             return Err(AppError::rate_limited(1, "Aguarde a geração em andamento."));
         }
         self.enforce_disk_quota_locked(&mut idx, inspected.bytes.len() as u64)

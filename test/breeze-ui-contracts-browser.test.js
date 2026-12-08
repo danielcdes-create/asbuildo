@@ -253,12 +253,14 @@ test('Breeze Design System: Figtree offline, zero CDN/CSP errors, 4 modos de tem
         open: Boolean(document.querySelector('#report-preview-dialog[open]')),
         sandbox: frame?.getAttribute('sandbox'),
         hasReportHtml: Boolean(frame?.srcdoc && frame.srcdoc.includes('<!doctype html>')),
+        hasDeadPrintButton: Boolean(frame?.srcdoc && frame.srcdoc.includes('class="no-print"')),
         titlesCount,
       };
     });
     assert.equal(previewAudit.open, true);
     assert.equal(previewAudit.sandbox, '');
     assert.equal(previewAudit.hasReportHtml, true);
+    assert.equal(previewAudit.hasDeadPrintButton, false);
     assert.equal(previewAudit.titlesCount, 0);
 
     await page.screenshot({
@@ -267,6 +269,40 @@ test('Breeze Design System: Figtree offline, zero CDN/CSP errors, 4 modos de tem
 
     await page.click('#btn-report-preview-close');
     assert.equal(await page.locator('#report-preview-dialog').count(), 0);
+    const focusRestoredId = await page.evaluate(() => document.activeElement?.id || '');
+    assert.equal(focusRestoredId, 'btn-preview-report-pdf');
+
+    // 5. Regressões v2.3.1: saída de Modo Sol via Claro (POC-07), preservação de rascunho em 2 · Medir ao alternar tema (BPOC-01) e especificidade safe-area S23 Ultra (R2-11)
+    const safeAreaCheck = await page.evaluate(() => {
+      document.documentElement.style.setProperty('--native-safe-top', '36px');
+      const dlg = document.createElement('dialog');
+      dlg.className = 'measurement-photo-editor';
+      dlg.setAttribute('open', '');
+      document.body.appendChild(dlg);
+      const padTop = parseFloat(window.getComputedStyle(dlg).paddingTop) || 0;
+      dlg.remove();
+      document.documentElement.style.removeProperty('--native-safe-top');
+      return padTop;
+    });
+    assert.ok(
+      safeAreaCheck >= 36,
+      `expected .measurement-photo-editor[open] paddingTop >= 36, got ${safeAreaCheck}`
+    );
+
+    await page.click('#badge-guide');
+    await page.waitForSelector('#panel-guide:not(.hidden)');
+    const stepItems = page.locator('[data-open-step-id]');
+    if ((await stepItems.count()) > 0) {
+      await stepItems.first().click();
+    }
+    if (await page.locator('#r1').isVisible()) {
+      await page.fill('#r1', '1987');
+      await page.click('#btn-theme-toggle');
+      assert.equal(await page.inputValue('#r1'), '1987');
+      await page.click('#btn-theme-toggle');
+      assert.equal(await page.inputValue('#r1'), '1987');
+    }
+
     assert.deepEqual(externalRequests, []);
     assert.deepEqual(cspErrors, []);
   } finally {

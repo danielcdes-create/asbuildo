@@ -12,38 +12,45 @@
     let savedMode = null;
     let sunMode = false;
 
+    let hasExplicitWebStorage = false;
     try {
       const rawMode = window.localStorage?.getItem(THEME_KEY);
       if (rawMode === 'system' || rawMode === 'light' || rawMode === 'dark') {
         savedMode = rawMode;
+        hasExplicitWebStorage = true;
+      }
+      if (window.localStorage?.getItem(SUN_KEY) !== null) {
+        hasExplicitWebStorage = true;
       }
       sunMode = window.localStorage?.getItem(SUN_KEY) === '1';
     } catch {
       /* storage indisponível no boot precoce */
     }
 
-    // No APK Android nativo, lê SharedPreferences sincronamente antes mesmo do kv_store assíncrono.
-    try {
-      const android = /** @type {any} */ (window).__ASBUILDO_ANDROID__;
-      if (android && typeof android.getSavedThemeJson === 'function') {
-        const raw = android.getSavedThemeJson();
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (
-            !savedMode &&
-            (parsed.themeMode === 'system' ||
+    // No APK Android nativo, lê SharedPreferences sincronamente antes mesmo do kv_store assíncrono,
+    // sem sobrescrever escolha explícita já presente em localStorage.
+    if (!hasExplicitWebStorage) {
+      try {
+        const android = /** @type {any} */ (window).__ASBUILDO_ANDROID__;
+        if (android && typeof android.getSavedThemeJson === 'function') {
+          const raw = android.getSavedThemeJson();
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (
+              parsed.themeMode === 'system' ||
               parsed.themeMode === 'light' ||
-              parsed.themeMode === 'dark')
-          ) {
-            savedMode = parsed.themeMode;
-          }
-          if (!sunMode && parsed.sunMode === true) {
-            sunMode = true;
+              parsed.themeMode === 'dark'
+            ) {
+              savedMode = parsed.themeMode;
+            }
+            if (parsed.sunMode === true) {
+              sunMode = true;
+            }
           }
         }
+      } catch {
+        /* bridge nativa opcional */
       }
-    } catch {
-      /* bridge nativa opcional */
     }
 
     const themeMode = savedMode || (sunMode ? 'light' : 'dark');

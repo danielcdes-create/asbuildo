@@ -1235,6 +1235,7 @@ export function analyzeElectricalAndObstacles(session, projectOverride = null) {
   const bbDRes = resolveCanonicalMeasurement(session, bbDId);
   const bbKeep =
     project.intervention?.baseboard?.present === 'yes' &&
+    project.intervention?.baseboard?.action !== 'remove' &&
     project.intervention?.baseboard?.interference !== 'no';
   const baseboardObstacle =
     bbHRes.statuses.collection_status === 'collected' ||
@@ -1381,7 +1382,7 @@ export function evaluateFrontCirculation(session, projectOverride = null, params
     tvThicknessMm: finiteNum(merged.tvThicknessMm) ?? 0,
     salientElementsMm: finiteNum(merged.salientElementsMm) ?? 0,
   };
-  const hasAnyComponent = Object.values(merged).some(
+  const hasAnyComponent = Object.values(components).some(
     (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
   );
   const overrideTotal = finiteNum(merged.totalProjectionOverrideMm);
@@ -1459,7 +1460,8 @@ function hasValidFabricationApproval(session) {
   const fabApproval = session?.fabricationApproval;
   const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
   const sigMatches =
-    !fabApproval?.contentSignature ||
+    typeof fabApproval?.contentSignature === 'string' &&
+    fabApproval.contentSignature.length > 0 &&
     fabApproval.contentSignature === computeFabricationContentSignature(session);
   return Boolean(
     fabApproval &&
@@ -1550,13 +1552,13 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
   }
 
   const geometryDetermined = missingReconstruction.length === 0;
+  const bbCutMm =
+    elecObs.baseboardObstacle?.interferesWithIntervention &&
+    elecObs.baseboardObstacle.conservativeHeightMm != null
+      ? elecObs.baseboardObstacle.conservativeHeightMm
+      : 0;
   let largestUsableRectangle = null;
   if (geometryDetermined && minWidthMm != null && minHeightMm != null) {
-    const bbCutMm =
-      elecObs.baseboardObstacle?.interferesWithIntervention &&
-      elecObs.baseboardObstacle.conservativeHeightMm != null
-        ? elecObs.baseboardObstacle.conservativeHeightMm
-        : 0;
     const diagSkewLossMm =
       corr.diagonals?.differenceMm != null && corr.diagonals.differenceMm > 0
         ? roundMm(
@@ -1648,6 +1650,15 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
     );
   }
 
+  const flushWallFix =
+    project?.intervention?.installMethod === 'glue' ||
+    project?.intervention?.installMethod === 'direct_fix';
+  const appliedBbHeightCutMm = largestUsableRectangle ? bbCutMm : flushWallFix ? bbCutMm : 0;
+  if (bbCutMm > 0 && appliedBbHeightCutMm === 0) {
+    designAssumptions.push(
+      `Rodapé existente mantido (H máx. ${fmtPt(bbCutMm)} mm): prever recorte traseiro ou tarugo de afastamento no detalhamento.`
+    );
+  }
   const canRecommendDesign =
     missingDesign.length === 0 && minWidthMm != null && minHeightMm != null;
   const uMargin = explicitUncertaintyMargin ?? 0;
@@ -1658,7 +1669,8 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
   const baseSuggestedHeightMm =
     isTreatmentKind && treatmentSize?.heightMm != null
       ? treatmentSize.heightMm
-      : (largestUsableRectangle?.heightMm ?? minHeightMm);
+      : (largestUsableRectangle?.heightMm ??
+        (minHeightMm != null ? Math.max(0, roundMm(minHeightMm - appliedBbHeightCutMm)) : null));
   const conservativeDesign = {
     status: canRecommendDesign ? 'recommended' : 'insufficient_verifications',
     suggestedWidthMm: canRecommendDesign
@@ -1670,6 +1682,7 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
     breakdown: {
       observedMinWidthMm: minWidthMm,
       observedMinHeightMm: minHeightMm,
+      baseboardDeductionMm: appliedBbHeightCutMm,
       uncertaintyMarginMm: explicitUncertaintyMargin,
       fabricationClearanceMm: explicitFabClearance,
       installationClearanceMm: explicitInstallClearance,
@@ -2102,6 +2115,9 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   const validApproval = Boolean(
     fabApproval &&
     !signatureMismatch &&
+    typeof fabApproval.contentSignature === 'string' &&
+    fabApproval.contentSignature.length > 0 &&
+    fabApproval.contentSignature === computeFabricationContentSignature(session, project) &&
     fabApproval.surveyRevision === (session?.surveyRevision || 1) &&
     (!fabApproval.projectId || fabApproval.projectId === activeProjId) &&
     typeof fabApproval.responsible === 'string' &&

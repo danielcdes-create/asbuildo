@@ -2110,8 +2110,13 @@ export function createLibraryUi(api, opts = {}) {
   async function onDownloadLibraryBackup() {
     if (backupBusy) return { ok: false, busy: true };
     backupBusy = true;
-    const backupBtn = /** @type {HTMLButtonElement|null} */ ($('btn-download-library-backup'));
-    if (backupBtn) backupBtn.disabled = true;
+    const backupBtn = /** @type {HTMLButtonElement|null} */ (
+      $('btn-backup-download') || $('btn-download-library-backup')
+    );
+    if (backupBtn) {
+      backupBtn.disabled = true;
+      backupBtn.setAttribute('aria-busy', 'true');
+    }
     try {
       const includeMedia =
         /** @type {HTMLInputElement|null} */ ($('backup-include-media'))?.checked === true;
@@ -2158,7 +2163,10 @@ export function createLibraryUi(api, opts = {}) {
       return r;
     } finally {
       backupBusy = false;
-      if (backupBtn) backupBtn.disabled = false;
+      if (backupBtn) {
+        backupBtn.disabled = false;
+        backupBtn.removeAttribute('aria-busy');
+      }
     }
   }
 

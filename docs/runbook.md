@@ -1,4 +1,4 @@
-# Runbook Operacional (SRE & Produção) — Asbuildo (`v2.2.7`)
+# Runbook Operacional (SRE & Produção) — Asbuildo (`v2.3.1`)
 
 Procedimentos operacionais padronizados para implantação, validação pós-deploy, rollback de emergência e resposta a incidentes na VPS Linux e no canal OTA.
 
@@ -44,8 +44,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
    docker compose up -d
    ```
 4. **Smoke pós-deploy obrigatório:**
-   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.2.7"`, header `x-asbuildo-store-healthy: true`.
-   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20207` e `sha256` idêntico a `artifacts/checksums.txt`.
+   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.3.1"`, header `x-asbuildo-store-healthy: true`.
+   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20301`, `manifest_signature` RSA-4096 presente e `sha256` idêntico aos manifestos em `artifacts/`.
    - `HEAD http://127.0.0.1:5173/apk` e `HEAD http://127.0.0.1:5173/exe` → `200 OK` com `Content-Length` exato.
 
 ---
@@ -83,7 +83,7 @@ Caso o healthcheck pós-deploy falhe ou seja detectada regressão em produção:
 
 ### 4.3. Erros `429` ou Timeout nas Rotas `/api/ai/*` (xAI)
 - **Sintoma:** Síntese executiva ou geração de croqui retorna `429` ou `504`.
-- **Causa:** Limite concorrente de proteção de RAM (`media_upload_gate` / `ai_gate` sob `mem_limit: 192m`) ou latência/cota da API xAI.
+- **Causa:** Limite concorrente de proteção de RAM (`media_upload_gate` / `media_download_gate` / `ai_gate` sob `mem_limit: 384m`) ou latência/cota da API xAI.
 - **Ação:**
   1. Conferir uso de memória do container: `docker stats --no-stream asbuildo-server` (normal em repouso: `~3–12 MiB`; pico sob upload de 16 MiB: `< 110 MiB`).
   2. Verificar validade/saldo de `XAI_API_KEY` e ajustar `XAI_HTTP_TIMEOUT_MS` se necessário.

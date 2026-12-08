@@ -226,6 +226,12 @@ $expectedVersionCode = [int]$tauriConf.bundle.android.versionCode
 if ($expectedVersionCode -le 0 -or $expectedVersionName -ne [string]$tauriConf.version) {
     throw 'A versão Android deve ser positiva e o versionName deve coincidir em package.json e tauri.conf.json.'
 }
+$rootCargoRaw = Get-Content -LiteralPath (Join-Path $repoRoot 'Cargo.toml') -Raw
+$tauriCargoRaw = Get-Content -LiteralPath (Join-Path $repoRoot 'src-tauri\Cargo.toml') -Raw
+if ($rootCargoRaw -notmatch "(?m)^\s*version\s*=\s*`"$([regex]::Escape($expectedVersionName))`"" -or
+    $tauriCargoRaw -notmatch "(?m)^\s*version\s*=\s*`"$([regex]::Escape($expectedVersionName))`"") {
+    throw "Cargo.toml / src-tauri\Cargo.toml divergem da versão v$expectedVersionName declarada em package.json."
+}
 $preGit = Get-GitProvenance $repoRoot
 if ($preGit.dirty -and !$AllowDirtyDevBuild) {
     throw "Árvore de trabalho com modificações locais detectada em $repoRoot. Faça commit antes do build de distribuição Android (ou use -AllowDirtyDevBuild apenas para build local de desenvolvimento)."
@@ -245,8 +251,8 @@ try {
     $apkOutputDir = Join-Path $repoRoot 'src-tauri\gen\android\app\build\outputs\apk\arm64\release'
     $gradleSignedApk = Join-Path $apkOutputDir 'app-arm64-release.apk'
     $gradleUnsignedApk = Join-Path $apkOutputDir 'app-arm64-release-unsigned.apk'
-    foreach ($apk in @($gradleSignedApk, $gradleUnsignedApk)) {
-        if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk -Force }
+    foreach ($stale in @($soSource, $jniDestSo, $gradleSignedApk, $gradleUnsignedApk)) {
+        if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force }
     }
 
     $prevEap = $ErrorActionPreference
@@ -337,10 +343,39 @@ try {
     }
     $commitSha = if ($postGit.dirty -or $AllowDirtyDevBuild) { '' } else { [string]$postGit.head }
 
-    # 3. Promove artefato verificado e grava manifesto OTA unificado
+    # 3. Promove artefato verificado, assina manifesto RSA-4096 (android-apk) e grava manifesto OTA unificado
     Copy-Item -LiteralPath $candidateApk -Destination $finalApk -Force
     $apkSha256 = (Get-FileHash -LiteralPath $finalApk -Algorithm SHA256).Hash.ToLowerInvariant()
     $apkSize = (Get-Item -LiteralPath $finalApk).Length
+
+    $canonicalPayload = "asbuildo-ota-v1`nartifact=android-apk`nversion_code=$expectedVersionCode`nversion_name=$expectedVersionName`nsize_bytes=$apkSize`nsha256=$apkSha256`nsigner_sha256=$signerSha"
+    $otaCert = $null
+    $rsaKey = $null
+    $manifestSigB64 = ''
+    try {
+        $otaCert = try {
+            New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(
+                $resolvedKsPath,
+                [string]$keyCfg.keystore_password,
+                [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
+            )
+        } catch {
+            New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($resolvedKsPath, [string]$keyCfg.keystore_password)
+        }
+        $rsaKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($otaCert)
+        if ($null -eq $rsaKey) {
+            throw "Chave privada RSA indisponível no keystore OTA $resolvedKsPath."
+        }
+        $sigBytes = $rsaKey.SignData(
+            [System.Text.Encoding]::UTF8.GetBytes($canonicalPayload),
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+        )
+        $manifestSigB64 = [Convert]::ToBase64String($sigBytes)
+    } finally {
+        if ($null -ne $rsaKey) { $rsaKey.Dispose() }
+        if ($null -ne $otaCert) { $otaCert.Dispose() }
+    }
 
     $manifest = [ordered]@{
         version_code = $expectedVersionCode
@@ -349,8 +384,11 @@ try {
         sha256 = $apkSha256
         sha256_checksum = $apkSha256
         signer_sha256 = $signerSha
+        manifest_signature = $manifestSigB64
         published_at = [DateTime]::UtcNow.ToString('o')
         source_commit = $commitSha
+        dirty_worktree = [bool]($postGit.dirty -or $AllowDirtyDevBuild)
+        build_channel = if ($postGit.dirty -or $AllowDirtyDevBuild) { 'dev-dirty' } else { 'release' }
         download_path = '/apk'
         download_url = '/apk'
     }

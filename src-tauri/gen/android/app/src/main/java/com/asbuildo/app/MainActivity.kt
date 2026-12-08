@@ -349,16 +349,26 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  override fun onPause() {
+    backPressPending = false
+    super.onPause()
+  }
+
   override fun onResume() {
+    backPressPending = false
     super.onResume()
-    applyImmersiveFullscreen()
+    if (!wasImeVisible) {
+      applyImmersiveFullscreen()
+    }
     ViewCompat.requestApplyInsets(window.decorView)
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) {
-      applyImmersiveFullscreen()
+      if (!wasImeVisible) {
+        applyImmersiveFullscreen()
+      }
       ViewCompat.requestApplyInsets(window.decorView)
     }
   }

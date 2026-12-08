@@ -197,9 +197,7 @@ export function setThemeMode(mode, store) {
     const s = resolveStore(store);
     if (!s) return false;
     s.setItem(THEME_MODE_KEY, clean);
-    if (clean === 'dark' || clean === 'system') {
-      s.removeItem(SUN_MODE_KEY);
-    }
+    s.removeItem(SUN_MODE_KEY);
     return true;
   } catch {
     return false;

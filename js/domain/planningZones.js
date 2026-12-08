@@ -784,6 +784,41 @@ function measureMaxAbsMm(m) {
  */
 function resolvePlumb(session, plumbRef) {
   if (!plumbRef || typeof plumbRef !== 'string') return null;
+  const proMatch = plumbRef.match(/^pro_wall_(\d+)_plumb(?:_delta_x|_height)?$/);
+  if (proMatch) {
+    const n = Number(proMatch[1]);
+    const dx = publishableMeasure(session, `pro_wall_${n}_plumb_delta_x`);
+    const H = publishableMeasure(session, `pro_wall_${n}_plumb_height`);
+    const dxMm = measureMaxAbsMm(dx);
+    const hMm = measureSafeMm(H);
+    if (dxMm == null || hMm == null || hMm <= 0) return null;
+    return { deltaXMm: dxMm, heightMm: hMm };
+  }
+  const targetMatch = plumbRef.match(/^(target_[A-Za-z0-9_-]+(?:::|_))plumb$/);
+  if (targetMatch) {
+    const prefix = targetMatch[1];
+    const dx = publishableMeasure(session, plumbRef);
+    const dxMm = measureMaxAbsMm(dx);
+    if (dxMm == null) return null;
+    const spanFromMeta =
+      typeof dx?.plumbBaseHeightMm === 'number' && dx.plumbBaseHeightMm > 0
+        ? dx.plumbBaseHeightMm
+        : typeof dx?.plumbEndHeightMm === 'number' &&
+            typeof dx?.plumbStartHeightMm === 'number' &&
+            dx.plumbEndHeightMm - dx.plumbStartHeightMm > 0
+          ? dx.plumbEndHeightMm - dx.plumbStartHeightMm
+          : null;
+    const hVals = collectSafeValues(session, [
+      `${prefix}height_1`,
+      `${prefix}height_2`,
+      `${prefix}height_3`,
+      `${prefix}stone_underside_1`,
+      `${prefix}stone_underside_2`,
+    ]);
+    const hMm = spanFromMeta ?? (hVals.length ? Math.min(...hVals) : null);
+    if (hMm == null || hMm <= 0) return null;
+    return { deltaXMm: dxMm, heightMm: hMm };
+  }
   /** @type {number|null} */
   let n = null;
   const m1 = plumbRef.match(/^wall_plumb_(\d+)(?:_delta_x|_height)?$/);
@@ -1570,6 +1605,8 @@ export function stripOrphanZoneMeasureRefs(zones, session, opts = {}) {
 function isPlumbOrFloorRef(id) {
   return (
     /^wall_plumb_\d+$/.test(id) ||
+    /^pro_wall_\d+_plumb(?:_delta_x|_height)?$/.test(id) ||
+    /^target_[A-Za-z0-9_-]+(?:::|_)plumb$/.test(id) ||
     /^floor_level_\d+$/.test(id) ||
     /^wall_plumb_\d+_(delta_x|height)$/.test(id) ||
     /^floor_level_\d+_(h1|h2|L)$/.test(id)
@@ -1582,6 +1619,18 @@ function isPlumbOrFloorRef(id) {
  * @param {object|undefined} scope
  */
 function isOrphanPlumbRef(ref, measures, scope) {
+  const proM = String(ref).match(/^pro_wall_(\d+)_plumb/);
+  if (proM) {
+    const n = proM[1];
+    return !(
+      `pro_wall_${n}_plumb_delta_x` in measures ||
+      `pro_wall_${n}_plumb_height` in measures ||
+      ref in measures
+    );
+  }
+  if (/^target_[A-Za-z0-9_-]+(?:::|_)plumb$/.test(String(ref))) {
+    return !(ref in measures);
+  }
   const m = String(ref).match(/^wall_plumb_(\d+)/);
   if (!m) return true;
   const n = m[1];

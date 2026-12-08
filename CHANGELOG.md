@@ -4,6 +4,27 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.3.1] - 2026-12-08
+
+### Security
+- **Isolamento de épocas pós-wipe, câmera Android, assinatura OTA RSA-4096 simétrica e protocolo BLE (`ASB-2026-R2-05`, `07`, `09`, `17`, `18`, `19`, `21`):**
+  - Limpeza de `DIRECTORY_PICTURES` em `AsbuildoAndroidBridge.clearPrivateCaches()`, rotação do cookie jar de `NativeHttpBridge` no wipe/troca de origem, retenção estrita de `local_key` Tuya BLE em Rust (`NativeLocalStore` + `wipe_generation`, zero texto plano em `window.localStorage`) e guarda de `sessionEpoch`/`wipeEpoch` nos toasts `Desfazer`, `applyScopeCountChange` e `onAiPipeline`.
+  - Assinatura `RSA-4096 PKCS#1 v1.5 SHA-256` (`manifest_signature`) emitida e verificada também em `apk-info.json` (`artifact=android-apk`) e em `asbuildo-server/src/routes/ota.rs`, carregamento de keystore com `X509KeyStorageFlags::EphemeralKeySet` e validação de `apkContentsSigners` ativo.
+  - Trava pós-pareamento `markPaired()` em `js/domain/tuyaBle.js` (bloqueando downgrade `0x04`), serialização `connect_lock` + verificação de `expected_epoch` na desconexão BLE, escape `</` + limites de stream em `xaiClient.js`/`dev-server.mjs`, preservação de bucket em `SessionTokenRing` e evicção LRU em `RateLimiter`.
+
+### Fixed
+- **Integridade de selo `frozen`/`fab1_*`, metrologia conservadora, paridade Rust/JS, orçamento de RAM `384m` e UX Breeze (`ASB-2026-R2-01`..`04`, `06`, `08`, `10`..`16`, `20`, `22`..`24`):**
+  - Escopo de `planningZones` focadas em `computeFabricationContentSignature`, degradação de `technically_verified` sob violação de assinatura e invalidação de `frozen` em todas as famílias de mutadores e reconciliações 3-vias (ativas e inativas, incluindo subchaves granulares de `settings`/`datum`/`workCondition`).
+  - `geometricRoleForMeasureId` conservador (`washer_N_*`, `pro_ceiling_panel_*`, `outlet/switch_N_plate_*`, `stone_underside_*`, `basin_*`, `ceiling_*`), dedução contínua de `bbCutMm`, piso `floorTenthMm` na grade `0,1 mm`, calibração de homografia com décimos de milímetro, prumo Pro/focado em `planningZones`, paridade `crates/asbuildo-core` (`_sink_..._[xz]`, `level_*`, obstáculos `proo_sink_*`, `pointFunction`) e consistência entre `DXF`, `CAD TXT`, `PDF A4` e `nicheReport`.
+  - Proteção OOM em `MongoStore::get_session_tx(..., include_photo=true)` (filtro `kind` inline + projeção `{ assetId, sha256 }` + `media_download_gate`), streaming em `--audit-mongo`, `totalRoomCount: 0` em obras esvaziadas, remoção pós-journal `.json`+`.meta` em `DiskStore` e desbloqueio da fila FIFO de `PhotoJobManager`.
+  - Captura nativa de câmera Android (`file_paths.xml` `<external-files-path>`, `<queries>` `IMAGE_CAPTURE`, `accept="image/*"`), preservação de rascunhos em `2 · Medir` e `1 · Escopo` ao alternar tema/anexar foto, ciclo consistente dos 4 temas, isolamento de fotos cotadas por projeto no PDF A4, restauração de foco em `.review-design-input`/`#report-preview-dialog`, safe-area S23 Ultra (`.measurement-photo-editor[open]`), acessibilidade/i18n `en-US` e sincronização da documentação viva.
+
+## [2.3.0] - 2026-12-07
+
+### Added
+- **Design System *Asbuildo — Breeze* 100% offline (`320px–1440px`, Web/PWA + Windows `.exe` + Android `.apk`):**
+  - Tipografia `Figtree` variável auto-hospedada, ícones SVG inline (`js/ui/icons.js`), 4 modos de aparência (`Escuro`, `Claro`, `Modo Sol AAA` e `Sistema`), tela cheia com safe-area S23 Ultra, cards `2×3` de objetivo em `1 · Escopo`, destaque de slot ativo e pílulas BLE em `2 · Medir`, cards comparativos mobile (`< 768px`) e modal de Preview A4 PDF (`#report-preview-dialog`) em `3 · Revisar`.
+
 ## [2.2.7] - 2026-12-07
 
 ### Security

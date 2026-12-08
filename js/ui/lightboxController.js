@@ -20,8 +20,9 @@ let lightboxIndex = 0;
 let openerElement = null;
 /** @type {((index: number, item: { src: string, caption: string, id?: string }) => void)|null} */
 let onAnnotate = null;
-/** @type {((index: number, item: { src: string, caption: string, id?: string }) => void)|null} */
+/** @type {((index: number, item: { src: string, caption: string, id?: string }) => unknown)|null} */
 let onRemove = null;
+let confirmBeforeRemove = true;
 /** @type {((blob: Blob, name: string) => Promise<any> | any)|null} */
 let onDownload = null;
 /** @type {((index: number, item: LightboxItem) => void)|null} */
@@ -115,7 +116,8 @@ function lightboxStep(delta) {
  * @param {HTMLElement|null} [opener]
  * @param {{
  *   onAnnotate?: (index: number, item: { src: string, caption: string, id?: string }) => void,
- *   onRemove?: (index: number, item: { src: string, caption: string, id?: string }) => void,
+ *   onRemove?: (index: number, item: { src: string, caption: string, id?: string }) => unknown,
+ *   confirmRemove?: boolean,
  *   onDownload?: (blob: Blob, name: string) => unknown,
  *   onIndexChange?: (index: number, item: LightboxItem) => void,
  * }} [opts]
@@ -133,6 +135,7 @@ export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {
   }
   onAnnotate = typeof opts?.onAnnotate === 'function' ? opts.onAnnotate : null;
   onRemove = typeof opts?.onRemove === 'function' ? opts.onRemove : null;
+  confirmBeforeRemove = opts?.confirmRemove !== false;
   onDownload = typeof opts?.onDownload === 'function' ? opts.onDownload : null;
   onIndexChange = typeof opts?.onIndexChange === 'function' ? opts.onIndexChange : null;
 
@@ -165,6 +168,7 @@ export function closePhotoLightbox() {
   lightboxIndex = 0;
   onAnnotate = null;
   onRemove = null;
+  confirmBeforeRemove = true;
   onDownload = null;
   onIndexChange = null;
   document.getElementById('photo-lightbox-bind-wrap')?.classList.add('hidden');
@@ -266,13 +270,23 @@ export function wirePhotoLightbox(root = document) {
     const idx = lightboxIndex;
     const item = lightboxItems[idx];
     if (!cb || !item) return;
-    const ok = await confirmDialog('Excluir esta foto? Não dá para desfazer.');
-    if (!ok) return;
-    closePhotoLightbox();
-    cb(idx, item);
+    if (confirmBeforeRemove) {
+      const ok = await confirmDialog('Excluir esta foto? Não dá para desfazer.');
+      if (!ok) return;
+      closePhotoLightbox();
+      cb(idx, item);
+    } else {
+      const removed = await Promise.resolve(cb(idx, item));
+      if (removed !== false) {
+        closePhotoLightbox();
+      }
+    }
   });
 
   keyHandler = (ev) => {
+    if (typeof root.querySelector === 'function' && root.querySelector('dialog[open]')) {
+      return;
+    }
     const box = root.getElementById('photo-lightbox');
     if (!box || box.hidden || box.classList.contains('hidden')) return;
 

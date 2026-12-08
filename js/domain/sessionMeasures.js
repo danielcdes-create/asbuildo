@@ -41,7 +41,7 @@ function nextMeasureStamp(prevUpdatedAt, session = null) {
  */
 
 import { sinkAssemblySummary } from './sinkAssembly.js';
-import { finalizeTriple, resolveSpreadToleranceMm } from './consensus.js';
+import { finalizeTriple, floorTenthMm, resolveSpreadToleranceMm } from './consensus.js';
 import { measureEvidenceIssues } from './measureAvailability.js';
 import { sampleModeForMeasureId } from './sampleStrategy.js';
 import { createProjectSettings } from './settings.js';
@@ -59,7 +59,7 @@ import {
   normalizePlaneKind,
   normalizePlumbDirection,
   normalizeReadingPosition,
-  invalidateFrozenDocument,
+  invalidateFrozenForMeasureId,
 } from './documentState.js';
 import { COUNTABLE_KINDS, parseCountableStep } from './profiles.js';
 import { applyFieldControls } from './openingControl.js';
@@ -167,7 +167,7 @@ export function normalizeAttachments(raw) {
     if (!a || typeof a !== 'object') continue;
     if (
       typeof a.measurementPhotoId === 'string' &&
-      /^[A-Za-z0-9._-]{1,160}$/.test(a.measurementPhotoId) &&
+      /^[A-Za-z0-9._:-]{1,160}$/.test(a.measurementPhotoId) &&
       !['__proto__', 'constructor', 'prototype'].includes(a.measurementPhotoId)
     ) {
       out.push({
@@ -405,7 +405,7 @@ export function setDesignMeasure(session, measureId, designMm) {
     updatedAt: nextMeasureStamp(prev.updatedAt, session),
   };
   if (entry.designMm === prev.designMm && entry.designFace === prev.designFace) return session;
-  return invalidateFrozenDocument(
+  return invalidateFrozenForMeasureId(
     {
       ...session,
       measures: {
@@ -413,6 +413,7 @@ export function setDesignMeasure(session, measureId, designMm) {
         [id]: entry,
       },
     },
+    id,
     'design_measure'
   );
 }
@@ -444,7 +445,7 @@ export function displayMeasureTitle(step, entry) {
 export function recordStepNote(session, stepId, notes) {
   const prev = session.measures[stepId] || emptyMeasureEntry(stepId);
   return applyFieldControls(
-    invalidateFrozenDocument(
+    invalidateFrozenForMeasureId(
       {
         ...session,
         measures: {
@@ -461,6 +462,7 @@ export function recordStepNote(session, stepId, notes) {
           },
         },
       },
+      stepId,
       'step_note'
     )
   );
@@ -520,7 +522,11 @@ export function addStepAttachment(session, stepId, photo) {
       [stepId]: measure,
     },
   };
-  return { session: invalidateFrozenDocument(next, 'step_attachment'), ok: true, attachment };
+  return {
+    session: invalidateFrozenForMeasureId(next, stepId, 'step_attachment'),
+    ok: true,
+    attachment,
+  };
 }
 
 /**
@@ -535,7 +541,7 @@ export function removeStepAttachment(session, stepId, attachmentId) {
   if (!prev) return session;
   const attachments = normalizeAttachments(prev.attachments).filter((a) => a.id !== attachmentId);
   if (attachments.length === normalizeAttachments(prev.attachments).length) return session;
-  return invalidateFrozenDocument(
+  return invalidateFrozenForMeasureId(
     {
       ...session,
       mediaTombstones: [
@@ -544,6 +550,7 @@ export function removeStepAttachment(session, stepId, attachmentId) {
       ],
       measures: { ...session.measures, [stepId]: { ...prev, id: stepId, attachments } },
     },
+    stepId,
     'step_attachment'
   );
 }
@@ -656,8 +663,9 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   const after = { ...entry, updatedAt: null };
   if (JSON.stringify(before) === JSON.stringify(after)) return session;
   return applyFieldControls(
-    invalidateFrozenDocument(
+    invalidateFrozenForMeasureId(
       { ...session, measures: { ...session.measures, [id]: entry } },
+      id,
       'measure_metadata'
     )
   );
@@ -666,11 +674,11 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
 function resolveStationMm(opts, prev) {
   if (opts && Object.prototype.hasOwnProperty.call(opts, 'stationMm')) {
     return typeof opts.stationMm === 'number' && Number.isFinite(opts.stationMm)
-      ? opts.stationMm
+      ? canonicalStoredMm(opts.stationMm)
       : null;
   }
   return typeof prev?.stationMm === 'number' && Number.isFinite(prev.stationMm)
-    ? prev.stationMm
+    ? canonicalStoredMm(prev.stationMm)
     : null;
 }
 
@@ -738,7 +746,7 @@ export function recordPointFunction(session, measureId, value, notes = '') {
   };
   return {
     ok: true,
-    session: applyFieldControls(invalidateFrozenDocument(withMeasure, 'reading')),
+    session: applyFieldControls(invalidateFrozenForMeasureId(withMeasure, id, 'reading')),
     entry,
   };
 }
@@ -820,7 +828,7 @@ export function recordTripleMeasure(
     // Arredondamento de exibição não altera o armazenado nem a validação (NT T13).
     canonicalMm = result.asBuiltMm;
     if (safePublished != null) {
-      safePublished = Math.min(safePublished, canonicalMm, result.minMm, p1, p2, p3);
+      safePublished = floorTenthMm(Math.min(safePublished, canonicalMm, result.minMm, p1, p2, p3));
     }
   }
   result.asBuiltMm = canonicalMm;
@@ -927,7 +935,7 @@ export function recordTripleMeasure(
     surveyedAt: session.surveyedAt || new Date().toISOString(),
   };
   return {
-    session: applyFieldControls(invalidateFrozenDocument(withMeasure, 'reading')),
+    session: applyFieldControls(invalidateFrozenForMeasureId(withMeasure, id, 'reading')),
     result,
     warnings,
   };
@@ -997,8 +1005,9 @@ export function acceptSpreadMeasure(session, measureId, exception = {}) {
   return {
     ok: true,
     session: applyFieldControls(
-      invalidateFrozenDocument(
+      invalidateFrozenForMeasureId(
         { ...session, measures: { ...session.measures, [id]: entry } },
+        id,
         'spread_exception'
       )
     ),
@@ -1062,11 +1071,12 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     updatedAt: nextMeasureStamp(prev?.updatedAt, session),
   };
   return applyFieldControls(
-    invalidateFrozenDocument(
+    invalidateFrozenForMeasureId(
       {
         ...session,
         measures: { ...session.measures, [id]: entry },
       },
+      id,
       'measure_absent'
     )
   );
@@ -1118,8 +1128,9 @@ export function markMeasureUnmeasured(session, measureId, reason, evidenceRef = 
   return {
     ok: true,
     session: applyFieldControls(
-      invalidateFrozenDocument(
+      invalidateFrozenForMeasureId(
         { ...session, measures: { ...session.measures, [id]: entry } },
+        id,
         'measure_unmeasured'
       )
     ),
@@ -1181,7 +1192,7 @@ export function clearMeasureAbsent(session, measureId) {
   const rest = { ...session.measures, [id]: entry };
   if (measureId !== id) delete rest[measureId];
   return applyFieldControls(
-    invalidateFrozenDocument({ ...session, measures: rest }, 'measure_clear')
+    invalidateFrozenForMeasureId({ ...session, measures: rest }, id, 'measure_clear')
   );
 }
 
@@ -1250,7 +1261,7 @@ export function discardMeasureReadings(session, measureId, opts = {}) {
   const rest = { ...session.measures, [id]: entry };
   if (measureId !== id) delete rest[measureId];
   return applyFieldControls(
-    invalidateFrozenDocument({ ...session, measures: rest }, 'measure_discard')
+    invalidateFrozenForMeasureId({ ...session, measures: rest }, id, 'measure_discard')
   );
 }
 
@@ -1528,7 +1539,7 @@ export function normalizeCanonicalMeasureFields(entry) {
     const caps = [next.minMm, next.asBuiltMm, next.reading1, next.reading2, next.reading3].filter(
       (v) => typeof v === 'number' && Number.isFinite(v)
     );
-    if (caps.length) next.safeMm = Math.min(Number(next.safeMm), ...caps);
+    if (caps.length) next.safeMm = floorTenthMm(Math.min(Number(next.safeMm), ...caps));
     else if (next.asBuiltMm == null) next.safeMm = null;
   }
   return next;

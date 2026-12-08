@@ -547,11 +547,28 @@ export function renderHierarchyEmptyStateHtml(kind, loc, escapeHtml) {
       <div class="library-empty-art" aria-hidden="true">
         <img src="assets/ui/empty-home.svg" alt="" width="280" height="160" decoding="async" />
       </div>
-      <p class="library-empty-title">Comece pela obra</p>
-      <ol class="library-empty-steps" aria-label="Passos para começar">
-        <li><span class="library-empty-step-n">1</span> Crie a obra</li>
-        <li><span class="library-empty-step-n">2</span> Adicione o primeiro cômodo</li>
-        <li><span class="library-empty-step-n">3</span> Abra a coleta e meça</li>
+      <p class="library-empty-title">
+        ${escapeHtml(uiText('Comece pela obra', 'Start with the property', loc))}
+      </p>
+      <ol
+        class="library-empty-steps"
+        aria-label="${escapeHtml(uiText('Passos para começar', 'Getting started steps', loc))}"
+      >
+        <li>
+          <span class="library-empty-step-n">1</span> ${escapeHtml(
+            uiText('Crie a obra', 'Create the property', loc)
+          )}
+        </li>
+        <li>
+          <span class="library-empty-step-n">2</span> ${escapeHtml(
+            uiText('Adicione o primeiro cômodo', 'Add the first room', loc)
+          )}
+        </li>
+        <li>
+          <span class="library-empty-step-n">3</span> ${escapeHtml(
+            uiText('Abra a coleta e meça', 'Open the survey and measure', loc)
+          )}
+        </li>
       </ol>
     </div>`;
   }

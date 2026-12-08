@@ -55,14 +55,80 @@ export function applyDeletedMedia(session, deletedMedia) {
   }
   const clearLegacy = removed.some((r) => r.kind === 'legacyWide');
   let nextPhotoAssets = session.measurementPhotoAssets;
-  if (
-    removedAssets.size > 0 &&
-    session.measurementPhotoAssets &&
-    typeof session.measurementPhotoAssets === 'object'
-  ) {
-    nextPhotoAssets = Object.fromEntries(
-      Object.entries(session.measurementPhotoAssets).filter(([aid]) => !removedAssets.has(aid))
-    );
+  let nextPhotos = session.measurementPhotos;
+  let nextDimensions = session.photoDimensions;
+  let nextPhotoConflicts = session.photoDimensionConflicts;
+  if (removedAssets.size > 0) {
+    if (session.measurementPhotoAssets && typeof session.measurementPhotoAssets === 'object') {
+      nextPhotoAssets = Object.fromEntries(
+        Object.entries(session.measurementPhotoAssets).filter(([aid]) => !removedAssets.has(aid))
+      );
+    }
+    const purgedPhotoIds = new Set();
+    if (session.measurementPhotos && typeof session.measurementPhotos === 'object') {
+      /** @type {Record<string, any>} */
+      const updatedPhotos = {};
+      for (const [pid, ph] of Object.entries(session.measurementPhotos)) {
+        if (!ph || typeof ph !== 'object') continue;
+        if (ph.originalAssetId && removedAssets.has(ph.originalAssetId)) {
+          purgedPhotoIds.add(pid);
+          continue;
+        }
+        if (Array.isArray(ph.baseIds) && ph.baseIds.some((bid) => removedAssets.has(bid))) {
+          const strippedIds = ph.baseIds.filter((bid) => removedAssets.has(bid));
+          const keptBases = ph.baseIds.filter((bid) => !removedAssets.has(bid));
+          const nextRemovedBases = [
+            ...new Set([...(ph.removedBaseIds || []), ...strippedIds]),
+          ].sort();
+          updatedPhotos[pid] = {
+            ...ph,
+            baseIds: keptBases,
+            removedBaseIds: nextRemovedBases,
+            activeBaseId: keptBases.includes(ph.activeBaseId)
+              ? ph.activeBaseId
+              : ph.originalAssetId,
+          };
+        } else {
+          updatedPhotos[pid] = ph;
+        }
+      }
+      nextPhotos = updatedPhotos;
+    }
+    const purgedDimIds = new Set();
+    if (session.photoDimensions && typeof session.photoDimensions === 'object') {
+      /** @type {Record<string, any>} */
+      const updatedDims = {};
+      for (const [did, dim] of Object.entries(session.photoDimensions)) {
+        if (!dim || typeof dim !== 'object') continue;
+        if (purgedPhotoIds.has(dim.photoId)) {
+          purgedDimIds.add(did);
+          continue;
+        }
+        if (dim.placementsByBaseId && typeof dim.placementsByBaseId === 'object') {
+          const filteredPlacements = Object.fromEntries(
+            Object.entries(dim.placementsByBaseId).filter(([bid]) => !removedAssets.has(bid))
+          );
+          updatedDims[did] =
+            Object.keys(filteredPlacements).length !== Object.keys(dim.placementsByBaseId).length
+              ? { ...dim, placementsByBaseId: filteredPlacements }
+              : dim;
+        } else {
+          updatedDims[did] = dim;
+        }
+      }
+      nextDimensions = updatedDims;
+    }
+    if (
+      (purgedPhotoIds.size > 0 || purgedDimIds.size > 0) &&
+      session.photoDimensionConflicts &&
+      typeof session.photoDimensionConflicts === 'object'
+    ) {
+      nextPhotoConflicts = Object.fromEntries(
+        Object.entries(session.photoDimensionConflicts).filter(
+          ([, c]) => !purgedPhotoIds.has(c?.entityId) && !purgedDimIds.has(c?.entityId)
+        )
+      );
+    }
   }
   return {
     ...session,
@@ -74,6 +140,11 @@ export function applyDeletedMedia(session, deletedMedia) {
     measures,
     ...(nextPhotoAssets !== session.measurementPhotoAssets
       ? { measurementPhotoAssets: nextPhotoAssets }
+      : {}),
+    ...(nextPhotos !== session.measurementPhotos ? { measurementPhotos: nextPhotos } : {}),
+    ...(nextDimensions !== session.photoDimensions ? { photoDimensions: nextDimensions } : {}),
+    ...(nextPhotoConflicts !== session.photoDimensionConflicts
+      ? { photoDimensionConflicts: nextPhotoConflicts }
       : {}),
     ...(clearLegacy || list.length !== widePhotos.length
       ? {

@@ -203,7 +203,8 @@ export function geometricRoleForMeasureId(measureId) {
     /baseboard_.*(?:depth|thickness|projection)/.test(id) ||
     /_baseboard_depth$/.test(id) ||
     /obstacle_.*(?:width|height|depth|projection)/.test(id) ||
-    /electrical_(?:\d+_)?plate(?:_height|_depth|_projection)?$/.test(id) ||
+    /electrical_(?:\d+_)?plate(?:_width|_height|_depth|_projection)?$/.test(id) ||
+    /(?:outlet|switch)_\d+_plate_(?:width|height|depth)$/.test(id) ||
     /pipe_pt_\d+_(?:width|depth|diameter)$/.test(id) ||
     /(?:pipe|trap|bowl|support)_(?:width|depth|diameter)$/.test(id) ||
     /pillar_.*(?:width|depth)/.test(id) ||
@@ -211,13 +212,19 @@ export function geometricRoleForMeasureId(measureId) {
     /ceiling_drop/.test(id)
   )
     return 'obstacle_extent';
+  if (
+    /pro_ceiling_panel_\d+_(?:length|width|height)$/.test(id) ||
+    /(?:^|::|_)stone_underside(?:_\d+)?$/.test(id) ||
+    /basin_.*_(?:inner|cutout)_/.test(id) ||
+    /^ceiling_(?:center|corner|wall_mid|height)/.test(id)
+  )
+    return 'clearance';
   // Corpo, projeção, largura externa e espessura de arremate: o extremo
-  // conservador é o máximo. O vão do fogão e o comprimento/altura do
+  // conservador é o máximo. O vão do fogão/lavadora e o comprimento/altura do
   // guarda-corpo continuam no teste de vão, mais abaixo.
   if (
     /hood_\d+_(?:width|depth)$/.test(id) ||
     /fridge_\d+_(?:width|depth|height)$/.test(id) ||
-    /washer_\d+_(?:width|depth|height)$/.test(id) ||
     /panel_\d+_(?:width|height|depth)$/.test(id) ||
     /pro_electrical_panel_\d+_(?:width|height|depth)$/.test(id) ||
     /pro_(?:outlet|switch|water_point|gas_point|drain_point|drain|gas_valve|water_valve|water_tap|other)_\d+_(?:width|height|depth|diameter)$/.test(
@@ -389,10 +396,21 @@ export function effectiveSafeMm(entry, measureId) {
   if (
     !entry ||
     entry.notApplicable ||
+    entry.measureLater ||
     entry.status === 'absent' ||
     entry.status === 'unmeasured' ||
+    entry.status === 'later' ||
+    (Array.isArray(entry.evidenceIssues) && entry.evidenceIssues.length > 0) ||
     entry.safeMm == null ||
     !Number.isFinite(Number(entry.safeMm))
+  ) {
+    return null;
+  }
+  if (
+    (entry.needsRecollect || entry.status === 'recollect') &&
+    ![entry.reading1, entry.reading2, entry.reading3].every(
+      (v) => typeof v === 'number' && Number.isFinite(v)
+    )
   ) {
     return null;
   }
@@ -400,7 +418,9 @@ export function effectiveSafeMm(entry, measureId) {
   const role =
     entry.geometricRole && GEOMETRIC_ROLES.includes(entry.geometricRole)
       ? entry.geometricRole
-      : geometricRoleForMeasureId(id);
+      : /washer_\d+_(?:width|depth|height)$/.test(id) && entry.face === 'ext'
+        ? 'obstacle_extent'
+        : geometricRoleForMeasureId(id);
   if (role === 'qualitative') return null;
   const cons = conservativeReferenceMm(entry, role);
   if (cons.kind === 'max_observed' || cons.kind === 'max_magnitude') {
@@ -1415,8 +1435,9 @@ function isOptionalNonBlockingRule(r) {
  * Estados independentes (R11 / T01 / T18 / NT-ASB-ENG-2026-12-01 RN-02).
  * @param {object} session
  * @param {ReturnType<typeof collectRuleResults>} [rules]
+ * @param {object} [rawSession]
  */
-export function evaluateProcessStates(session, rules) {
+export function evaluateProcessStates(session, rules, rawSession = session) {
   const evaluated = rules || collectRuleResults(session);
   const mandatoryFails = evaluated.filter(
     (r) => r.status === 'fail' && !isOptionalNonBlockingRule(r)
@@ -1439,9 +1460,18 @@ export function evaluateProcessStates(session, rules) {
     blocking.length === 0 &&
     mandatoryFails.length === 0 &&
     mandatoryInsuff.length === 0;
+  const fabContentSig = rawSession?.fabricationApproval?.contentSignature;
+  const hasFabSigMismatch = Boolean(
+    typeof fabContentSig === 'string' &&
+    fabContentSig.length > 0 &&
+    fabContentSig !== computeFabricationContentSignature(rawSession)
+  );
   const hasActiveFabricationApproval = Boolean(
     canApprove &&
     session?.fabricationApproval &&
+    typeof fabContentSig === 'string' &&
+    fabContentSig.length > 0 &&
+    !hasFabSigMismatch &&
     session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
     session?.technicalReviewStatus === 'approved_for_declared_purpose'
   );
@@ -1464,11 +1494,16 @@ export function evaluateProcessStates(session, rules) {
     typeof session?.technicalReviewPurpose === 'string' ? session.technicalReviewPurpose : null;
   /** @type {TechnicalReviewState} */
   let technicalReview = 'not_done';
-  if (session?.technicalReviewStatus === 'approved_for_declared_purpose' && !blocking.length)
+  if (
+    session?.technicalReviewStatus === 'approved_for_declared_purpose' &&
+    !blocking.length &&
+    !hasFabSigMismatch
+  )
     technicalReview = 'approved_for_declared_purpose';
   else if (
     session?.technicalReviewStatus === 'reviewed_with_restrictions' ||
-    (session?.technicalReviewStatus === 'approved_for_declared_purpose' && blocking.length)
+    (session?.technicalReviewStatus === 'approved_for_declared_purpose' &&
+      (blocking.length > 0 || hasFabSigMismatch))
   )
     technicalReview = 'reviewed_with_restrictions';
   const surveyType = session?.surveyType || '';
@@ -2600,7 +2635,7 @@ export function evaluateSession(session) {
   const rawSession = session;
   session = applyFieldControls(withPublicationMeasures(session));
   const rules = collectRuleResults(session);
-  const process = evaluateProcessStates(session, rules);
+  const process = evaluateProcessStates(session, rules, rawSession);
   const quantities = reportedQuantities(session);
   const derivation = projectDerivationStatus(session);
   const sections = existingSemanticSections(session);
@@ -2666,10 +2701,11 @@ export function evaluateSession(session) {
     rawSession?.workCondition?.floor === 'subfloor' ||
     activeProjForSignoff?.ceiling === 'planned'
   );
-  const signatureIntact =
-    !rawSession?.fabricationApproval?.contentSignature ||
-    rawSession.fabricationApproval.contentSignature ===
-      computeFabricationContentSignature(rawSession);
+  const fabSig = rawSession?.fabricationApproval?.contentSignature;
+  const hasFabSig = typeof fabSig === 'string' && fabSig.length > 0;
+  const currentContentSig = rawSession ? computeFabricationContentSignature(rawSession) : '';
+  const signatureIntact = hasFabSig && fabSig === currentContentSig;
+  const hasFabSignatureTamper = Boolean(hasFabSig && fabSig !== currentContentSig);
   const hasValidFabricationSignoff = Boolean(
     rawSession?.fabricationApproval &&
     rawSession.fabricationApproval.surveyRevision === (rawSession?.surveyRevision || 1) &&
@@ -2684,6 +2720,9 @@ export function evaluateSession(session) {
     rawSession?.technicalReviewPurpose === 'fabrication'
   );
   process.fabricationReady = hasValidFabricationSignoff;
+  if (hasFabSignatureTamper) {
+    process.technicallyVerified = false;
+  }
   const isPendingSignatureOnly =
     pendencies.length === 0 &&
     process.blockingPendencies.length === 0 &&
@@ -2692,7 +2731,9 @@ export function evaluateSession(session) {
     !hasValidFabricationSignoff &&
     process.technicalReview !== 'approved_for_declared_purpose';
   const isVerifiedForDeclaredPurpose =
-    process.canApprove === true && process.technicalReview === 'approved_for_declared_purpose';
+    !hasFabSignatureTamper &&
+    process.canApprove === true &&
+    process.technicalReview === 'approved_for_declared_purpose';
   const publicationLabels = [];
   if (hasValidFabricationSignoff && pendencies.length === 0) {
     publicationLabels.push('revisão técnica aprovada', 'aprovada para fabricação');
@@ -2726,7 +2767,7 @@ export function evaluateSession(session) {
     publication: {
       allowed: true,
       labels: publicationLabels,
-      verified: process.canApprove && process.technicalReview === 'approved_for_declared_purpose',
+      verified: isVerifiedForDeclaredPurpose,
       fabricationReady: hasValidFabricationSignoff,
       withPendencies: pendencies.length > 0,
     },

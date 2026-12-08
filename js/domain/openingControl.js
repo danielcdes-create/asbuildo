@@ -9,6 +9,7 @@ import { roundDegrees } from './slope.js';
 import { projectMeasureId } from './surveyProjects.js';
 import { WALL_TECHNICAL_TYPES } from './wallPosition.js';
 import { publishableMeasure } from './measureAvailability.js';
+import { invalidateFrozenDocument } from './documentState.js';
 
 /**
  * @typedef {object} ReferenceGrid
@@ -536,9 +537,12 @@ export function normalizeReferenceGrids(raw) {
 
 /**
  * @param {import('./session.js').Session} session
+/**
+ * @param {import('./session.js').Session} session
  * @param {{ id?: string, projectId?: string|null, subject?: string, distancesMm: Array<number|null|undefined> }} input
+ * @param {{ preserveFrozen?: boolean }} [opts]
  */
-export function recordReferenceGrid(session, input) {
+export function recordReferenceGrid(session, input, opts = {}) {
   const published = flatnessFromDistances(input.distancesMm);
   if (!published) return { ok: false, session, reason: 'sem_distancias', grid: null, plane: null };
   const id = input.id && input.id.trim() ? input.id.trim() : `grid_${Date.now()}`;
@@ -562,9 +566,21 @@ export function recordReferenceGrid(session, input) {
     fitted,
     referenceGrids
   );
+  const changed =
+    JSON.stringify(referenceGrids) !== JSON.stringify(session.referenceGrids || []) ||
+    JSON.stringify(referencePlanes) !== JSON.stringify(session.referencePlanes || []);
+  const withGrids = { ...session, referenceGrids, referencePlanes };
+  const nextSession =
+    opts.preserveFrozen === true || !changed
+      ? withGrids
+      : invalidateFrozenDocument(
+          withGrids,
+          'reference_grid',
+          grid.projectId ? { projectId: grid.projectId } : { invalidateAllProjects: true }
+        );
   return {
     ok: true,
-    session: { ...session, referenceGrids, referencePlanes },
+    session: nextSession,
     grid: referenceGrids.at(-1),
     plane: referencePlanes.find((row) => row.gridId === id) || null,
   };
@@ -627,8 +643,9 @@ export function normalizePipeRuns(raw) {
 /**
  * @param {import('./session.js').Session} session
  * @param {{ id?: string, projectId?: string|null, points: object[] }} input
+ * @param {{ preserveFrozen?: boolean }} [opts]
  */
-export function recordPipeRun(session, input) {
+export function recordPipeRun(session, input, opts = {}) {
   const id = input.id && input.id.trim() ? input.id.trim() : `pipe_${Date.now()}`;
   const pipeRuns = normalizePipeRuns([
     ...(session.pipeRuns || []).filter((row) => row.id !== id),
@@ -636,7 +653,17 @@ export function recordPipeRun(session, input) {
   ]);
   const run = pipeRuns.find((row) => row.id === id) || null;
   if (!run) return { ok: false, session, reason: 'trajetoria_curta', run: null };
-  return { ok: true, session: { ...session, pipeRuns }, run };
+  const changed = JSON.stringify(pipeRuns) !== JSON.stringify(session.pipeRuns || []);
+  const withRuns = { ...session, pipeRuns };
+  const nextSession =
+    opts.preserveFrozen === true || !changed
+      ? withRuns
+      : invalidateFrozenDocument(
+          withRuns,
+          'pipe_run',
+          run.projectId ? { projectId: run.projectId } : { invalidateAllProjects: true }
+        );
+  return { ok: true, session: nextSession, run };
 }
 
 /**
@@ -777,12 +804,16 @@ function applyFlatnessFromMeasures(session) {
       };
       continue;
     }
-    const recorded = recordReferenceGrid(next, {
-      id,
-      projectId: project.id,
-      subject: project.kind === 'wall' ? 'wall' : 'niche',
-      distancesMm: distances,
-    });
+    const recorded = recordReferenceGrid(
+      next,
+      {
+        id,
+        projectId: project.id,
+        subject: project.kind === 'wall' ? 'wall' : 'niche',
+        distancesMm: distances,
+      },
+      { preserveFrozen: true }
+    );
     if (recorded.ok && recorded.session) next = recorded.session;
   }
   return next;
@@ -833,7 +864,11 @@ function applyPipeRunsFromMeasures(session) {
       next = { ...next, pipeRuns: (next.pipeRuns || []).filter((row) => row.id !== id) };
       continue;
     }
-    const recorded = recordPipeRun(next, { id, projectId: project.id, points });
+    const recorded = recordPipeRun(
+      next,
+      { id, projectId: project.id, points },
+      { preserveFrozen: true }
+    );
     if (recorded.ok && recorded.session) next = recorded.session;
   }
   return next;

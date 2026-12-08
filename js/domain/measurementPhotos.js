@@ -264,7 +264,7 @@ export function normalizeMeasurementPhotoState(session) {
   const photoDimensionConflicts = {};
   for (const [key, c] of Object.entries(session.photoDimensionConflicts || {})) {
     photoContract(
-      /^[A-Za-z0-9._-]{1,600}$/.test(key) &&
+      /^[A-Za-z0-9._:-]{1,600}$/.test(key) &&
         !['__proto__', 'constructor', 'prototype'].includes(key) &&
         record(c) &&
         Array.isArray(c.variants) &&

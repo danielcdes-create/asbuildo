@@ -8,10 +8,10 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      HOST: "127.0.0.1"
-      PORT: "5173"
-      ASBUILDO_TAILSCALE_SERVE: "0"
-      RUST_LOG: "info"
+      HOST: "${HOST:-127.0.0.1}"
+      PORT: "${PORT:-5173}"
+      ASBUILDO_TAILSCALE_SERVE: "${ASBUILDO_TAILSCALE_SERVE:-0}"
+      RUST_LOG: "${RUST_LOG:-info}"
     env_file:
       - .env
     # Nota de permissões: o container executa como UID/GID 1000 (`asbuildo`).

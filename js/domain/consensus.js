@@ -100,6 +100,16 @@ export function roundMm(n) {
 }
 
 /**
+ * Quantiza mm conservadoramente (piso) na grade de 0,1 mm sem jamais arredondar para cima.
+ * @param {number} n
+ * @returns {number}
+ */
+export function floorTenthMm(n) {
+  const r = roundMm(n);
+  return r <= n + 1e-12 ? r : roundMm(r - 0.1);
+}
+
+/**
  * Detecta outlier claro: um extremo isolado e o par restante “colado”.
  * @param {number[]} sorted - 3 valores já ordenados
  * @param {number} outlierGapMm
@@ -166,11 +176,9 @@ export function computeTripleStats(a, b, c, opts = {}) {
   const usedMedianForOutlier = hasClearOutlier(sorted, outlierGapMm);
   // asBuilt na mesma grade de 0,1 mm (média ou mediana arredondada).
   const asBuiltMm = usedMedianForOutlier ? roundMm(medianMm) : meanMm;
-  // safe = mínimo observado, NUNCA arredondado para cima e NUNCA acima do as-built.
-  // roundMm(100.06) = 100.1 — isso inflaria o vão livre. roundMm no min só
-  // quando não sobe (1000.04 → 1000).
-  const roundedMin = roundMm(minMm);
-  const safeMm = Math.min(roundedMin <= minMm ? roundedMin : minMm, asBuiltMm);
+  // safe = mínimo observado na grade canônica de 0,1 mm, NUNCA arredondado para cima
+  // e NUNCA acima do as-built (ex.: 1000.26 -> 1000.2, satisfazendo multipleOf: 0.1).
+  const safeMm = Math.min(floorTenthMm(minMm), asBuiltMm);
 
   return {
     readingsMm,

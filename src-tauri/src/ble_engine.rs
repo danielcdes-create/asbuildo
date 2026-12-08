@@ -1,16 +1,16 @@
 use asbuildo_core::{
     session::now_rfc3339_millis_z,
     tuya_ble::{
-        build_pairing_payload, build_time1_payload, fragment_gatt, measure_reading_from_datapoints,
-        pack_datapoint, parse_datapoints, parse_device_info, summarize_laser_datapoints,
-        verified_d9_profile, D9CommandProfile, GattReassembler, TuyaBleCode, TuyaBleFrame,
-        TuyaBleSession, TuyaCredentials, TuyaDatapoint, TuyaDpType, TuyaDpValue,
-        LASER_UNIT_MM_ENUM, TUYA_BLE_GATT_MTU,
+        build_pairing_payload, build_time1_payload, build_time2_payload, fragment_gatt,
+        measure_reading_from_datapoints, pack_datapoint, parse_datapoints, parse_device_info,
+        summarize_laser_datapoints, verified_d9_profile, D9CommandProfile, GattReassembler,
+        TuyaBleCode, TuyaBleFrame, TuyaBleSession, TuyaCredentials, TuyaDatapoint, TuyaDpType,
+        TuyaDpValue, LASER_UNIT_MM_ENUM, TUYA_BLE_GATT_MTU,
     },
 };
 #[cfg(not(target_os = "windows"))]
 use base64::{engine::general_purpose::STANDARD as B64_STD, Engine as _};
-use chrono::{Local, Utc};
+use chrono::{Datelike, Local, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -165,6 +165,7 @@ struct ActiveConnection {
 pub struct NativeBleEngine {
     inner: Arc<Mutex<Option<ActiveConnection>>>,
     write_lock: Arc<Mutex<()>>,
+    connect_lock: Arc<Mutex<()>>,
 }
 
 impl Default for NativeBleEngine {
@@ -178,6 +179,7 @@ impl NativeBleEngine {
         Self {
             inner: Arc::new(Mutex::new(None)),
             write_lock: Arc::new(Mutex::new(())),
+            connect_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -265,6 +267,7 @@ impl NativeBleEngine {
         creds: TuyaCredentials,
         android_bridge_ready: bool,
     ) -> Result<BleDeviceStatePayload, String> {
+        let _connect_guard = self.connect_lock.lock().await;
         let creds = creds.normalize().ok_or_else(|| {
             "Credenciais Tuya BLE incompletas (uuid, localKey, deviceId).".to_string()
         })?;
@@ -298,6 +301,7 @@ impl NativeBleEngine {
             });
             let engine_disc = self.clone();
             let app_disc = app.clone();
+            let disc_epoch = epoch.clone();
             let winrt = WinRtBleConnection::connect_d9(
                 &creds.address,
                 move |bytes| {
@@ -306,8 +310,10 @@ impl NativeBleEngine {
                 move || {
                     let eng = engine_disc.clone();
                     let ah = app_disc.clone();
+                    let ep = disc_epoch.clone();
                     tauri::async_runtime::spawn(async move {
-                        eng.handle_transport_disconnected(&ah).await;
+                        eng.handle_transport_disconnected_for_epoch(&ah, Some(&ep))
+                            .await;
                     });
                 },
             )
@@ -569,9 +575,13 @@ impl NativeBleEngine {
                 }
                 let key = format!("{}:{}", frame.seq, frame.code);
                 let is_duplicate = conn.seen_frames.contains_key(&key);
-                conn.seen_frames.insert(key, frame.data.clone());
-                if conn.seen_frames.len() > 4096 {
+                if conn.seen_frames.len() >= 4096 {
                     conn.requires_reconnect = true;
+                } else {
+                    conn.seen_frames.insert(key, frame.data.clone());
+                    if conn.seen_frames.len() >= 4096 {
+                        conn.requires_reconnect = true;
+                    }
                 }
 
                 if !is_duplicate && conn.handshake_complete {
@@ -628,15 +638,23 @@ impl NativeBleEngine {
         }
 
         if let Some((req_seq, req_code)) = auto_time_ack {
-            let now_ms = Utc::now().timestamp_millis();
-            let offset_west_min = Local::now().offset().utc_minus_local() / 60;
-            let _ = self
-                .send_frame_raw(
-                    req_seq,
-                    req_code,
-                    build_time1_payload(now_ms, offset_west_min),
+            let now_local = Local::now();
+            let offset_west_min = now_local.offset().utc_minus_local() / 60;
+            let time_payload = if req_code == TuyaBleCode::Time2Req as u16 {
+                build_time2_payload(
+                    now_local.year(),
+                    now_local.month() as u8,
+                    now_local.day() as u8,
+                    now_local.hour() as u8,
+                    now_local.minute() as u8,
+                    now_local.second() as u8,
+                    now_local.weekday().number_from_monday() as u8,
+                    offset_west_min,
                 )
-                .await;
+            } else {
+                build_time1_payload(Utc::now().timestamp_millis(), offset_west_min)
+            };
+            let _ = self.send_frame_raw(req_seq, req_code, time_payload).await;
         }
 
         if let Some((dp_seq, dp_code)) = auto_dp_ack {
@@ -924,13 +942,22 @@ impl NativeBleEngine {
     }
 
     pub async fn disconnect(&self, app: &AppHandle) {
-        self.disconnect_with_sink(&BleEventSink::Tauri(app.clone()))
+        self.disconnect_with_sink(&BleEventSink::Tauri(app.clone()), None)
             .await;
     }
 
-    pub(crate) async fn disconnect_with_sink(&self, sink: &BleEventSink) {
+    pub(crate) async fn disconnect_with_sink(
+        &self,
+        sink: &BleEventSink,
+        expected_epoch: Option<&str>,
+    ) {
         let prev = {
             let mut guard = self.inner.lock().await;
+            if let Some(exp) = expected_epoch.filter(|s| !s.trim().is_empty()) {
+                if guard.as_ref().is_some_and(|c| c.epoch != exp) {
+                    return;
+                }
+            }
             guard.take()
         };
         if let Some(mut conn) = prev {
@@ -947,8 +974,13 @@ impl NativeBleEngine {
         }
     }
 
-    pub async fn handle_transport_disconnected(&self, app: &AppHandle) {
-        self.disconnect(app).await;
+    pub async fn handle_transport_disconnected_for_epoch(
+        &self,
+        app: &AppHandle,
+        expected_epoch: Option<&str>,
+    ) {
+        self.disconnect_with_sink(&BleEventSink::Tauri(app.clone()), expected_epoch)
+            .await;
     }
 }
 
@@ -1375,7 +1407,15 @@ mod tests {
                 sender: w_tx,
             });
         let _ = pending_req.await;
-        engine.disconnect_with_sink(&sink).await;
+        // ASB-2026-R2-18: Stale epoch disconnect must be ignored cleanly
+        engine
+            .disconnect_with_sink(&sink, Some("stale_epoch_00"))
+            .await;
+        assert!(engine.get_state().await.connected);
+
+        engine
+            .disconnect_with_sink(&sink, Some("epoch_test_01"))
+            .await;
         assert!(w_rx.await.unwrap().is_err());
         assert!(closed.load(Ordering::SeqCst));
         assert!(!engine.get_state().await.connected);

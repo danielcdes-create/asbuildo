@@ -339,6 +339,17 @@ export function createDomShell(ctx) {
     escapeHtml,
   });
 
+  store.subscribe((state, previous) => {
+    if (
+      state.wipeInProgress ||
+      (state.wipeEpoch || 0) !== (previous.wipeEpoch || 0) ||
+      state.session?.id !== previous.session?.id ||
+      state.sessionEpoch !== previous.sessionEpoch
+    ) {
+      toast.clear?.();
+    }
+  });
+
   api.fmt = (mm) => fmtSession(getSession(), mm);
   api.fmtArea = (m2) => fmtAreaSession(getSession(), m2);
   api.syncEnsure = () => {
@@ -839,15 +850,92 @@ export function createDomShell(ctx) {
         : `Tema: ${modeLabel}${sunOn ? ' (Modo sol)' : ''} — toque para alternar`;
       toggleBtn.setAttribute('aria-label', tip);
     }
+    const activeRadio = sunOn ? 'light' : mode;
     const themeOptionsHost = $('cfg-theme-mode');
     if (themeOptionsHost && typeof themeOptionsHost.querySelectorAll === 'function') {
       themeOptionsHost.querySelectorAll('[data-theme-option]').forEach((btn) => {
         const opt = /** @type {HTMLElement} */ (btn).dataset?.themeOption;
-        btn.setAttribute('aria-checked', opt === mode ? 'true' : 'false');
+        const checked = opt === activeRadio;
+        btn.setAttribute('aria-checked', checked ? 'true' : 'false');
+        btn.setAttribute('tabindex', checked ? '0' : '-1');
       });
     }
     const sun = /** @type {HTMLInputElement|null} */ ($('cfg-sun-mode'));
     if (sun) sun.checked = sunOn;
+  }
+
+  function captureUnsavedDomDrafts() {
+    /** @type {Array<{ id: string, value: string, checked: boolean, isCheckbox: boolean }>} */
+    const fields = [];
+    const draftIds = [
+      'r1',
+      'r2',
+      'r3',
+      'design-mm',
+      'measure-notes',
+      'custom-label',
+      'station-mm',
+      'unmeasured-reason',
+      'unmeasured-evidence',
+      'survey-project-kind',
+      'survey-project-new-name',
+      'zone-label',
+      'zone-notes',
+      'slope-L',
+      'slope-dir',
+      'review-table-search',
+      'signature-signer-name',
+    ];
+    for (const id of draftIds) {
+      const el = /** @type {HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|null} */ ($(id));
+      if (!el || typeof el.value !== 'string') continue;
+      const isCheckbox = 'type' in el && (el.type === 'checkbox' || el.type === 'radio');
+      fields.push({
+        id,
+        value: el.value,
+        checked: isCheckbox ? Boolean(/** @type {HTMLInputElement} */ (el).checked) : false,
+        isCheckbox,
+      });
+    }
+    const createDetails = /** @type {HTMLDetailsElement|null} */ ($('survey-project-create'));
+    const createOpen = createDetails ? Boolean(createDetails.open) : null;
+    const activeId = typeof document !== 'undefined' ? document.activeElement?.id || '' : '';
+    return { fields, createOpen, activeId };
+  }
+
+  function restoreUnsavedDomDrafts(snapshot) {
+    if (!snapshot) return;
+    let readingsTouched = false;
+    for (const item of snapshot.fields) {
+      const el = /** @type {HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|null} */ (
+        $(item.id)
+      );
+      if (!el) continue;
+      if (item.isCheckbox && 'checked' in el) {
+        /** @type {HTMLInputElement} */ (el).checked = item.checked;
+      } else if (typeof el.value === 'string' && el.value !== item.value) {
+        el.value = item.value;
+        if (item.id === 'r1' || item.id === 'r2' || item.id === 'r3' || item.id === 'design-mm') {
+          readingsTouched = true;
+        } else if (item.id === 'survey-project-kind') {
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    }
+    if (snapshot.createOpen !== null) {
+      const createDetails = /** @type {HTMLDetailsElement|null} */ ($('survey-project-create'));
+      if (createDetails) createDetails.open = snapshot.createOpen;
+    }
+    if (readingsTouched) {
+      api.updateLivePreviewFromForm?.();
+    }
+    if (
+      snapshot.activeId &&
+      snapshot.activeId !== 'btn-theme-toggle' &&
+      !snapshot.activeId.startsWith('cfg-')
+    ) {
+      $(snapshot.activeId)?.focus?.();
+    }
   }
 
   /**
@@ -855,6 +943,7 @@ export function createDomShell(ctx) {
    * @param {{ redraw?: boolean }} [opts]
    */
   function applyThemeAndSync(opts = {}) {
+    const draftSnapshot = opts.redraw ? captureUnsavedDomDrafts() : null;
     const resolved = applyDocumentTheme();
     syncThemeUi();
     syncNativeThemePreference(resolved.themeMode, resolved.sunMode);
@@ -862,6 +951,7 @@ export function createDomShell(ctx) {
       if (getSession().stage === 'intake') renderIntake();
       else if (getSession().stage === 'guided_measure') api.renderGuidePanel();
       else if (getSession().stage === 'review') api.renderReview();
+      restoreUnsavedDomDrafts(draftSnapshot);
     }
     return resolved;
   }
@@ -1473,6 +1563,11 @@ export function createDomShell(ctx) {
             api.renderLibraryPanel?.();
             if (!homeOpen) {
               if (getSession()?.stage === 'intake') renderIntake();
+              else if (
+                getSession()?.stage === 'guided_measure' &&
+                store.getState().guideListSubview === 'menu'
+              )
+                api.renderGuidePanel?.();
               else if (getSession()?.stage === 'review') api.renderReview?.();
             }
           }
@@ -1492,6 +1587,11 @@ export function createDomShell(ctx) {
             api.renderLibraryPanel?.();
             if (!homeOpen) {
               if (getSession()?.stage === 'intake') renderIntake();
+              else if (
+                getSession()?.stage === 'guided_measure' &&
+                store.getState().guideListSubview === 'menu'
+              )
+                api.renderGuidePanel?.();
               else if (getSession()?.stage === 'review') api.renderReview?.();
             }
           }
@@ -1934,20 +2034,50 @@ export function createDomShell(ctx) {
       document.body?.classList.toggle('expert-mode', on);
     });
     $('btn-theme-toggle')?.addEventListener('click', () => {
-      const next = nextThemeMode(getThemeMode());
+      const base = isSunModeEnabled() ? 'light' : getThemeMode();
+      const next = nextThemeMode(base);
       setThemeMode(next);
       applyThemeAndSync({ redraw: true });
     });
     const themeOptionsHost = $('cfg-theme-mode');
     if (themeOptionsHost && typeof themeOptionsHost.querySelectorAll === 'function') {
-      themeOptionsHost.querySelectorAll('[data-theme-option]').forEach((btn) => {
+      const themeBtns = /** @type {HTMLElement[]} */ ([
+        ...themeOptionsHost.querySelectorAll('[data-theme-option]'),
+      ]);
+      themeBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
-          const raw = /** @type {HTMLElement} */ (btn).dataset?.themeOption;
+          const raw = btn.dataset?.themeOption;
           if (raw === 'system' || raw === 'light' || raw === 'dark') {
             setThemeMode(raw);
             applyThemeAndSync({ redraw: true });
           }
         });
+      });
+      themeOptionsHost.addEventListener('keydown', (ev) => {
+        const key = /** @type {KeyboardEvent} */ (ev).key;
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) {
+          return;
+        }
+        ev.preventDefault();
+        const curIdx = Math.max(
+          0,
+          themeBtns.findIndex((b) => b.getAttribute('aria-checked') === 'true')
+        );
+        const nextIdx =
+          key === 'Home'
+            ? 0
+            : key === 'End'
+              ? themeBtns.length - 1
+              : key === 'ArrowRight' || key === 'ArrowDown'
+                ? (curIdx + 1) % themeBtns.length
+                : (curIdx - 1 + themeBtns.length) % themeBtns.length;
+        const target = themeBtns[nextIdx];
+        const raw = target?.dataset?.themeOption;
+        if (raw === 'system' || raw === 'light' || raw === 'dark') {
+          setThemeMode(raw);
+          applyThemeAndSync({ redraw: true });
+          target.focus();
+        }
       });
     }
     $('cfg-sun-mode')?.addEventListener('change', (ev) => {

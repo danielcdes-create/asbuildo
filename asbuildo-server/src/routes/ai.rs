@@ -87,11 +87,10 @@ fn enforce_ai_session_and_rate_limit(
             "Sessão local ausente ou expirada. Reabra o Asbuildo.",
         ));
     }
-    let current_tok = state.session_ring.current();
-    let subject = crate::security::rate_limit_subject_key_verified(
+    let subject = crate::security::rate_limit_subject_key_verified_with_ring(
         peer_ip,
         headers,
-        &current_tok,
+        &state.session_ring,
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     );

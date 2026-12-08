@@ -7,6 +7,7 @@
 import { computeSlope, formatSlopeReport } from './slope.js';
 import { createProjectSettings } from './settings.js';
 import { parseUserLinear } from './units.js';
+import { invalidateFrozenDocument } from './documentState.js';
 
 /**
  * Pontos de pé-direito já coletados (as-built aceito) para cálculo de inclinação.
@@ -87,13 +88,14 @@ export function addSlope(session, input) {
     point2Label: entry.point2Label,
     directionNote: entry.directionNote,
   });
+  const next = {
+    ...session,
+    slopes: [...(session.slopes || []), entry],
+    slopeRemovedIds: (session.slopeRemovedIds || []).filter((id) => id !== entry.id),
+  };
   return {
     ok: true,
-    session: {
-      ...session,
-      slopes: [...(session.slopes || []), entry],
-      slopeRemovedIds: (session.slopeRemovedIds || []).filter((id) => id !== entry.id),
-    },
+    session: invalidateFrozenDocument(next, 'slope_added', { projectId: 'whole' }),
     entry,
     report,
   };
@@ -107,14 +109,19 @@ export function addSlope(session, input) {
  */
 export function removeSlope(session, slopeId) {
   const cleanId = typeof slopeId === 'string' ? slopeId.trim() : '';
+  const prevSlopes = Array.isArray(session.slopes) ? session.slopes : [];
+  const nextSlopes = prevSlopes.filter((s) => s.id !== cleanId);
   const prevRemoved = Array.isArray(session.slopeRemovedIds)
     ? session.slopeRemovedIds.filter((id) => typeof id === 'string' && id)
     : [];
   const nextRemoved =
     cleanId && !prevRemoved.includes(cleanId) ? [...prevRemoved, cleanId] : prevRemoved;
-  return {
+  const next = {
     ...session,
-    slopes: (session.slopes || []).filter((s) => s.id !== cleanId),
+    slopes: nextSlopes,
     slopeRemovedIds: nextRemoved,
   };
+  return nextSlopes.length !== prevSlopes.length
+    ? invalidateFrozenDocument(next, 'slope_removed', { projectId: 'whole' })
+    : next;
 }

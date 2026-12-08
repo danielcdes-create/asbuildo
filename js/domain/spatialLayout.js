@@ -13,6 +13,12 @@ import {
   resolveMinMm,
   resolveMm,
 } from './proSequence.js';
+import { invalidateFrozenDocument } from './documentState.js';
+
+/** @param {import('./session.js').Session} next */
+function invalidateWholeLayout(next) {
+  return invalidateFrozenDocument(next, 'spatial_layout', { projectId: 'whole' });
+}
 
 /**
  * @typedef {object} SpatialSector
@@ -132,7 +138,7 @@ export function addSpatialSector(session, label = '') {
     defaultHeightMeasureId: `pro_sector_${order}_ceiling_height`,
   });
   return {
-    session: { ...session, spatialSectors: [...existing, sector] },
+    session: invalidateWholeLayout({ ...session, spatialSectors: [...existing, sector] }),
     sector,
   };
 }
@@ -145,12 +151,20 @@ export function addSpatialSector(session, label = '') {
  */
 export function assignWallSector(session, wallId, sectorId) {
   const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
-  return {
+  const normSec = optionalId(sectorId);
+  let changed = false;
+  const nextSeq = seq.map((it) => {
+    if (it && it.kind === 'wall' && it.id === wallId) {
+      if ((it.sectorId ?? null) !== normSec) changed = true;
+      return { ...it, sectorId: normSec };
+    }
+    return it;
+  });
+  if (!changed) return session;
+  return invalidateWholeLayout({
     ...session,
-    proSequence: seq.map((it) =>
-      it && it.kind === 'wall' && it.id === wallId ? { ...it, sectorId: optionalId(sectorId) } : it
-    ),
-  };
+    proSequence: nextSeq,
+  });
 }
 
 /**
@@ -216,9 +230,15 @@ function stripMeasureIds(session, ids) {
   const measures = Object.fromEntries(
     Object.entries(session.measures || {}).filter(([id]) => !stale.has(id))
   );
+  const measureConflicts = Object.fromEntries(
+    Object.entries(session.measureConflicts || {}).filter(
+      ([cid, conflict]) => !stale.has(conflict?.measureId || cid)
+    )
+  );
   return {
     ...session,
     measures,
+    ...(session.measureConflicts ? { measureConflicts } : {}),
     currentStepId:
       session.currentStepId != null && stale.has(session.currentStepId)
         ? null
@@ -279,12 +299,12 @@ export function addProWallSegment(session, wallId) {
   const order = existing.length + 1;
   const segment = createWallSegment({ wallOrder: wall.order, order });
   return {
-    session: {
+    session: invalidateWholeLayout({
       ...session,
       proSequence: seq.map((it) =>
         it && it.id === wallId ? { ...it, segments: [...existing, segment] } : it
       ),
-    },
+    }),
     segment,
   };
 }
@@ -346,7 +366,8 @@ export function toggleProWallSegmentDetail(session, wallId, segmentId, detail, e
       return { ...it, segments };
     }),
   };
-  return stale.length ? stripMeasureIds(next, stale) : next;
+  const cleaned = stale.length ? stripMeasureIds(next, stale) : next;
+  return seg ? invalidateWholeLayout(cleaned) : cleaned;
 }
 
 /**
@@ -373,7 +394,8 @@ export function removeProWallSegment(session, wallId, segmentId) {
       };
     }),
   };
-  return stripMeasureIds(next, stale);
+  const cleaned = stripMeasureIds(next, stale);
+  return seg ? invalidateWholeLayout(cleaned) : cleaned;
 }
 
 /**
@@ -465,7 +487,7 @@ export function addCeilingPanel(session, opts = {}) {
     planWidthMeasureId: `pro_ceiling_panel_${order}_width`,
   });
   return {
-    session: { ...session, ceilingPanels: [...existing, panel] },
+    session: invalidateWholeLayout({ ...session, ceilingPanels: [...existing, panel] }),
     panel,
   };
 }
@@ -497,7 +519,8 @@ export function toggleCeilingPanelDetail(session, panelId, detail, enabled) {
     return p;
   });
   const next = { ...session, ceilingPanels: panels };
-  return stale.length ? stripMeasureIds(next, stale) : next;
+  const cleaned = stale.length ? stripMeasureIds(next, stale) : next;
+  return current ? invalidateWholeLayout(cleaned) : cleaned;
 }
 
 /**
@@ -513,7 +536,8 @@ export function removeCeilingPanel(session, panelId) {
     ceilingPanels: panels.filter((p) => p.id !== panelId),
     ceilingPanelRemovedIds: [...new Set([...(session.ceilingPanelRemovedIds || []), panelId])],
   };
-  return panel ? stripMeasureIds(next, panelMeasureIds(panel)) : next;
+  const cleaned = panel ? stripMeasureIds(next, panelMeasureIds(panel)) : next;
+  return panel ? invalidateWholeLayout(cleaned) : cleaned;
 }
 
 /**
@@ -532,9 +556,11 @@ export function removeSpatialSector(session, sectorId) {
       it && it.kind === 'wall' && it.sectorId === sectorId ? { ...it, sectorId: null } : it
     ),
   };
-  return sector && sector.defaultHeightMeasureId
-    ? stripMeasureIds(next, [sector.defaultHeightMeasureId])
-    : next;
+  const cleaned =
+    sector && sector.defaultHeightMeasureId
+      ? stripMeasureIds(next, [sector.defaultHeightMeasureId])
+      : next;
+  return sector ? invalidateWholeLayout(cleaned) : cleaned;
 }
 
 /**
@@ -947,5 +973,6 @@ export function positionCeilingPanel(session, panelId, wallId) {
         : p
     ),
   };
-  return old.length ? stripMeasureIds(next, old) : next;
+  const cleaned = old.length ? stripMeasureIds(next, old) : next;
+  return invalidateWholeLayout(cleaned);
 }

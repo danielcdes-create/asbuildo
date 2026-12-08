@@ -10,7 +10,7 @@ import {
 import { mergeMeasureRevisions } from './measureConflicts.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import { hydrateSession } from './session.js';
-import { invalidateFrozenDocument } from './documentState.js';
+import { invalidateFrozenDocument, reconcileFrozenProjectsAfterMerge } from './documentState.js';
 import { measureIdsOfItem } from './proSequence.js';
 import { panelMeasureIds } from './spatialLayout.js';
 import { migrateWallFrontReferences } from './wallFrame.js';
@@ -189,9 +189,45 @@ export function reconcileSessionRevision(base, local, remote) {
       return out;
     });
   }
+  const GRANULAR_OBJECT_KEYS = new Set(['settings', 'datum', 'workCondition']);
   const candidateKeys = new Set([...Object.keys(base || {}), ...Object.keys(local || {})]);
   for (const key of candidateKeys) {
     if (PROTECTED_RECONCILE_KEYS.has(key)) continue;
+    if (
+      base &&
+      GRANULAR_OBJECT_KEYS.has(key) &&
+      base[key] &&
+      typeof base[key] === 'object' &&
+      !Array.isArray(base[key]) &&
+      local[key] &&
+      typeof local[key] === 'object' &&
+      !Array.isArray(local[key]) &&
+      remote[key] &&
+      typeof remote[key] === 'object' &&
+      !Array.isArray(remote[key])
+    ) {
+      const bObj = /** @type {Record<string, any>} */ (base[key]);
+      const lObj = /** @type {Record<string, any>} */ (local[key]);
+      const rObj = /** @type {Record<string, any>} */ (remote[key]);
+      const mObj = {
+        ...(merged[key] && typeof merged[key] === 'object' ? merged[key] : {}),
+      };
+      const subKeys = new Set([...Object.keys(bObj), ...Object.keys(lObj), ...Object.keys(rObj)]);
+      for (const sk of subKeys) {
+        if (['__proto__', 'constructor', 'prototype'].includes(sk)) continue;
+        const lChanged = stablePhotoJson(lObj[sk]) !== stablePhotoJson(bObj[sk]);
+        const rChanged = stablePhotoJson(rObj[sk]) !== stablePhotoJson(bObj[sk]);
+        if (lChanged && !rChanged) {
+          if (Object.prototype.hasOwnProperty.call(lObj, sk)) mObj[sk] = lObj[sk];
+          else delete mObj[sk];
+        } else if (!lChanged && rChanged) {
+          if (Object.prototype.hasOwnProperty.call(rObj, sk)) mObj[sk] = rObj[sk];
+          else delete mObj[sk];
+        }
+      }
+      merged[key] = mObj;
+      continue;
+    }
     if (
       base &&
       stablePhotoJson(local[key]) !== stablePhotoJson(base[key]) &&
@@ -245,7 +281,10 @@ export function reconcileSessionRevision(base, local, remote) {
       for (const [mid, mEntry] of Object.entries(s?.measures || {})) {
         if (mid.startsWith('target_')) {
           for (const remPid of removedProjSet) {
-            if (remPid !== 'whole' && mid.startsWith(`target_${remPid}::`)) {
+            if (
+              remPid !== 'whole' &&
+              (mid.startsWith(`target_${remPid}::`) || mid.startsWith(`target_${remPid}_`))
+            ) {
               removedMeasureIds.add(mid);
             }
           }
@@ -272,7 +311,7 @@ export function reconcileSessionRevision(base, local, remote) {
     inContext(local),
     inContext(remote)
   );
-  const reconciled = hydrateSession(
+  let reconciled = hydrateSession(
     /** @type {Partial<import('./session.js').Session>} */ (
       applyDeletedMedia(
         {
@@ -283,6 +322,11 @@ export function reconcileSessionRevision(base, local, remote) {
         [...(local.mediaTombstones || []), ...(remote.mediaTombstones || [])]
       )
     )
+  );
+  reconciled = reconcileFrozenProjectsAfterMerge(
+    reconciled,
+    [hydrateSession(local), hydrateSession(remote)],
+    'measure_merge'
   );
   const changed = [
     'measures',

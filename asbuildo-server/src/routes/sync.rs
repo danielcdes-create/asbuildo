@@ -275,6 +275,17 @@ pub async fn handle_sync_session_by_id(
 
     match method {
         Method::GET => {
+            let _permit = if include_photo {
+                Some(
+                    state
+                        .media_download_gate
+                        .acquire()
+                        .await
+                        .map_err(|_| AppError::service_unavailable("Servidor encerrando."))?,
+                )
+            } else {
+                None
+            };
             let mut env = store.get_session(&session_id, include_photo).await?;
             if let Some(obj) = env.as_object_mut() {
                 obj.insert("ok".into(), json!(true));

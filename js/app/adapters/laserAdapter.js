@@ -13,6 +13,7 @@ import {
   TuyaBleCode,
   buildPairingPayload,
   buildTime1Payload,
+  buildTime2Payload,
   createReassembler,
   createTuyaBleSession,
   fragmentGatt,
@@ -219,6 +220,14 @@ export function createTuyaBleLink(opts) {
         code: TuyaBleCode.TIME1_REQ,
         data: buildTime1Payload(date.getTime(), date.getTimezoneOffset()),
       });
+    } else if (frame.code === TuyaBleCode.TIME2_REQ && frame.responseTo === 0) {
+      const date = now();
+      await sendFrame({
+        seq: nextSeq(),
+        responseTo: frame.seq,
+        code: TuyaBleCode.TIME2_REQ,
+        data: buildTime2Payload(date, date.getTimezoneOffset()),
+      });
     }
     if (frame.code === TuyaBleCode.RECEIVE_DP && frame.responseTo === 0) {
       let points;
@@ -344,6 +353,7 @@ export function createTuyaBleLink(opts) {
       if (result !== 0 && result !== 2) {
         throw new Error(`Pareamento Tuya recusado (código ${result}).`);
       }
+      session.markPaired();
       try {
         await request(TuyaBleCode.DEVICE_STATUS, new Uint8Array(0), 5000);
       } catch {

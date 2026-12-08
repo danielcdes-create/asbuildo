@@ -4,7 +4,12 @@
  * “medir depois”, pendências de revisão — sem alterar finalizeTriple.
  */
 
-import { finalizeTriple, DEFAULT_TOLERANCE_MM, resolveSpreadToleranceMm } from './consensus.js';
+import {
+  finalizeTriple,
+  floorTenthMm,
+  DEFAULT_TOLERANCE_MM,
+  resolveSpreadToleranceMm,
+} from './consensus.js';
 import { SAMPLE_SPATIAL, sampleModeForMeasureId } from './sampleStrategy.js';
 import { parseUserLinear } from './units.js';
 import { createProjectSettings } from './settings.js';
@@ -17,7 +22,7 @@ import {
 } from './sessionMeasures.js';
 import { normalizeDesignMm, computeDesignDelta } from './designCompare.js';
 import { MEASURE_NOTES_MAX, clampSurveyText } from './textLimits.js';
-import { invalidateFrozenDocument } from './documentState.js';
+import { invalidateFrozenForMeasureId } from './documentState.js';
 import { applyFieldControls } from './openingControl.js';
 import { isAlwaysOptionalRefinementId } from './interventionChecklist.js';
 import { resolveCanonicalMeasurement } from './validationEngine.js';
@@ -267,11 +272,12 @@ export function markMeasureLater(session, measureId, notes = '') {
     updatedAt: new Date().toISOString(),
   };
   return applyFieldControls(
-    invalidateFrozenDocument(
+    invalidateFrozenForMeasureId(
       {
         ...session,
         measures: { ...session.measures, [id]: entry },
       },
+      id,
       'measure_later'
     )
   );
@@ -316,11 +322,15 @@ export function setMeasureInstrument(session, measureId, instrument) {
       attachments: [],
       updatedAt: new Date().toISOString(),
     };
-    return {
-      ...session,
-      lastInstrument: stickyInstrument,
-      measures: { ...session.measures, [id]: entry },
-    };
+    return invalidateFrozenForMeasureId(
+      {
+        ...session,
+        lastInstrument: stickyInstrument,
+        measures: { ...session.measures, [id]: entry },
+      },
+      id,
+      'measure_instrument'
+    );
   }
   const hasAllThreeReadings =
     typeof prev.reading1 === 'number' &&
@@ -382,7 +392,7 @@ export function setMeasureInstrument(session, measureId, instrument) {
           prev.reading3,
         ].filter((v) => typeof v === 'number' && Number.isFinite(v))
       );
-      safePublished = Math.min(...candidates);
+      safePublished = floorTenthMm(Math.min(...candidates));
     }
     consensusPatch = {
       minMm: result.minMm,
@@ -422,7 +432,7 @@ export function setMeasureInstrument(session, measureId, instrument) {
     delete updated.repeatRuleStatus;
   }
   return applyFieldControls(
-    invalidateFrozenDocument(
+    invalidateFrozenForMeasureId(
       {
         ...session,
         lastInstrument: stickyInstrument,
@@ -431,6 +441,7 @@ export function setMeasureInstrument(session, measureId, instrument) {
           [id]: updated,
         },
       },
+      id,
       'measure_instrument'
     )
   );

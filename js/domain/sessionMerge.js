@@ -29,11 +29,7 @@ import { mergeProjectState, unambiguousLegacyProjectMeasureId } from './surveyPr
 
 import { normalizeSurveyScope } from './profiles.js';
 import { hydrateSession } from './session.js';
-import {
-  capDocumentRevisions,
-  computeFabricationContentSignature,
-  invalidateFrozenDocument,
-} from './documentState.js';
+import { capDocumentRevisions, reconcileFrozenProjectsAfterMerge } from './documentState.js';
 import { mergeMeasurementPhotoState } from './photoDimensionMerge.js';
 import { mergePhotoOverlays } from './photoOverlay.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
@@ -746,28 +742,11 @@ export function mergeSessionBodies(base, other, opts = {}) {
       applyDeletedMedia(mergedRaw, mergedRaw.mediaTombstones) || mergedRaw
     )
   );
-  const wasFrozenResult =
-    hydrated.documentStatus === 'frozen' ||
-    Boolean(hydrated.frozenRevisionId) ||
-    Boolean(hydrated.fabricationApproval);
-  if (wasFrozenResult) {
-    const frozenSource =
-      base.documentStatus === 'frozen' || base.frozenRevisionId || base.fabricationApproval
-        ? base
-        : other;
-    const hasConflicts =
-      conflictIds.length > 0 || Object.keys(hydrated.measureConflicts || {}).length > 0;
-    const sigMismatch = Boolean(
-      hydrated.fabricationApproval?.contentSignature &&
-      hydrated.fabricationApproval.contentSignature !== computeFabricationContentSignature(hydrated)
-    );
-    const frozenDataDiverged =
-      computeFabricationContentSignature(hydrated) !==
-      computeFabricationContentSignature(hydrateSession(frozenSource));
-    if (hasConflicts || sigMismatch || frozenDataDiverged) {
-      hydrated = invalidateFrozenDocument(hydrated, 'session_merge');
-    }
-  }
+  hydrated = reconcileFrozenProjectsAfterMerge(
+    hydrated,
+    [hydrateSession(base), hydrateSession(other)],
+    'session_merge'
+  );
 
   return {
     session: hydrated,

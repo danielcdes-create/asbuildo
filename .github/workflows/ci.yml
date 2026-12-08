@@ -340,12 +340,14 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Cargo clippy (-D warnings)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: |
+          cargo metadata --format-version 1 --locked >/dev/null
+          cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Pre-compile & run Cargo workspace tests
         run: |
-          cargo test --workspace --no-run
-          cargo test --workspace
+          cargo test --workspace --locked --no-run
+          cargo test --workspace --locked
 
   rust-musl-build:
     name: Build Static Linux musl Binary & VPS Package
@@ -371,7 +373,7 @@ jobs:
 
       - name: Build static musl release binary & verify PWA precache parity
         run: |
-          cargo build --release -p asbuildo-server --target x86_64-unknown-linux-musl
+          cargo build --release -p asbuildo-server --target x86_64-unknown-linux-musl --locked
           EXPECTED_VER=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
           ACTUAL_VER=$(./target/x86_64-unknown-linux-musl/release/asbuildo-server --version)
           test "$ACTUAL_VER" = "asbuildo-server $EXPECTED_VER"
@@ -534,10 +536,13 @@ jobs:
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 
       - name: Cargo clippy (-D warnings, src-tauri)
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: |
+          $null = cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Cargo test (src-tauri)
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 
   android-kotlin:
     name: Android Kotlin Bridge Compile Check

@@ -54,6 +54,7 @@ import {
   reopenSurveyRevision,
   listInterferences,
 } from '../../domain/surveyDocument.js';
+import { activeSurveyProject, isFocusedProject } from '../../domain/surveyProjects.js';
 import { pushSessionSnapshot } from '../../domain/sessionHistory.js';
 import { createSignaturePad } from '../../ui/signaturePad.js';
 import { closePhotoOverlayEditors } from '../../ui/photoOverlayEditor.js';
@@ -107,6 +108,7 @@ export function createReviewUi(api) {
     collapseAllReviewSections($('panel-review'));
     resetPlanningZoneDraft();
     closePhotoOverlayEditors();
+    closeReportPreviewDialog({ restoreFocus: false });
     if (!sameRoomDiffProject) resetIllustratedReportState();
     reviewTableFilter = 'all';
     reviewTableQuery = '';
@@ -602,11 +604,19 @@ export function createReviewUi(api) {
    * cliente vazariam para o relatório de outro (achado da revisão adversarial
    * ao implementar esta função: nada limpava esse estado ao trocar de sessão).
    */
-  function closeReportPreviewDialog() {
+  /** @type {HTMLElement | null} */
+  let reportPreviewOpenerEl = null;
+
+  /**
+   * @param {{ restoreFocus?: boolean }} [opts]
+   */
+  function closeReportPreviewDialog(opts = {}) {
     if (typeof document === 'undefined') return;
     const existing = /** @type {HTMLDialogElement|null} */ (
       document.getElementById('report-preview-dialog')
     );
+    const opener = reportPreviewOpenerEl;
+    reportPreviewOpenerEl = null;
     if (!existing) return;
     try {
       if (existing.open && typeof existing.close === 'function') existing.close();
@@ -614,6 +624,13 @@ export function createReviewUi(api) {
       /* ignore */
     }
     existing.remove();
+    if (opts.restoreFocus !== false) {
+      const fallbackBtn = /** @type {HTMLElement|null} */ ($('btn-preview-report-pdf'));
+      const target = opener && opener.isConnected ? opener : fallbackBtn;
+      if (target && !(/** @type {any} */ (target).disabled)) {
+        target.focus?.({ preventScroll: true });
+      }
+    }
   }
 
   function resetIllustratedReportState() {
@@ -684,11 +701,13 @@ export function createReviewUi(api) {
         if (editId) {
           const prev = zones.find((z) => z.id === editId);
           if (prev) {
+            const nextKind =
+              typeof partialRec.kind === 'string' && partialRec.kind ? partialRec.kind : prev.kind;
             const updated = createPlanningZone({
               ...prev,
               ...partialRec,
               id: prev.id,
-              clearances: prev.clearances,
+              clearances: nextKind !== prev.kind ? undefined : prev.clearances,
               updatedAt: new Date().toISOString(),
             });
             const next = zones.map((z) => (z.id === prev.id ? updated : z));
@@ -760,10 +779,22 @@ export function createReviewUi(api) {
           api.banners?.showStorageError?.(saved.error);
           return;
         }
+        const originSessionId = sessionNow.id;
+        const originSessionEpoch = store.getState().sessionEpoch;
+        const originWipeEpoch = store.getState().wipeEpoch || 0;
         renderReview();
         api.toast?.showUndoToast?.({
           message: uiText('Zona de projeto removida.', 'Planning zone removed.', loc()),
           onUndo: () => {
+            const live = store.getState();
+            if (
+              live.wipeInProgress ||
+              (live.wipeEpoch || 0) !== originWipeEpoch ||
+              live.session?.id !== originSessionId ||
+              live.sessionEpoch !== originSessionEpoch
+            ) {
+              return;
+            }
             store.setState({ session: sessionNow });
             planningZoneDraft = prevDraft;
             api.persist();
@@ -804,9 +835,10 @@ export function createReviewUi(api) {
   /**
    * Monta o HTML completo do relatório ilustrado A4 a partir das opções atuais da tela.
    * @param {() => boolean} isStillValid
+   * @param {{ omitPrintToolbar?: boolean }} [buildOpts]
    * @returns {Promise<{ ok: true, html: string, session: import('../../domain/session.js').Session } | { ok: false, aborted?: boolean, error?: string }>}
    */
-  async function assembleIllustratedReportFromForm(isStillValid) {
+  async function assembleIllustratedReportFromForm(isStillValid, buildOpts = {}) {
     const session = api.syncEnsure();
     const ms = measureStepsForSession(session);
     const includePhoto =
@@ -825,18 +857,31 @@ export function createReviewUi(api) {
       const dataUrl = signaturePad.toDataUrl();
       if (dataUrl) signature = { dataUrl, signerName };
     }
+    const focused = isFocusedProject(session);
+    const activeProj = activeSurveyProject(session);
+    const targetPrefix = focused && activeProj ? `target_${activeProj.id}::` : '';
+    const legacyTargetPrefix = focused && activeProj ? `target_${activeProj.id}_` : '';
+    const matchesActiveProjectPhoto = (/** @type {any} */ p) => {
+      const stepRef = String(p?.ownerStepId || p?.measureId || '');
+      if (!stepRef) return true;
+      if (focused) {
+        return stepRef.startsWith(targetPrefix) || stepRef.startsWith(legacyTargetPrefix);
+      }
+      return !stepRef.startsWith('target_');
+    };
     const measurementCompositions = [];
     try {
       if (includePhoto) {
         const media = getDefaultMeasurementMediaAdapter();
         for (const p of Object.values(session.measurementPhotos || {})) {
-          if (p.deleted) continue;
+          if (p.deleted || !matchesActiveProjectPhoto(p)) continue;
           if (!isStillValid()) return { ok: false, aborted: true };
           const blob = await composeMeasurementPhoto(session, p.id, media);
           const compressed = await compressPhotoDataUrl(await blobToDataUrl(blob));
           if (!compressed.ok) throw new Error('Falha ao compor foto cotada.');
           measurementCompositions.push({
             id: p.id,
+            ownerStepId: p.ownerStepId || p.measureId || '',
             dataUrl: compressed.dataUrl,
             caption: p.caption || 'Cotas de campo; imagem sem escala.',
           });
@@ -856,6 +901,7 @@ export function createReviewUi(api) {
       includeCutList,
       includeInstallSheets,
       signature,
+      omitPrintToolbar: Boolean(buildOpts.omitPrintToolbar),
     });
     return { ok: true, html, session };
   }
@@ -865,6 +911,8 @@ export function createReviewUi(api) {
     if (reportPreviewBusy || typeof document === 'undefined' || !document.body) return;
     reportPreviewBusy = true;
     const previewBtn = /** @type {HTMLButtonElement|null} */ ($('btn-preview-report-pdf'));
+    const capturedOpener =
+      document.activeElement instanceof HTMLElement ? document.activeElement : previewBtn;
     if (previewBtn) {
       previewBtn.disabled = true;
       previewBtn.setAttribute('aria-busy', 'true');
@@ -872,11 +920,16 @@ export function createReviewUi(api) {
     try {
       const startSession = getSession();
       const originId = startSession.id;
+      const originProjId = startSession.activeProjectId || 'whole';
       const startWipe = store.getState().wipeEpoch || 0;
       const isStillValid = () =>
-        getSession().id === originId && (store.getState().wipeEpoch || 0) === startWipe;
+        getSession().id === originId &&
+        (getSession().activeProjectId || 'whole') === originProjId &&
+        (store.getState().wipeEpoch || 0) === startWipe;
       const msg = $('report-pdf-msg');
-      const built = await assembleIllustratedReportFromForm(isStillValid);
+      const built = await assembleIllustratedReportFromForm(isStillValid, {
+        omitPrintToolbar: true,
+      });
       if (!built.ok) {
         if (!built.aborted && built.error && msg && isStillValid()) {
           msg.className = 'alert error';
@@ -885,7 +938,12 @@ export function createReviewUi(api) {
         }
         return;
       }
-      closeReportPreviewDialog();
+      closeReportPreviewDialog({ restoreFocus: false });
+      reportPreviewOpenerEl = capturedOpener;
+      if (previewBtn) {
+        previewBtn.disabled = false;
+        previewBtn.removeAttribute('aria-busy');
+      }
       const rev = Number(built.session.surveyRevision) || 1;
       const dialog = document.createElement('dialog');
       dialog.id = 'report-preview-dialog';
@@ -960,7 +1018,14 @@ export function createReviewUi(api) {
         if (ev.target === dialog) closeReportPreviewDialog();
       });
       dialog.addEventListener('close', () => {
+        const opener = reportPreviewOpenerEl;
+        reportPreviewOpenerEl = null;
         dialog.remove();
+        const fallbackBtn = /** @type {HTMLElement|null} */ ($('btn-preview-report-pdf'));
+        const target = opener && opener.isConnected ? opener : fallbackBtn;
+        if (target && !(/** @type {any} */ (target).disabled)) {
+          target.focus?.({ preventScroll: true });
+        }
       });
       document.body.append(dialog);
       if (typeof dialog.showModal === 'function') {
@@ -1003,11 +1068,15 @@ export function createReviewUi(api) {
         }
       };
       const downloadHtmlFallback = async (reportHtml) => {
+        const standaloneHtml = String(reportHtml || '').replace(
+          /<button\b[^>]*\bno-print\b[^>]*>[\s\S]*?<\/button>\s*/i,
+          ''
+        );
         const safeRoom = String(session.roomName || session.id || 'levantamento')
           .replace(/[^\w\-]+/g, '_')
           .slice(0, 40);
         const fileName = `asbuildo-relatorio-${safeRoom}.html`;
-        const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8' });
+        const blob = new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' });
         if (nativeRuntime) {
           const exported = await tauriExportBlob(blob, fileName).catch(
             /** @returns {{ ok: boolean, cancelled?: boolean, error?: string }} */
@@ -1234,10 +1303,22 @@ export function createReviewUi(api) {
           api.banners?.showStorageError?.(saved.error);
           return;
         }
+        const originSessionId = prev.id;
+        const originSessionEpoch = store.getState().sessionEpoch;
+        const originWipeEpoch = store.getState().wipeEpoch || 0;
         renderReview();
         api.toast?.showUndoToast?.({
           message: uiText('Inclinação removida.', 'Slope removed.', loc()),
           onUndo: () => {
+            const live = store.getState();
+            if (
+              live.wipeInProgress ||
+              (live.wipeEpoch || 0) !== originWipeEpoch ||
+              live.session?.id !== originSessionId ||
+              live.sessionEpoch !== originSessionEpoch
+            ) {
+              return;
+            }
             store.setState({ session: prev });
             api.persist();
             renderReview();
@@ -1618,6 +1699,9 @@ export function createReviewUi(api) {
     const prev = getSession();
     const ack = acknowledgeReviewAlert(prev, stepId, measureStepsForSession(prev));
     if (!ack.ok) return;
+    const originSessionId = prev.id;
+    const originSessionEpoch = store.getState().sessionEpoch;
+    const originWipeEpoch = store.getState().wipeEpoch || 0;
     pushSessionSnapshot(prev);
     store.setState({ session: ack.session });
     api.persist();
@@ -1629,6 +1713,15 @@ export function createReviewUi(api) {
         prev.settings?.locale
       ),
       onUndo: () => {
+        const live = store.getState();
+        if (
+          live.wipeInProgress ||
+          (live.wipeEpoch || 0) !== originWipeEpoch ||
+          live.session?.id !== originSessionId ||
+          live.sessionEpoch !== originSessionEpoch
+        ) {
+          return;
+        }
         store.setState({ session: prev });
         api.persist();
         renderReview();
@@ -1639,6 +1732,9 @@ export function createReviewUi(api) {
   function discardAlertMeasure(stepId) {
     const prev = getSession();
     if (!prev.measures?.[stepId]) return;
+    const originSessionId = prev.id;
+    const originSessionEpoch = store.getState().sessionEpoch;
+    const originWipeEpoch = store.getState().wipeEpoch || 0;
     pushSessionSnapshot(prev);
     const nextSession = discardMeasureReadings(prev, stepId);
     store.setState({ session: nextSession });
@@ -1647,6 +1743,15 @@ export function createReviewUi(api) {
     api.toast?.showUndoToast?.({
       message: uiText('Leitura descartada.', 'Reading discarded.', prev.settings?.locale),
       onUndo: () => {
+        const live = store.getState();
+        if (
+          live.wipeInProgress ||
+          (live.wipeEpoch || 0) !== originWipeEpoch ||
+          live.session?.id !== originSessionId ||
+          live.sessionEpoch !== originSessionEpoch
+        ) {
+          return;
+        }
         store.setState({ session: prev });
         api.persist();
         renderReview();

@@ -222,20 +222,69 @@ pub fn apply_deleted_media(session: &Value, extra_deleted: &[DeletedMediaItem]) 
                 true
             });
         }
+        let mut purged_photo_ids: HashSet<String> = HashSet::new();
         if let Some(photos) = obj
             .get_mut("measurementPhotos")
             .and_then(Value::as_object_mut)
         {
-            for pval in photos.values_mut() {
+            photos.retain(|pid, pval| {
                 let Some(pobj) = pval.as_object_mut() else {
-                    continue;
+                    return true;
                 };
-                if pobj
+                let orig_id = pobj
                     .get("originalAssetId")
                     .and_then(Value::as_str)
-                    .is_some_and(|id| meas_orig_ids.contains(id))
-                {
-                    pobj.insert("deleted".into(), json!(true));
+                    .unwrap_or("")
+                    .to_string();
+                if !orig_id.is_empty() && meas_orig_ids.contains(orig_id.as_str()) {
+                    purged_photo_ids.insert(pid.clone());
+                    return false;
+                }
+                if let Some(base_arr) = pobj.get("baseIds").and_then(Value::as_array).cloned() {
+                    let removed_bases: Vec<String> = base_arr
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .filter(|bid| *bid != orig_id && meas_imag_ids.contains(*bid))
+                        .map(str::to_string)
+                        .collect();
+                    if !removed_bases.is_empty() {
+                        let kept_bases: Vec<Value> = base_arr
+                            .into_iter()
+                            .filter(|v| {
+                                v.as_str().is_none_or(|bid| {
+                                    bid == orig_id || !meas_imag_ids.contains(bid)
+                                })
+                            })
+                            .collect();
+                        let mut rem_set: Vec<String> = pobj
+                            .get("removedBaseIds")
+                            .and_then(Value::as_array)
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(Value::as_str)
+                                    .map(str::to_string)
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        for rb in removed_bases {
+                            if !rem_set.contains(&rb) {
+                                rem_set.push(rb);
+                            }
+                        }
+                        rem_set.sort();
+                        let active_still_kept = pobj
+                            .get("activeBaseId")
+                            .and_then(Value::as_str)
+                            .is_some_and(|ab| kept_bases.iter().any(|kb| kb.as_str() == Some(ab)));
+                        pobj.insert("baseIds".into(), Value::Array(kept_bases));
+                        pobj.insert(
+                            "removedBaseIds".into(),
+                            Value::Array(rem_set.into_iter().map(Value::String).collect()),
+                        );
+                        if !active_still_kept && !orig_id.is_empty() {
+                            pobj.insert("activeBaseId".into(), Value::String(orig_id));
+                        }
+                    }
                 }
                 if pobj
                     .get("imagineAssetId")
@@ -247,6 +296,47 @@ pub fn apply_deleted_media(session: &Value, extra_deleted: &[DeletedMediaItem]) 
                         pobj.insert("activeView".into(), json!("original"));
                     }
                 }
+                true
+            });
+        }
+        let mut purged_dim_ids: HashSet<String> = HashSet::new();
+        if let Some(dims) = obj
+            .get_mut("photoDimensions")
+            .and_then(Value::as_object_mut)
+        {
+            dims.retain(|did, dval| {
+                let Some(dobj) = dval.as_object_mut() else {
+                    return true;
+                };
+                if dobj
+                    .get("photoId")
+                    .and_then(Value::as_str)
+                    .is_some_and(|pid| purged_photo_ids.contains(pid))
+                {
+                    purged_dim_ids.insert(did.clone());
+                    return false;
+                }
+                if let Some(placements) = dobj
+                    .get_mut("placementsByBaseId")
+                    .and_then(Value::as_object_mut)
+                {
+                    placements.retain(|bid, _| !meas_imag_ids.contains(bid.as_str()));
+                }
+                true
+            });
+        }
+        if !purged_photo_ids.is_empty() || !purged_dim_ids.is_empty() {
+            if let Some(conflicts) = obj
+                .get_mut("photoDimensionConflicts")
+                .and_then(Value::as_object_mut)
+            {
+                conflicts.retain(|_, cval| {
+                    cval.get("entityId")
+                        .and_then(Value::as_str)
+                        .is_none_or(|eid| {
+                            !purged_photo_ids.contains(eid) && !purged_dim_ids.contains(eid)
+                        })
+                });
             }
         }
     }
@@ -582,7 +672,10 @@ fn is_measure_tombstoned_by_project(
 ) -> bool {
     if step_id.starts_with("target_") {
         for rem in removed_proj_ids {
-            if rem != "whole" && step_id.starts_with(&format!("target_{rem}::")) {
+            if rem != "whole"
+                && (step_id.starts_with(&format!("target_{rem}::"))
+                    || step_id.starts_with(&format!("target_{rem}_")))
+            {
                 return true;
             }
         }
@@ -1072,12 +1165,13 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
             mobj.remove("status");
         }
         let raw_status = mobj.get("status").and_then(Value::as_str).unwrap_or("");
+        let is_unmeasured_or_later = matches!(raw_status, "unmeasured" | "later");
         let needs_recollect = mobj
             .get("needsRecollect")
             .and_then(Value::as_bool)
             .unwrap_or(false)
             || raw_status == "recollect";
-        let is_uncollected_status = matches!(raw_status, "unmeasured" | "later") || needs_recollect;
+        let is_uncollected_status = is_unmeasured_or_later || needs_recollect;
         if na {
             mobj.insert("notApplicable".into(), json!(true));
             mobj.insert("status".into(), json!("absent"));
@@ -1111,8 +1205,32 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
             }
             mobj.insert("needsRecollect".into(), json!(false));
         } else if is_uncollected_status {
-            for clear_key in ["asBuiltMm", "safeMm", "finalMm", "adoptedValueMm"] {
+            for clear_key in ["asBuiltMm", "finalMm", "adoptedValueMm"] {
                 mobj.insert(clear_key.into(), Value::Null);
+            }
+            let has_all_readings = ["reading1", "reading2", "reading3"].iter().all(|rk| {
+                mobj.get(*rk)
+                    .and_then(Value::as_f64)
+                    .is_some_and(f64::is_finite)
+            });
+            let valid_min_mm = mobj
+                .get("minMm")
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite());
+            if needs_recollect
+                && !is_unmeasured_or_later
+                && has_all_readings
+                && valid_min_mm.is_some()
+            {
+                let min_mm = valid_min_mm.unwrap_or(0.0);
+                if is_signed_measure_id(&mkey) {
+                    let cur_safe = mobj.get("safeMm").and_then(Value::as_f64).unwrap_or(min_mm);
+                    mobj.insert("safeMm".into(), json!(round_tenth_mm(cur_safe)));
+                } else {
+                    mobj.insert("safeMm".into(), json!(floor_tenth_mm(min_mm)));
+                }
+            } else {
+                mobj.insert("safeMm".into(), Value::Null);
             }
         } else if let Some(as_built) = mobj.get("asBuiltMm").and_then(Value::as_f64) {
             if mobj.get("finalMm").is_none_or(Value::is_null) {
@@ -1125,9 +1243,9 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
                     .unwrap_or(as_built);
                 mobj.insert("safeMm".into(), json!(round_tenth_mm(cur_safe)));
             } else {
-                // ASB-2026-16: persisted `entry.safeMm` matches JS canonical `legacy_min_mm`
-                // (`Math.min(minMm, asBuiltMm)`), preventing 75 <-> 70 sync ping-pong; consumers
-                // requiring role-aware conservative values call `effective_safe_mm` / `effectiveSafeMm`.
+                // ASB-2026-16 & R2-04: persisted `entry.safeMm` matches JS canonical `floorTenthMm`
+                // (`floorTenthMm(Math.min(minMm, asBuiltMm))`), preventing sync ping-pong and
+                // preserving conservative 0.1 mm quantization (`multipleOf: 0.1`).
                 let min_mm = mobj
                     .get("minMm")
                     .and_then(Value::as_f64)
@@ -1137,7 +1255,7 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
                     Some(s) if !is_obstacle_extent_measure_id(&mkey) => s.min(min_mm).min(as_built),
                     _ => min_mm.min(as_built),
                 };
-                mobj.insert("safeMm".into(), json!(round_tenth_mm(capped)));
+                mobj.insert("safeMm".into(), json!(floor_tenth_mm(capped)));
             }
         }
 
@@ -1772,18 +1890,35 @@ pub fn effective_safe_mm(entry: &Map<String, Value>, id: &str) -> Option<f64> {
         .get("safeMm")
         .and_then(Value::as_f64)
         .unwrap_or(min_mm);
-    Some(round_tenth_mm(safe_mm.min(min_mm).min(as_built)))
+    Some(floor_tenth_mm(safe_mm.min(min_mm).min(as_built)))
+}
+
+fn floor_tenth_mm(v: f64) -> f64 {
+    let r = round_tenth_mm(v);
+    if r <= v + 1e-12 {
+        r
+    } else {
+        round_tenth_mm(r - 0.1)
+    }
 }
 
 fn is_signed_measure_id(id: &str) -> bool {
     let field = id.split("::").last().unwrap_or(id);
-    field == "plumb"
+    if field == "plumb"
         || field.ends_with("_plumb")
         || field.ends_with("_delta_x")
         || field.ends_with("_plumb_delta")
         || field.starts_with("flatness_")
         || field == "surface_regularity"
         || field == "support_level"
+        || id.starts_with("level_")
+    {
+        return true;
+    }
+    if id.contains("_sink_") && (id.ends_with("_x") || id.ends_with("_z")) {
+        return true;
+    }
+    false
 }
 
 fn is_obstacle_extent_measure_id(id: &str) -> bool {
@@ -1796,7 +1931,32 @@ fn is_obstacle_extent_measure_id(id: &str) -> bool {
                 "width" | "height" | "depth" | "projection"
             )
         || field.ends_with("_plate")
+        || field.ends_with("_plate_width")
         || field.ends_with("_plate_height")
+        || field.ends_with("_plate_depth")
+        || field.ends_with("_plate_projection")
+    {
+        return true;
+    }
+    if id.contains("_sink_")
+        && !id.contains("_inner_")
+        && !id.contains("_cutout_")
+        && (id.contains("_bracket_")
+            || id.contains("_siphon_")
+            || id.contains("_basin_")
+            || id.contains("_support_")
+            || id.contains("_shaft_")
+            || id.contains("_pipe_")
+            || id.contains("_trap_")
+            || id.contains("_bowl_"))
+        && (field.ends_with("_width")
+            || field.ends_with("_height")
+            || field.ends_with("_depth")
+            || field.ends_with("_diameter")
+            || field.ends_with("_arm_horizontal")
+            || field.ends_with("_arm_vertical")
+            || field.ends_with("_section_width")
+            || field.ends_with("_section_thickness"))
     {
         return true;
     }
@@ -1807,10 +1967,43 @@ fn is_obstacle_extent_measure_id(id: &str) -> bool {
         || field.starts_with("bracket_"))
         && (field.ends_with("_width")
             || field.ends_with("_depth")
+            || field.ends_with("_diameter")
             || field.ends_with("_arm_horizontal")
             || field.ends_with("_arm_vertical")
             || field.ends_with("_section_width")
             || field.ends_with("_section_thickness"))
+    {
+        return true;
+    }
+    if field.starts_with("beam_") && !field.ends_with("_to_wall") {
+        return true;
+    }
+    if field.starts_with("shaft_") && !field.ends_with("_to_corner") {
+        return matches!(
+            field.rsplit('_').next().unwrap_or(""),
+            "width" | "height" | "depth"
+        );
+    }
+    if field.starts_with("ac_unit_")
+        || field.starts_with("hood_")
+        || field.starts_with("fridge_")
+        || field.starts_with("panel_")
+    {
+        return matches!(
+            field.rsplit('_').next().unwrap_or(""),
+            "width" | "height" | "depth"
+        );
+    }
+    if field.starts_with("cornice_")
+        || field.starts_with("curtain_box_")
+        || field.ends_with("_sill_depth")
+        || field.ends_with("_frame_depth")
+        || field == "structural_frame_depth"
+        || field.ends_with("_thickness")
+            && (field.starts_with("door_")
+                || field.starts_with("window_")
+                || field.starts_with("railing_")
+                || field.contains("_slab_thickness"))
     {
         return true;
     }
@@ -1822,10 +2015,24 @@ fn is_obstacle_extent_measure_id(id: &str) -> bool {
         || id.starts_with("pro_shaft_")
         || id.starts_with("pro_ac_unit_")
         || id.starts_with("pro_electrical_panel_")
+        || id.starts_with("pro_outlet_")
+        || id.starts_with("pro_switch_")
+        || id.starts_with("pro_water_point_")
+        || id.starts_with("pro_gas_point_")
+        || id.starts_with("pro_drain_")
     {
-        return id.ends_with("_width") || id.ends_with("_height") || id.ends_with("_depth");
+        return !id.contains("_position_")
+            && (id.ends_with("_width")
+                || id.ends_with("_height")
+                || id.ends_with("_depth")
+                || id.ends_with("_diameter"));
     }
-    if id.contains("ceiling_drop") && (id.ends_with("_depth") || id.ends_with("_projection")) {
+    if id.contains("ceiling_drop")
+        && !id.ends_with("_height_useful")
+        && !id.contains("_underside_corner_")
+        && !id.ends_with("_start")
+        && !id.contains("_position_")
+    {
         return true;
     }
     false
@@ -2219,5 +2426,64 @@ mod tests {
             lean["measureConflicts"]["target_p_curtain::width_2"]["variants"][0]["attachments"],
             json!([])
         );
+
+        // ASB-2026-R2-03: Signed sink coordinates (_sink_..._[xz]), level_*, proo_sink_* obstacle safeMm & floor_tenth_mm
+        let r2_raw = json!({
+            "id": "room_r203_parity",
+            "measures": {
+                "proo_sink_1_drain_x": {
+                    "reading1": -145.0,
+                    "reading2": -145.0,
+                    "reading3": -145.0,
+                    "minMm": -145.0,
+                    "maxMm": -145.0,
+                    "asBuiltMm": -145.0,
+                    "safeMm": -145.0,
+                    "status": "ok"
+                },
+                "level_1": {
+                    "reading1": -12.0,
+                    "reading2": -12.0,
+                    "reading3": -12.0,
+                    "minMm": -12.0,
+                    "maxMm": -12.0,
+                    "asBuiltMm": -12.0,
+                    "safeMm": -12.0,
+                    "status": "ok"
+                },
+                "proo_sink_1_bowl_width": {
+                    "reading1": 510.0,
+                    "reading2": 514.0,
+                    "reading3": 518.0,
+                    "minMm": 510.0,
+                    "maxMm": 518.0,
+                    "asBuiltMm": 514.0,
+                    "safeMm": 510.0,
+                    "status": "ok"
+                },
+                "wall_1_length": {
+                    "reading1": 1000.26,
+                    "reading2": 1000.3,
+                    "reading3": 1000.34,
+                    "minMm": 1000.26,
+                    "maxMm": 1000.34,
+                    "asBuiltMm": 1000.3,
+                    "safeMm": 1000.26,
+                    "status": "ok"
+                }
+            }
+        });
+        let r2_hyd = hydrate_session(&r2_raw).unwrap();
+        let rm = r2_hyd["measures"].as_object().unwrap();
+        assert_eq!(rm["proo_sink_1_drain_x"]["safeMm"], json!(-145.0));
+        assert_eq!(rm["level_1"]["safeMm"], json!(-12.0));
+        assert_eq!(
+            effective_safe_mm(
+                rm["proo_sink_1_bowl_width"].as_object().unwrap(),
+                "proo_sink_1_bowl_width"
+            ),
+            Some(518.0)
+        );
+        assert_eq!(rm["wall_1_length"]["safeMm"], json!(1000.2));
     }
 }

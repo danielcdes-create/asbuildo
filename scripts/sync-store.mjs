@@ -148,13 +148,24 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   }
 
   async function readStoredAssetSha256(sid, aid) {
-    try {
-      const meta = JSON.parse(await fs.readFile(assetMetaPath(sid, aid), 'utf8'));
-      if (meta?.sessionId === sid && meta?.assetId === aid && typeof meta?.sha256 === 'string') {
-        return meta.sha256;
+    const hasAssetFile =
+      (await fs
+        .access(assetPath(sid, aid))
+        .then(() => true)
+        .catch(() => false)) ||
+      (await fs
+        .access(legacyAssetPath(sid, aid))
+        .then(() => true)
+        .catch(() => false));
+    if (hasAssetFile) {
+      try {
+        const meta = JSON.parse(await fs.readFile(assetMetaPath(sid, aid), 'utf8'));
+        if (meta?.sessionId === sid && meta?.assetId === aid && typeof meta?.sha256 === 'string') {
+          return meta.sha256;
+        }
+      } catch (err) {
+        if (err?.code !== 'ENOENT') throw err;
       }
-    } catch (err) {
-      if (err?.code !== 'ENOENT') throw err;
     }
     const stored = await readStoredAssetRow(sid, aid);
     const verified = measurementAssetDocument(sid, aid, {
@@ -478,6 +489,17 @@ export function createSyncStore(rootDir, storeOpts = {}) {
       await fs.unlink(journalPath);
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
+    }
+    for (const del of session.mediaTombstones || []) {
+      if (del && (del.kind === 'measurementOriginal' || del.kind === 'measurementImagine')) {
+        try {
+          await fs.unlink(assetPath(session.id, del.id)).catch(() => {});
+          await fs.unlink(assetMetaPath(session.id, del.id)).catch(() => {});
+          await fs.unlink(legacyAssetPath(session.id, del.id)).catch(() => {});
+        } catch {
+          /* ignore invalid or already-deleted tombstone asset */
+        }
+      }
     }
     return {
       ok: true,

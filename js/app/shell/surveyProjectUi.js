@@ -136,6 +136,9 @@ export function createSurveyProjectUi(api) {
     return true;
   }
 
+  /** @type {{ sessionId: string | null, kind: string, newName: string, open: boolean | null }} */
+  let createProjectDraft = { sessionId: null, kind: '', newName: '', open: null };
+
   function renderSurveyProjects() {
     const host = $('survey-project-panel');
     if (!host) return;
@@ -150,6 +153,17 @@ export function createSurveyProjectUi(api) {
       ([id]) => !id.startsWith('target_')
     );
     const roomSteps = stepsForSession({ ...session, activeProjectId: 'whole' });
+
+    if (createProjectDraft.sessionId !== session.id || hasProject) {
+      createProjectDraft = { sessionId: session.id, kind: '', newName: '', open: null };
+    } else {
+      const prevKindEl = /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'));
+      const prevNameEl = /** @type {HTMLInputElement|null} */ ($('survey-project-new-name'));
+      const prevDetails = /** @type {HTMLDetailsElement|null} */ ($('survey-project-create'));
+      if (prevKindEl?.value) createProjectDraft.kind = prevKindEl.value;
+      if (prevNameEl) createProjectDraft.newName = prevNameEl.value;
+      if (prevDetails) createProjectDraft.open = Boolean(prevDetails.open);
+    }
 
     renderScopeContextSummary(session, p, hasProject, projects, live);
 
@@ -238,11 +252,41 @@ export function createSurveyProjectUi(api) {
       });
     });
     $('survey-project-kind')?.addEventListener('change', () => {
-      const name = $('survey-project-new-name');
-      const kind = $('survey-project-kind')?.value;
+      const name = /** @type {HTMLInputElement|null} */ ($('survey-project-new-name'));
+      const kind = /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'))?.value || '';
+      createProjectDraft.kind = kind;
       if (kind) syncGoalCards(kind);
       if (name && kind && !name.value.trim()) name.placeholder = tr(PROJECT_KINDS[kind]);
     });
+    $('survey-project-new-name')?.addEventListener('input', (ev) => {
+      createProjectDraft.newName = /** @type {HTMLInputElement} */ (ev.currentTarget).value || '';
+    });
+    $('survey-project-create')?.addEventListener('toggle', (ev) => {
+      createProjectDraft.open = Boolean(/** @type {HTMLDetailsElement} */ (ev.currentTarget).open);
+    });
+    if (!hasProject && createProjectDraft.sessionId === session.id) {
+      const sel = /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'));
+      const nameEl = /** @type {HTMLInputElement|null} */ ($('survey-project-new-name'));
+      const detailsEl = /** @type {HTMLDetailsElement|null} */ ($('survey-project-create'));
+      if (
+        sel &&
+        createProjectDraft.kind &&
+        !(createProjectDraft.kind === 'room' && hasWhole) &&
+        Object.prototype.hasOwnProperty.call(PROJECT_KINDS, createProjectDraft.kind)
+      ) {
+        sel.value = createProjectDraft.kind;
+        syncGoalCards(createProjectDraft.kind);
+        if (nameEl && !createProjectDraft.newName.trim()) {
+          nameEl.placeholder = tr(PROJECT_KINDS[createProjectDraft.kind]);
+        }
+      }
+      if (nameEl && createProjectDraft.newName) {
+        nameEl.value = createProjectDraft.newName;
+      }
+      if (detailsEl && createProjectDraft.open !== null) {
+        detailsEl.open = createProjectDraft.open;
+      }
+    }
     const openProject = (id) => {
       let next = getSession();
       const archived = next.surveyProjects.find((row) => row.id === id)?.archived;
@@ -311,20 +355,24 @@ export function createSurveyProjectUi(api) {
     });
 
     async function applyScopeCountChange(el, key) {
-      const curSession = getSession();
-      const curProj = activeSurveyProject(curSession);
+      const originSession = getSession();
+      const originSessionId = originSession.id;
+      const originSessionEpoch = store.getState().sessionEpoch;
+      const originWipeEpoch = store.getState().wipeEpoch || 0;
+      const curProj = activeSurveyProject(originSession);
+      const originProjectId = curProj.id;
       const prevCount =
         key === 'electricalCount' ? effectiveElectricalCount(curProj) : Number(curProj[key] || 0);
       const nextCount = Math.max(0, Math.min(12, Math.floor(Number(el.value) || 0)));
-      const nextSession = updateSurveyProject(curSession, { [key]: nextCount });
-      const beforeSteps = projectSteps(curSession, curProj) || [];
-      const afterProj = activeSurveyProject(nextSession);
-      const afterSteps = projectSteps(nextSession, afterProj) || [];
+      const previewSession = updateSurveyProject(originSession, { [key]: nextCount });
+      const beforeSteps = projectSteps(originSession, curProj) || [];
+      const afterProj = activeSurveyProject(previewSession);
+      const afterSteps = projectSteps(previewSession, afterProj) || [];
       const afterIds = new Set(afterSteps.map((s) => s.id));
       const addedSteps = afterSteps.filter((s) => !beforeSteps.some((b) => b.id === s.id));
       const removedSteps = beforeSteps.filter((s) => !afterIds.has(s.id));
       const measuredRemoved = removedSteps.filter((s) => {
-        const rec = curSession.measures?.[s.id];
+        const rec = originSession.measures?.[s.id];
         return Boolean(
           rec &&
           (rec.asBuiltMm != null ||
@@ -346,6 +394,17 @@ export function createSurveyProjectUi(api) {
             cancelLabel: 'Manter escopo',
           }
         );
+        const liveState = store.getState();
+        const liveSession = getSession();
+        if (
+          liveState.wipeInProgress ||
+          (liveState.wipeEpoch || 0) !== originWipeEpoch ||
+          liveSession.id !== originSessionId ||
+          liveState.sessionEpoch !== originSessionEpoch ||
+          activeSurveyProject(liveSession).id !== originProjectId
+        ) {
+          return;
+        }
         if (!ok) {
           el.value = String(prevCount);
           const out = $(`${el.id}-value`);
@@ -355,7 +414,7 @@ export function createSurveyProjectUi(api) {
       }
 
       if (key === 'electricalCount') {
-        commit(nextSession, el.id);
+        commit(updateSurveyProject(getSession(), { [key]: nextCount }), el.id);
       } else {
         patch({ [key]: nextCount }, el.id);
       }

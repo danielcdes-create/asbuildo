@@ -148,7 +148,7 @@ export function renderCountStepperHtml(id, label, value) {
         <output id="${id}-value" class="count-stepper-value" for="${id}">${shown}</output>
         <button type="button" class="count-stepper-btn" data-count-target="${id}" data-count-delta="1" aria-label="Aumentar">+</button>
       </div>
-      <input id="${id}" class="sr-only" type="text" inputmode="none" tabindex="-1" value="${shown}" />
+      <input id="${id}" class="sr-only" type="text" inputmode="none" tabindex="-1" aria-hidden="true" value="${shown}" />
     </div>`;
 }
 
@@ -195,7 +195,7 @@ export function renderScopeContextSummaryHtml(params) {
     : `<span class="survey-project-status" data-status="empty">${esc(tr('Nenhum projeto selecionado'))}</span>`;
   const movedHtml =
     hasProject && p.movedFrom?.sourceRoomName
-      ? `<span class="scope-context-provenance">⇄ Movido de ${esc(p.movedFrom.sourceRoomName)}</span>`
+      ? `<span class="scope-context-provenance">⇄ ${esc(tr('Movido de'))} ${esc(p.movedFrom.sourceRoomName)}</span>`
       : '';
 
   return `
@@ -208,7 +208,7 @@ export function renderScopeContextSummaryHtml(params) {
           <span class="scope-context-item"><span class="scope-context-k">${esc(tr('Projeto'))}:</span> <strong>${hasProject ? esc(projDisplay) : esc(tr('Nenhum projeto selecionado'))}</strong></span>
         </div>
         <div class="scope-context-badges">
-          ${hasProject ? '<span class="entity-open-pill"><span aria-hidden="true">●</span> Aberto</span>' : ''}
+          ${hasProject ? `<span class="entity-open-pill"><span aria-hidden="true">●</span> ${esc(tr('Aberto'))}</span>` : ''}
           ${statusHtml}
           ${movedHtml}
         </div>
@@ -464,7 +464,7 @@ export function renderSurveyProjectPanelHtml(params) {
             })
             .join('')}
         </div>
-        <select id="survey-project-kind" class="sr-only" tabindex="-1">${Object.entries(
+        <select id="survey-project-kind" class="sr-only" tabindex="-1" aria-hidden="true">${Object.entries(
           PROJECT_KINDS
         )
           .map(

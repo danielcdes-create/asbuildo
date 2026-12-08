@@ -588,6 +588,34 @@ pub fn build_time1_payload(now_ms: i64, timezone_offset_minutes_west: i32) -> Ve
     out
 }
 
+/// Resposta a `TIME2_REQ` (`0x8012`): struct binária de 10 bytes `[0, year%100, month, day, hour, min, sec, weekday(1..=7), tz_hi, tz_lo]`.
+#[allow(clippy::too_many_arguments)]
+pub fn build_time2_payload(
+    year: i32,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+    weekday_mon1_to_sun7: u8,
+    timezone_offset_minutes_west: i32,
+) -> Vec<u8> {
+    let hundredths = ((-timezone_offset_minutes_west * 100) as f64 / 60.0).round() as i16;
+    let tz = hundredths.to_be_bytes();
+    vec![
+        0u8,
+        (year.rem_euclid(100)) as u8,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        weekday_mon1_to_sun7.clamp(1, 7),
+        tz[0],
+        tz[1],
+    ]
+}
+
 pub fn parse_datapoints(data: &[u8]) -> Result<Vec<TuyaDatapoint>, String> {
     let mut out = Vec::new();
     let mut pos = 0usize;

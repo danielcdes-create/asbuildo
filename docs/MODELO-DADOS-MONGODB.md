@@ -1,6 +1,6 @@
 # Modelo de dados MongoDB — Asbuildo
 
-Revisado em 07/12/2026 (`v2.2.7`, DDL v7). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
+Revisado em 08/12/2026 (`v2.3.1`, DDL v7). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
 
 O aplicativo trabalha primeiro localmente (`localStorage` + `IndexedDB` no navegador/PWA, ou `NativeLocalStore` atômico nos apps nativos Tauri v2). O cliente acessa `/api/sync/*` no `asbuildo-server` (autenticado via identidade verificada `Tailscale-User-Login` ou `X-Asbuildo-Sync-Token`); somente o servidor conecta ao MongoDB. A biblioteca local, o banco MongoDB e o armazenamento em `.asbuildo-data/` são armazenamentos distintos. Quando `MONGO_URI` está configurada, o `asbuildo-server` recusa fallback silencioso em disco no boot (prevenindo *split-brain*, salvo `ASBUILDO_ALLOW_DISK_FALLBACK=1` explícito); sem `MONGO_URI`, opera em `.asbuildo-data/`.
 

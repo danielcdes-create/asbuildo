@@ -136,6 +136,7 @@ async fn asbuildo_privacy_wipe_all(
     state.store.begin_wipe();
     state.ble.disconnect(&app).await;
     state.store.clear_all_data()?;
+    state.http.reset_cookie_store()?;
     let cache_dir = app
         .path()
         .app_cache_dir()
@@ -232,32 +233,42 @@ async fn asbuildo_set_native_config(
 
     if let Some(url) = server_url {
         let trimmed = url.trim();
-        if !trimmed.is_empty() {
-            let normalized_new = normalize_allowed_native_server_url(trimmed)?;
-            let normalized_old = normalize_allowed_native_server_url(&current.server_url)
-                .unwrap_or_else(|_| DEFAULT_VPS_TAILSCALE_URL.to_string());
-            if normalized_new != normalized_old {
-                origin_changed = true;
-                if normalized_new != DEFAULT_VPS_TAILSCALE_URL {
-                    state
-                        .http
-                        .probe_unauthenticated_server_health(&normalized_new)
-                        .await?;
-                }
-                current.server_url = normalized_new;
+        let normalized_new = if trimmed.is_empty() {
+            DEFAULT_VPS_TAILSCALE_URL.to_string()
+        } else {
+            normalize_allowed_native_server_url(trimmed)?
+        };
+        let normalized_old = normalize_allowed_native_server_url(&current.server_url)
+            .unwrap_or_else(|_| DEFAULT_VPS_TAILSCALE_URL.to_string());
+        if normalized_new != normalized_old {
+            origin_changed = true;
+            if normalized_new != DEFAULT_VPS_TAILSCALE_URL {
+                state
+                    .http
+                    .probe_unauthenticated_server_health(&normalized_new)
+                    .await?;
             }
+            current.server_url = normalized_new;
         }
     }
 
+    let mut token_changed = false;
     if let Some(tok) = sync_token {
+        if current.sync_token != tok {
+            token_changed = true;
+        }
         current.sync_token = tok;
     } else if origin_changed && !current.sync_token.is_empty() {
         // ASB-2026-09: Nunca reaproveita o ASBUILDO_SYNC_TOKEN do servidor anterior ao mudar de Origin
         current.sync_token.clear();
         token_cleared = true;
+        token_changed = true;
     }
 
     let saved = state.store.save_config_if_unwiped(current, start_gen)?;
+    if origin_changed || token_changed {
+        let _ = state.http.reset_cookie_store();
+    }
     let has_token = !saved.sync_token.is_empty();
     Ok(json!({
         "ok": true,
@@ -280,20 +291,32 @@ async fn asbuildo_http_request(
 async fn asbuildo_ble_resolve_credentials(
     state: State<'_, TauriAppState>,
 ) -> Result<Option<TuyaCredentials>, String> {
-    Ok(state.http.resolve_tuya_credentials().await)
+    let mut resolved = state.http.resolve_tuya_credentials().await;
+    // ASB-2026-R2-09: Mantém `local_key` estritamente no NativeLocalStore em Rust, sem expor texto plano na WebView
+    if let Some(creds) = resolved.as_mut() {
+        creds.local_key = String::new();
+        creds.configured = true;
+    }
+    Ok(resolved)
 }
 
 #[tauri::command]
 fn asbuildo_ble_save_credentials(
     state: State<'_, TauriAppState>,
-    credentials: TuyaCredentials,
+    mut credentials: TuyaCredentials,
 ) -> Result<Value, String> {
+    let start_gen = state.store.wipe_generation();
+    let mut cfg = state.store.load_config();
+    if credentials.local_key.trim().is_empty() {
+        if let Some(existing) = cfg.tuya_credentials.as_ref() {
+            credentials.local_key = existing.local_key.clone();
+        }
+    }
     let valid = credentials
         .normalize()
         .ok_or_else(|| "Credenciais Tuya BLE inválidas.".to_string())?;
-    let mut cfg = state.store.load_config();
     cfg.tuya_credentials = Some(valid);
-    state.store.save_config(cfg)?;
+    state.store.save_config_if_unwiped(cfg, start_gen)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -301,9 +324,17 @@ fn asbuildo_ble_save_credentials(
 async fn asbuildo_ble_connect(
     app: AppHandle,
     state: State<'_, TauriAppState>,
-    credentials: TuyaCredentials,
+    mut credentials: TuyaCredentials,
     android_bridge_ready: Option<bool>,
 ) -> Result<BleDeviceStatePayload, String> {
+    if credentials.local_key.trim().is_empty() {
+        let cfg = state.store.load_config();
+        if let Some(existing) = cfg.tuya_credentials {
+            credentials.local_key = existing.local_key;
+        } else if let Some(resolved) = state.http.resolve_tuya_credentials().await {
+            credentials.local_key = resolved.local_key;
+        }
+    }
     state
         .ble
         .connect_windows_or_prepare_android(app, credentials, android_bridge_ready.unwrap_or(false))
@@ -359,8 +390,12 @@ async fn asbuildo_ble_feed_raw_notify(
 async fn asbuildo_ble_notify_raw_disconnected(
     app: AppHandle,
     state: State<'_, TauriAppState>,
+    expected_epoch: Option<String>,
 ) -> Result<(), String> {
-    state.ble.handle_transport_disconnected(&app).await;
+    state
+        .ble
+        .handle_transport_disconnected_for_epoch(&app, expected_epoch.as_deref())
+        .await;
     Ok(())
 }
 
@@ -385,17 +420,41 @@ fn sanitize_export_file_name(file_name: &str) -> String {
 
 const REPORT_WINDOW_CSP_META: &str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; connect-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">";
 
-fn enforce_report_window_csp(html: &str) -> String {
-    let lower = html.to_ascii_lowercase();
-    if let Some(head_idx) = lower.find("<head") {
-        if let Some(close_rel) = lower[head_idx..].find('>') {
-            let insert_at = head_idx + close_rel + 1;
-            let mut out = String::with_capacity(html.len() + REPORT_WINDOW_CSP_META.len() + 2);
-            out.push_str(&html[..insert_at]);
-            out.push_str(REPORT_WINDOW_CSP_META);
-            out.push_str(&html[insert_at..]);
-            return out;
+fn find_head_open_tag_end(html: &str) -> Option<usize> {
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if i + 4 <= bytes.len() && &bytes[i..i + 4] == b"<!--" {
+            if let Some(end_rel) = html[i + 4..].find("-->") {
+                i += 4 + end_rel + 3;
+                continue;
+            }
+            return None;
         }
+        if i + 5 < bytes.len() && bytes[i..i + 5].eq_ignore_ascii_case(b"<head") {
+            let next_b = bytes[i + 5];
+            if next_b == b'>' {
+                return Some(i + 6);
+            }
+            if next_b.is_ascii_whitespace() {
+                if let Some(close_rel) = html[i + 5..].find('>') {
+                    return Some(i + 5 + close_rel + 1);
+                }
+                return None;
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn enforce_report_window_csp(html: &str) -> String {
+    if let Some(insert_at) = find_head_open_tag_end(html) {
+        let mut out = String::with_capacity(html.len() + REPORT_WINDOW_CSP_META.len() + 2);
+        out.push_str(&html[..insert_at]);
+        out.push_str(REPORT_WINDOW_CSP_META);
+        out.push_str(&html[insert_at..]);
+        return out;
     }
     format!("<head>{REPORT_WINDOW_CSP_META}</head>{html}")
 }
@@ -696,6 +755,18 @@ mod tests {
         );
         let without_head = enforce_report_window_csp("<body>plain</body>");
         assert!(without_head.starts_with("<head><meta http-equiv=\"Content-Security-Policy\""));
+
+        // ASB-2026-R2-21: <header> and <!-- <head> --> must never hijack CSP <head> injection
+        let header_only =
+            enforce_report_window_csp("<body><header>Relatório</header><main>ok</main></body>");
+        assert!(header_only.starts_with("<head><meta http-equiv=\"Content-Security-Policy\""));
+        let commented_head = enforce_report_window_csp(
+            "<!-- <head> --><HEAD lang=\"pt\"><title>Ok</title></HEAD><body></body>",
+        );
+        assert!(
+            commented_head.find("Content-Security-Policy").unwrap()
+                > commented_head.find("<HEAD lang=\"pt\">").unwrap()
+        );
     }
 
     #[test]

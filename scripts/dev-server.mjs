@@ -311,7 +311,7 @@ export function isTailscaleHost(host) {
  */
 export function isAllowedHttpHost(hostHeader, syncLanMode, configuredHost = '') {
   const raw = String(hostHeader || '').trim();
-  if (!raw) return true;
+  if (!raw) return false;
   const hostname = extractHostnameFromAuthority(raw);
   if (!hostname) return false;
   if (isLoopbackHost(hostname) || isTailscaleHost(raw)) return true;
@@ -884,15 +884,10 @@ async function handleApi(req, res, opts = {}) {
     }
   }
   if (req.method === 'GET' && url === '/api/tuya-ble/credentials') {
-    const forwardedHost = String(req.headers['x-forwarded-host'] || '')
-      .split(',')[0]
-      .trim();
-    const forwardedFor = String(req.headers['x-forwarded-for'] || '').trim();
     if (
       !isLoopbackAddress(req.socket?.remoteAddress) ||
       !isLoopbackHttpHost(req.headers.host) ||
-      forwardedFor ||
-      (forwardedHost && !isLoopbackHttpHost(forwardedHost))
+      hasProxyForwardingHeaders(req)
     ) {
       sendJson(res, 403, { ok: false, error: 'Chaves da trena só no próprio PC (localhost).' });
       return;
@@ -1039,6 +1034,23 @@ async function handleApi(req, res, opts = {}) {
           'INVALID_DIAGNOSTICS_PAYLOAD'
         );
       }
+      let nodeCount = 0;
+      const checkDepthAndNodes = (/** @type {any} */ node, depth = 0) => {
+        if (depth > 24 || ++nodeCount > 5000) {
+          throw new RequestBodyError(
+            'Payload determinístico de diagnóstico excede complexidade permitida.',
+            400,
+            'INVALID_DIAGNOSTICS_PAYLOAD'
+          );
+        }
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          for (const item of node) checkDepthAndNodes(item, depth + 1);
+        } else {
+          for (const v of Object.values(node)) checkDepthAndNodes(v, depth + 1);
+        }
+      };
+      checkDepthAndNodes(payload);
       const r = await withTimeout(
         synthesizeTechnicalDiagnosticsNarrative(payload, clientOpts),
         upstreamTimeoutMs,
@@ -1651,20 +1663,29 @@ export function createAsbuildoServer(opts = {}) {
     .filter(Boolean);
   const tsPolicy = { expectedHost: tailscaleHost, allowedUsers: tailscaleAllowedUsers };
   const buckets = new Map();
-  const consumeRateBucket = (bucketKey, limit) => {
+  const syncUnauthBuckets = new Map();
+  const consumeFromMap = (map, bucketKey, limit) => {
     const t = now();
-    if (buckets.size > 256) {
-      for (const [bKey, bVal] of buckets.entries()) {
-        if (t - bVal.startedAt >= rateWindowMs) buckets.delete(bKey);
+    if (map.size > 256) {
+      for (const [bKey, bVal] of map.entries()) {
+        if (t - bVal.startedAt >= rateWindowMs) map.delete(bKey);
       }
     }
-    if (buckets.size >= 2048 && !buckets.has(bucketKey)) {
-      return 1;
+    if (map.size >= 2048 && !map.has(bucketKey)) {
+      let oldestKey = null;
+      let oldestStart = Infinity;
+      for (const [bKey, bVal] of map.entries()) {
+        if (bVal.startedAt < oldestStart) {
+          oldestStart = bVal.startedAt;
+          oldestKey = bKey;
+        }
+      }
+      if (oldestKey !== null) map.delete(oldestKey);
     }
-    let bucket = buckets.get(bucketKey);
+    let bucket = map.get(bucketKey);
     if (!bucket || t - bucket.startedAt >= rateWindowMs) {
       bucket = { startedAt: t, count: 0 };
-      buckets.set(bucketKey, bucket);
+      map.set(bucketKey, bucket);
     }
     bucket.count += 1;
     if (bucket.count > limit) {
@@ -1672,6 +1693,7 @@ export function createAsbuildoServer(opts = {}) {
     }
     return 0;
   };
+  const consumeRateBucket = (bucketKey, limit) => consumeFromMap(buckets, bucketKey, limit);
   let activeAiRequests = 0;
   let mediaUploadQueue = Promise.resolve();
   const withMediaUploadGate = (work) => {
@@ -1817,8 +1839,15 @@ export function createAsbuildoServer(opts = {}) {
             return;
           }
         }
+        const directLoopbackSessionEligible =
+          lanMode &&
+          isLoopbackAddress(req.socket?.remoteAddress) &&
+          isLoopbackHttpHost(req.headers.host) &&
+          !hasProxyForwardingHeaders(req);
         const syncAuthRequired =
-          syncEnabled && !lanMode && !isTrustedTailscaleUserRequest(req, tsPolicy);
+          syncEnabled &&
+          !directLoopbackSessionEligible &&
+          !isTrustedTailscaleUserRequest(req, tsPolicy);
         const payload = buildHealthPayload(APP_VERSION, { syncAuthRequired });
         /** @type {Record<string, string>} */
         const healthHeaders = {
@@ -1863,7 +1892,8 @@ export function createAsbuildoServer(opts = {}) {
           tailscaleHost,
           tailscaleAllowedUsers,
           checkSyncUnauthRateLimit: (r) =>
-            consumeRateBucket(
+            consumeFromMap(
+              syncUnauthBuckets,
               `sync_unauth:${String(r.socket?.remoteAddress || 'local')}`,
               rateLimit
             ),

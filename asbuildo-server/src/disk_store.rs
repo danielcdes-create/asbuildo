@@ -369,14 +369,23 @@ impl DiskStore {
     }
 
     async fn read_stored_asset_sha256(&self, sid: &str, aid: &str) -> Option<String> {
-        if let Ok(mp) = self.asset_meta_path(sid, aid) {
-            if let Ok(txt) = tokio::fs::read_to_string(mp).await {
-                if let Ok(meta) = serde_json::from_str::<Value>(&txt) {
-                    if meta.get("sessionId").and_then(Value::as_str) == Some(sid)
-                        && meta.get("assetId").and_then(Value::as_str) == Some(aid)
-                    {
-                        if let Some(sha) = meta.get("sha256").and_then(Value::as_str) {
-                            return Some(sha.to_string());
+        let has_asset_file = match self.asset_path(sid, aid) {
+            Ok(ap) => tokio::fs::try_exists(&ap).await.unwrap_or(false),
+            Err(_) => false,
+        } || match self.legacy_asset_path(sid, aid) {
+            Ok(lp) => tokio::fs::try_exists(&lp).await.unwrap_or(false),
+            Err(_) => false,
+        };
+        if has_asset_file {
+            if let Ok(mp) = self.asset_meta_path(sid, aid) {
+                if let Ok(txt) = tokio::fs::read_to_string(mp).await {
+                    if let Ok(meta) = serde_json::from_str::<Value>(&txt) {
+                        if meta.get("sessionId").and_then(Value::as_str) == Some(sid)
+                            && meta.get("assetId").and_then(Value::as_str) == Some(aid)
+                        {
+                            if let Some(sha) = meta.get("sha256").and_then(Value::as_str) {
+                                return Some(sha.to_string());
+                            }
                         }
                     }
                 }
@@ -574,7 +583,7 @@ impl DiskStore {
                 mobj.insert(k, v);
             }
         }
-        if inc_tombstones
+        let has_meas_tombstones = inc_tombstones
             .iter()
             .chain(prev_tombstones.iter())
             .any(|d| {
@@ -582,20 +591,10 @@ impl DiskStore {
                     d.kind.as_str(),
                     "measurementOriginal" | "measurementImagine"
                 )
-            })
-        {
+            });
+        if has_meas_tombstones {
             merged_raw = apply_deleted_media(&merged_raw, &inc_tombstones);
             merged_raw = apply_deleted_media(&merged_raw, &prev_tombstones);
-            for del in inc_tombstones.iter().chain(prev_tombstones.iter()) {
-                if matches!(
-                    del.kind.as_str(),
-                    "measurementOriginal" | "measurementImagine"
-                ) {
-                    if let Ok(ap) = self.asset_path(&sid, &del.id) {
-                        let _ = tokio::fs::remove_file(ap).await;
-                    }
-                }
-            }
         }
         let session = hydrate_session(&merged_raw)?;
 
@@ -702,6 +701,25 @@ impl DiskStore {
         });
         self.write_library_unlocked(&next_lib).await?;
         tokio::fs::remove_file(self.journal_path()).await?;
+
+        if has_meas_tombstones {
+            for del in inc_tombstones.iter().chain(prev_tombstones.iter()) {
+                if matches!(
+                    del.kind.as_str(),
+                    "measurementOriginal" | "measurementImagine"
+                ) {
+                    if let Ok(ap) = self.asset_path(&sid, &del.id) {
+                        let _ = tokio::fs::remove_file(ap).await;
+                    }
+                    if let Ok(mp) = self.asset_meta_path(&sid, &del.id) {
+                        let _ = tokio::fs::remove_file(mp).await;
+                    }
+                    if let Ok(lp) = self.legacy_asset_path(&sid, &del.id) {
+                        let _ = tokio::fs::remove_file(lp).await;
+                    }
+                }
+            }
+        }
 
         Ok(json!({
             "ok": true,

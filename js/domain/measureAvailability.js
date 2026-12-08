@@ -1,6 +1,6 @@
 // @ts-check
 /** Current observations usable by geometry and publication. Historical rows stay in the session. */
-import { computeTripleStats } from './consensus.js';
+import { computeTripleStats, roundMm } from './consensus.js';
 
 /** Evidence consistency is checked at every numeric boundary, including direct API callers. */
 export function measureEvidenceIssues(entry) {
@@ -40,7 +40,11 @@ export function measureEvidenceIssues(entry) {
   const expected = method === 'mean' ? stats.meanMm : method === 'median' ? stats.medianMm : null;
   if (expected != null) {
     for (const key of ['asBuiltMm', 'adoptedValueMm'])
-      if (differs(entry[key], expected) && differs(entry[key], Math.round(expected)))
+      if (
+        differs(entry[key], expected) &&
+        differs(entry[key], roundMm(expected)) &&
+        differs(entry[key], Math.round(expected))
+      )
         issues.push(`${key} diverge do método ${method}`);
   }
   if (entry.asBuiltMm != null && differs(entry.finalMm, entry.asBuiltMm))
@@ -53,7 +57,10 @@ export function measureEvidenceIssues(entry) {
       if (
         entry[key] != null &&
         !observations.some(
-          (value) => typeof entry[key] === 'number' && Math.abs(entry[key] - value) <= 0.000001
+          (value) =>
+            typeof entry[key] === 'number' &&
+            (Math.abs(entry[key] - value) <= 0.000001 ||
+              Math.abs(entry[key] - roundMm(value)) <= 0.000001)
         )
       )
         issues.push(`${key} não corresponde a uma leitura selecionada`);

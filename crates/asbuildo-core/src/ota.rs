@@ -451,10 +451,9 @@ pub fn verify_ota_manifest_signature(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return Err(
-            "Manifesto OTA Windows não possui assinatura criptográfica (manifest_signature ausente)."
-                .to_string(),
-        );
+        return Err(format!(
+            "Manifesto OTA ({artifact_kind}) não possui assinatura criptográfica (manifest_signature ausente)."
+        ));
     };
     let Some(actual_signer) = manifest
         .signer_sha256
@@ -462,7 +461,9 @@ pub fn verify_ota_manifest_signature(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     else {
-        return Err("Manifesto OTA Windows sem signer_sha256 do certificado emissor.".to_string());
+        return Err(format!(
+            "Manifesto OTA ({artifact_kind}) sem signer_sha256 do certificado emissor."
+        ));
     };
     if let Some(expected_signer) = verifier
         .expected_signer_sha256

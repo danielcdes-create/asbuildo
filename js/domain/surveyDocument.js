@@ -884,9 +884,9 @@ export function formatSurveyDocumentHeader(session, opts = {}) {
     session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
     (!session.fabricationApproval.projectId ||
       session.fabricationApproval.projectId === activeProjId) &&
-    (!session.fabricationApproval.contentSignature ||
-      session.fabricationApproval.contentSignature ===
-        computeFabricationContentSignature(session)) &&
+    typeof session.fabricationApproval.contentSignature === 'string' &&
+    session.fabricationApproval.contentSignature.length > 0 &&
+    session.fabricationApproval.contentSignature === computeFabricationContentSignature(session) &&
     session?.technicalReviewStatus === 'approved_for_declared_purpose'
   );
   const hasExplicitStatus =

@@ -379,14 +379,87 @@ export function syncActiveProjectDocState(session) {
 }
 
 /**
+ * Determina o ID do projeto de coleta dono de um `measureId` (`whole` ou projeto focado `target_<id>::*`).
+ * @param {string|null|undefined} measureId
+ * @param {Record<string, any>|null|undefined} [session]
+ * @returns {string}
+ */
+export function ownerProjectIdForMeasureId(measureId, session = null) {
+  if (typeof measureId !== 'string' || !measureId.startsWith('target_')) return 'whole';
+  const m = measureId.match(/^target_([^:]+)::/);
+  if (m && m[1]) return m[1];
+  if (Array.isArray(session?.surveyProjects)) {
+    for (const p of session.surveyProjects) {
+      if (p?.id && p.id !== 'whole' && measureId.startsWith(`target_${p.id}_`)) {
+        return p.id;
+      }
+    }
+  }
+  return 'whole';
+}
+
+/**
+ * @param {Record<string, any>|null|undefined} z
+ * @param {string} activeProjId
+ * @param {boolean} isFocused
+ * @returns {boolean}
+ */
+export function planningZoneMatchesProjectScope(z, activeProjId, isFocused) {
+  if (!z || typeof z !== 'object') return false;
+  if (typeof z.projectId === 'string' && z.projectId.trim()) {
+    return z.projectId.trim() === (isFocused ? activeProjId : 'whole');
+  }
+  const refs = [
+    ...(Array.isArray(z.widthIds) ? z.widthIds : []),
+    ...(Array.isArray(z.heightIds) ? z.heightIds : []),
+    ...(Array.isArray(z.depthIds) ? z.depthIds : []),
+    ...(Array.isArray(z.obstacleIds) ? z.obstacleIds : []),
+    ...(typeof z.plumbRef === 'string' && z.plumbRef.trim() ? [z.plumbRef.trim()] : []),
+    ...(typeof z.floorPairRef === 'string' && z.floorPairRef.trim() ? [z.floorPairRef.trim()] : []),
+  ].filter((id) => typeof id === 'string' && id.trim());
+  if (isFocused) {
+    const pref = `target_${activeProjId}::`;
+    const legacyPref = `target_${activeProjId}_`;
+    return refs.some((id) => id.startsWith(pref) || id.startsWith(legacyPref));
+  }
+  return !refs.length || refs.some((id) => !id.startsWith('target_'));
+}
+
+/**
  * Alterar datum/leitura/configuração dimensional após relatório emitido abre nova revisão e preserva a anterior.
  * Quando `opts.invalidateAllProjects` é `true`, invalida também o `docRevisionState` de todos os projetos irmãos congelados.
+ * Quando `opts.projectId` aponta para um projeto irmão inativo, invalida apenas o `docRevisionState` daquele projeto.
  * @param {import('./session.js').Session} session
  * @param {string} [kind]
- * @param {{ invalidateAllProjects?: boolean }} [opts]
+ * @param {{ invalidateAllProjects?: boolean, projectId?: string }} [opts]
  * @returns {import('./session.js').Session}
  */
 export function invalidateFrozenDocument(session, kind = 'reading_or_datum', opts = {}) {
+  if (!session || typeof session !== 'object') return session;
+  const activeId = session.activeProjectId || 'whole';
+  const hasProjects = Array.isArray(session.surveyProjects) && session.surveyProjects.length > 0;
+  const targetProjectId =
+    typeof opts.projectId === 'string' && opts.projectId.trim() ? opts.projectId.trim() : null;
+
+  if (
+    opts.invalidateAllProjects !== true &&
+    hasProjects &&
+    targetProjectId &&
+    targetProjectId !== activeId
+  ) {
+    let siblingChanged = false;
+    const updatedProjects = (session.surveyProjects || []).map((proj) => {
+      if (!proj || proj.id !== targetProjectId || !proj.docRevisionState) return proj;
+      const nextDs = invalidateStoredProjectDocState(proj.docRevisionState, kind);
+      if (nextDs !== proj.docRevisionState) {
+        siblingChanged = true;
+        return { ...proj, docRevisionState: nextDs };
+      }
+      return proj;
+    });
+    return siblingChanged ? { ...session, surveyProjects: updatedProjects } : session;
+  }
+
   let next = session;
   if (!session?.frozenRevisionId) {
     if (
@@ -429,7 +502,6 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum', opt
   }
 
   if (opts.invalidateAllProjects === true && Array.isArray(next?.surveyProjects)) {
-    const activeId = next.activeProjectId || 'whole';
     let anySiblingChanged = false;
     const updatedProjects = next.surveyProjects.map((proj) => {
       if (!proj || proj.id === activeId || !proj.docRevisionState) return proj;
@@ -445,6 +517,19 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum', opt
     }
   }
   return next;
+}
+
+/**
+ * Invalida o congelamento do projeto dono de um `measureId` específico (`whole` ou `target_<pid>::*`).
+ * @param {import('./session.js').Session} session
+ * @param {string|null|undefined} measureId
+ * @param {string} [kind]
+ * @returns {import('./session.js').Session}
+ */
+export function invalidateFrozenForMeasureId(session, measureId, kind = 'reading_or_datum') {
+  return invalidateFrozenDocument(session, kind, {
+    projectId: ownerProjectIdForMeasureId(measureId, session),
+  });
 }
 
 /**
@@ -534,6 +619,8 @@ export function computeFabricationContentSignature(session, projectOverride = nu
       reading2: m.reading2 ?? null,
       reading3: m.reading3 ?? null,
       asBuiltMm: m.asBuiltMm ?? null,
+      adoptedValueMm: m.adoptedValueMm ?? null,
+      finalMm: m.finalMm ?? null,
       minMm: m.minMm ?? null,
       maxMm: m.maxMm ?? null,
       status: m.status ?? null,
@@ -545,11 +632,17 @@ export function computeFabricationContentSignature(session, projectOverride = nu
       instrument: m.instrument ?? null,
       face: m.face ?? null,
       hostWallId: m.hostWallId ?? null,
+      swing: m.swing ?? null,
+      planeKind: m.planeKind ?? null,
+      minPosition: m.minPosition ?? null,
       stationMm: m.stationMm ?? null,
       stationXMm: m.stationXMm ?? null,
       stationYMm: m.stationYMm ?? null,
       plumbDirection: m.plumbDirection ?? null,
       plumbBaseHeightMm: m.plumbBaseHeightMm ?? null,
+      plumbStartHeightMm: m.plumbStartHeightMm ?? null,
+      plumbEndHeightMm: m.plumbEndHeightMm ?? null,
+      plumbPositionXMm: m.plumbPositionXMm ?? null,
     };
   }
 
@@ -565,19 +658,43 @@ export function computeFabricationContentSignature(session, projectOverride = nu
 
   const allZones = Array.isArray(session.planningZones) ? session.planningZones : [];
   const scopedZones = allZones
-    .filter((z) => {
-      if (!z || typeof z !== 'object') return false;
-      const zPid = z.projectId || 'whole';
-      return zPid === activeProjId;
-    })
+    .filter((z) => planningZoneMatchesProjectScope(z, activeProjId, isFocused))
     .map((z) => ({
       id: z.id,
       kind: z.kind,
       widthIds: z.widthIds,
       heightIds: z.heightIds,
       depthIds: z.depthIds,
+      obstacleIds: z.obstacleIds ?? [],
+      plumbRef: z.plumbRef ?? null,
+      floorPairRef: z.floorPairRef ?? null,
+      hostFaceId: z.hostFaceId ?? null,
+      hostOpeningId: z.hostOpeningId ?? null,
+      hostFaceIds: z.hostFaceIds ?? [],
+      hostOpeningIds: z.hostOpeningIds ?? [],
+      hostSegmentId: z.hostSegmentId ?? null,
+      hostPanelId: z.hostPanelId ?? null,
+      sectorId: z.sectorId ?? null,
       clearances: z.clearances,
     }));
+
+  const matchesScopedSubEntity = (/** @type {any} */ item) => {
+    if (!item || typeof item !== 'object') return false;
+    const pid = typeof item.projectId === 'string' && item.projectId.trim() ? item.projectId : null;
+    return isFocused ? !pid || pid === activeProjId : !pid || pid === 'whole';
+  };
+  const scopedReferenceGrids = (
+    Array.isArray(session.referenceGrids) ? session.referenceGrids : []
+  ).filter(matchesScopedSubEntity);
+  const gridIds = new Set(
+    scopedReferenceGrids.map((g) => (g && typeof g.id === 'string' ? g.id : ''))
+  );
+  const scopedReferencePlanes = (
+    Array.isArray(session.referencePlanes) ? session.referencePlanes : []
+  ).filter((p) => p && typeof p === 'object' && gridIds.has(p.gridId));
+  const scopedPipeRuns = (Array.isArray(session.pipeRuns) ? session.pipeRuns : []).filter(
+    matchesScopedSubEntity
+  );
 
   const projRec = /** @type {Record<string, any> | null} */ (project);
   const projectSummary = projRec
@@ -615,8 +732,16 @@ export function computeFabricationContentSignature(session, projectOverride = nu
     scopedMeasures,
     scopedConflictKeys,
     scopedZones,
+    scopedReferenceGrids,
+    scopedReferencePlanes,
+    scopedPipeRuns,
     ...(!isFocused
       ? {
+          surveyScope:
+            session.surveyScope && typeof session.surveyScope === 'object'
+              ? session.surveyScope
+              : null,
+          spatialSectors: Array.isArray(session.spatialSectors) ? session.spatialSectors : [],
           proSequence: Array.isArray(session.proSequence) ? session.proSequence : [],
           proSequenceClosed: Boolean(session.proSequenceClosed),
           proSequenceOpen: Boolean(session.proSequenceOpen),
@@ -627,4 +752,124 @@ export function computeFabricationContentSignature(session, projectOverride = nu
   };
 
   return hashDeterministicHex(stablePhotoJson(payload));
+}
+
+/**
+ * @param {Record<string, any>|null|undefined} ds
+ * @returns {boolean}
+ */
+function isDocStateFrozenOrReviewed(ds) {
+  if (!ds || typeof ds !== 'object') return false;
+  return (
+    Boolean(ds.frozenRevisionId) ||
+    ds.documentStatus === 'frozen' ||
+    Boolean(ds.fabricationApproval) ||
+    Boolean(ds.technicalReviewStatus && ds.technicalReviewStatus !== 'not_done')
+  );
+}
+
+/**
+ * Reconcilia estados `frozen` / `fabricationApproval` / `technicalReviewStatus` após merge 2-vias ou 3-vias,
+ * invalidando tanto o projeto ativo quanto projetos irmãos em `surveyProjects[*].docRevisionState` cujo
+ * conteúdo metrológico/geométrico tenha divergido da réplica congelada ou tenha conflitos abertos.
+ * @param {import('./session.js').Session} session
+ * @param {Array<Record<string, any>|null|undefined>} sources
+ * @param {string} [kind]
+ * @returns {import('./session.js').Session}
+ */
+export function reconcileFrozenProjectsAfterMerge(session, sources = [], kind = 'session_merge') {
+  if (!session || typeof session !== 'object') return session;
+  let next = session;
+  const validSources = /** @type {Record<string, any>[]} */ (
+    (sources || []).filter((s) => Boolean(s && typeof s === 'object'))
+  );
+  const activeProj = activeSurveyProject(/** @type {any} */ (next));
+  const activeId = activeProj?.id || next.activeProjectId || 'whole';
+
+  const hasConflictForProject = (/** @type {string} */ pid, /** @type {boolean} */ focused) => {
+    const tPref = `target_${pid}::`;
+    const lPref = `target_${pid}_`;
+    return Object.entries(next.measureConflicts || {}).some(([k, c]) => {
+      const mid = String(c?.measureId || k);
+      return focused ? mid.startsWith(tPref) || mid.startsWith(lPref) : !mid.startsWith('target_');
+    });
+  };
+
+  const findSourceProject = (/** @type {Record<string, any>} */ src, /** @type {string} */ pid) => {
+    if (Array.isArray(src.surveyProjects)) {
+      const found = src.surveyProjects.find((p) => p && p.id === pid);
+      if (found) return found;
+    }
+    if ((src.activeProjectId || 'whole') === pid) {
+      return activeSurveyProject(/** @type {any} */ (src));
+    }
+    return null;
+  };
+
+  const sourceDocStateForProject = (
+    /** @type {Record<string, any>} */ src,
+    /** @type {string} */ pid
+  ) => {
+    const srcActiveId = src.activeProjectId || 'whole';
+    if (srcActiveId === pid && isDocStateFrozenOrReviewed(src)) return src;
+    const sp = findSourceProject(src, pid);
+    if (sp?.docRevisionState && isDocStateFrozenOrReviewed(sp.docRevisionState)) {
+      return sp.docRevisionState;
+    }
+    return null;
+  };
+
+  const activeIsFocused = Boolean(activeProj && activeProj.kind !== 'room' && activeId !== 'whole');
+  if (isDocStateFrozenOrReviewed(next)) {
+    const nextSig = computeFabricationContentSignature(next, activeProj);
+    const sigMismatch = Boolean(
+      next.fabricationApproval?.contentSignature &&
+      next.fabricationApproval.contentSignature !== nextSig
+    );
+    const divergedFromFrozenSource = validSources.some((src) => {
+      const srcDs = sourceDocStateForProject(src, activeId);
+      if (!srcDs) return false;
+      const srcProj = findSourceProject(src, activeId);
+      return computeFabricationContentSignature(src, srcProj) !== nextSig;
+    });
+    if (
+      hasConflictForProject(activeId, activeIsFocused) ||
+      sigMismatch ||
+      divergedFromFrozenSource
+    ) {
+      next = invalidateFrozenDocument(next, kind);
+    }
+  }
+
+  if (Array.isArray(next.surveyProjects) && next.surveyProjects.length > 0) {
+    let anySiblingInvalidated = false;
+    const updatedProjects = next.surveyProjects.map((proj) => {
+      if (!proj || proj.id === activeId || !isDocStateFrozenOrReviewed(proj.docRevisionState)) {
+        return proj;
+      }
+      const isFoc = Boolean(proj.kind !== 'room' && proj.id !== 'whole');
+      const nextSig = computeFabricationContentSignature(next, proj);
+      const storedSig = proj.docRevisionState?.fabricationApproval?.contentSignature;
+      const sigMismatch = Boolean(storedSig && storedSig !== nextSig);
+      const divergedFromFrozenSource = validSources.some((src) => {
+        const srcDs = sourceDocStateForProject(src, proj.id);
+        if (!srcDs) return false;
+        const srcProj = findSourceProject(src, proj.id) || proj;
+        return computeFabricationContentSignature(src, srcProj) !== nextSig;
+      });
+      if (hasConflictForProject(proj.id, isFoc) || sigMismatch || divergedFromFrozenSource) {
+        const nextDs = invalidateStoredProjectDocState(proj.docRevisionState, kind);
+        if (nextDs !== proj.docRevisionState) {
+          anySiblingInvalidated = true;
+          return { ...proj, docRevisionState: nextDs };
+        }
+      }
+      return proj;
+    });
+    if (anySiblingInvalidated) {
+      next = { ...next, surveyProjects: updatedProjects };
+    }
+  }
+
+  return next;
 }
