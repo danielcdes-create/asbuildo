@@ -309,6 +309,36 @@ export function normalizeProjectState(source = {}) {
     };
     const movedFrom = normalizeMovedFrom(raw.movedFrom);
     if (movedFrom) p.movedFrom = movedFrom;
+    for (const numKey of ['plannedDepthMm', 'panelStandoffMm', 'coatingThicknessMm']) {
+      if (typeof raw[numKey] === 'number' && Number.isFinite(raw[numKey]) && raw[numKey] >= 0) {
+        p[numKey] = raw[numKey];
+      }
+    }
+    if (
+      raw.circulationParams &&
+      typeof raw.circulationParams === 'object' &&
+      !Array.isArray(raw.circulationParams)
+    ) {
+      /** @type {Record<string, any>} */
+      const circ = {};
+      for (const cKey of [
+        'spacersMm',
+        'structureMm',
+        'claddingMm',
+        'tvMountMm',
+        'tvThicknessMm',
+        'salientElementsMm',
+        'totalProjectionOverrideMm',
+        'minRequiredCirculationMm',
+      ]) {
+        const cv = raw.circulationParams[cKey];
+        if (typeof cv === 'number' && Number.isFinite(cv) && cv >= 0) circ[cKey] = cv;
+      }
+      if (typeof raw.circulationParams.referenceCompatible === 'boolean') {
+        circ.referenceCompatible = raw.circulationParams.referenceCompatible;
+      }
+      if (Object.keys(circ).length > 0) p.circulationParams = circ;
+    }
     const docRevisionState = normalizeProjectDocState(raw.docRevisionState);
     if (docRevisionState) p.docRevisionState = docRevisionState;
     const intervention = normalizeIntervention(raw.intervention);
@@ -455,6 +485,10 @@ function normalizeProjectDocState(raw) {
     documentRevisions: Array.isArray(raw.documentRevisions) ? [...raw.documentRevisions] : [],
     evaluationRevisionId:
       typeof raw.evaluationRevisionId === 'string' ? raw.evaluationRevisionId : null,
+    lastInvalidation:
+      raw.lastInvalidation && typeof raw.lastInvalidation === 'object'
+        ? { ...raw.lastInvalidation }
+        : null,
   };
 }
 
@@ -472,10 +506,11 @@ export function extractSessionProjectDocState(session) {
     previousFrozenRevision: session?.previousFrozenRevision ?? null,
     documentRevisions: session?.documentRevisions ?? [],
     evaluationRevisionId: session?.evaluationRevisionId ?? null,
+    lastInvalidation: session?.lastInvalidation ?? null,
   });
 }
 
-function projectDocStateToSessionPatch(project) {
+export function projectDocStateToSessionPatch(project) {
   const ds = normalizeProjectDocState(project?.docRevisionState);
   if (!ds) {
     return {
@@ -491,6 +526,7 @@ function projectDocStateToSessionPatch(project) {
       previousFrozenRevision: null,
       documentRevisions: [],
       evaluationRevisionId: null,
+      lastInvalidation: null,
     };
   }
   return { ...ds };
@@ -644,8 +680,9 @@ export function updateSurveyProject(session, patch) {
     }
   }
   if (
-    ('ceiling' in patch && patch.ceiling !== p.ceiling) ||
-    ('mounting' in patch && patch.mounting !== p.mounting)
+    !Object.prototype.hasOwnProperty.call(patch, 'installationVerified') &&
+    (('ceiling' in patch && patch.ceiling !== p.ceiling) ||
+      ('mounting' in patch && patch.mounting !== p.mounting))
   )
     next.installationVerified = false;
 
@@ -660,6 +697,8 @@ export function updateSurveyProject(session, patch) {
     'panelStandoffMm',
     'coatingThicknessMm',
     'circulationParams',
+    'installationVerified',
+    'notes',
   ];
   const structuralChanged =
     !Object.prototype.hasOwnProperty.call(patch, 'docRevisionState') &&
@@ -685,11 +724,16 @@ export function updateSurveyProject(session, patch) {
       updatedSession.fabricationApproval ||
       (updatedSession.technicalReviewStatus && updatedSession.technicalReviewStatus !== 'not_done'))
   ) {
+    const nowInv = new Date().toISOString();
     const prevFrozen = updatedSession.frozenRevisionId
       ? {
           id: updatedSession.frozenRevisionId,
           surveyRevision: Number(updatedSession.surveyRevision) || 1,
-          issuedAt: updatedSession.frozenIssuedAt || null,
+          issuedAt:
+            updatedSession.frozenIssuedAt || updatedSession.fabricationApproval?.approvedAt || null,
+          reopenedAt: nowInv,
+          reason: 'project_scope',
+          fabricationApproval: updatedSession.fabricationApproval || null,
           snapshot: updatedSession.frozenSnapshot || null,
         }
       : null;
@@ -705,9 +749,9 @@ export function updateSurveyProject(session, patch) {
                 : []),
               prevFrozen,
             ].slice(-50),
-            lastInvalidation: { reason: 'project_scope', at: new Date().toISOString() },
           }
         : {}),
+      lastInvalidation: { reason: 'project_scope', at: nowInv },
       documentStatus: 'draft',
       frozenRevisionId: null,
       frozenSnapshot: null,
@@ -847,7 +891,12 @@ export function reopenSurveyProject(session, id = session.activeProjectId) {
       )
     );
   const now = nextStamp(project.statusUpdatedAt || project.updatedAt);
-  const reopened = { ...project, status: 'in_progress', statusUpdatedAt: now, updatedAt: now };
+  const reopened = {
+    ...project,
+    status: 'in_progress',
+    statusUpdatedAt: now,
+    updatedAt: now,
+  };
   return {
     ...session,
     ...state,
@@ -1234,18 +1283,36 @@ export function deleteSurveyProject(session, id) {
       session?.photoDimensionConflicts && typeof session.photoDimensionConflicts === 'object'
         ? session.photoDimensionConflicts
         : null;
-    if (!rawPhotos && !rawAssets && !rawDims && !rawConflicts) return {};
+    const rawOverlays =
+      session?.photoOverlays && typeof session.photoOverlays === 'object'
+        ? session.photoOverlays
+        : null;
+    if (!rawPhotos && !rawAssets && !rawDims && !rawConflicts && !rawOverlays) return {};
     const purgedPhotoIds = new Set();
+    const referencedByPurgedPhotos = new Set();
     const keptPhotos = {};
+    const collectPhotoAssetRefs = (ph, set) => {
+      if (!ph || typeof ph !== 'object') return;
+      if (ph.originalAssetId) set.add(ph.originalAssetId);
+      if (ph.imagineAssetId) set.add(ph.imagineAssetId);
+      if (ph.activeBaseId) set.add(ph.activeBaseId);
+      for (const bid of ph.baseIds || []) if (bid) set.add(bid);
+      for (const rbid of ph.removedBaseIds || []) if (rbid) set.add(rbid);
+    };
     for (const [pid, ph] of Object.entries(rawPhotos || {})) {
       const ownerStepId = String(ph?.ownerStepId || ph?.measureId || '');
       if (ownerStepId && ownsMeasure(found, ownerStepId, ids)) {
         purgedPhotoIds.add(pid);
+        collectPhotoAssetRefs(ph, referencedByPurgedPhotos);
       } else {
         keptPhotos[pid] = ph;
       }
     }
     if (purgedPhotoIds.size === 0) return {};
+    const referencedByKeptPhotos = new Set();
+    for (const ph of Object.values(keptPhotos)) {
+      collectPhotoAssetRefs(ph, referencedByKeptPhotos);
+    }
     const purgedDimIds = new Set();
     const keptDims = {};
     for (const [did, dim] of Object.entries(rawDims || {})) {
@@ -1262,16 +1329,29 @@ export function deleteSurveyProject(session, id) {
         keptPhotoConflicts[cid] = c;
       }
     }
+    const purgedAssetIds = new Set();
     const keptAssets = {};
     const newTombstones = [];
     for (const [aid, asset] of Object.entries(rawAssets || {})) {
-      if (purgedPhotoIds.has(asset?.photoId)) {
+      const belongsToPurged =
+        purgedPhotoIds.has(asset?.photoId) || referencedByPurgedPhotos.has(aid);
+      if (belongsToPurged && !referencedByKeptPhotos.has(aid)) {
+        purgedAssetIds.add(aid);
         newTombstones.push({
-          kind: asset?.kind === 'imagine' ? 'measurementImagine' : 'measurementOriginal',
+          kind:
+            (asset?.kind || asset?.role) === 'imagine'
+              ? 'measurementImagine'
+              : 'measurementOriginal',
           id: aid,
         });
       } else {
         keptAssets[aid] = asset;
+      }
+    }
+    const keptOverlays = {};
+    for (const [oid, ov] of Object.entries(rawOverlays || {})) {
+      if (!purgedPhotoIds.has(oid) && !purgedAssetIds.has(oid)) {
+        keptOverlays[oid] = ov;
       }
     }
     return {
@@ -1279,6 +1359,7 @@ export function deleteSurveyProject(session, id) {
       ...(rawAssets ? { measurementPhotoAssets: keptAssets } : {}),
       ...(rawDims ? { photoDimensions: keptDims } : {}),
       ...(rawConflicts ? { photoDimensionConflicts: keptPhotoConflicts } : {}),
+      ...(rawOverlays ? { photoOverlays: keptOverlays } : {}),
       ...(newTombstones.length > 0
         ? { mediaTombstones: [...(session?.mediaTombstones || []), ...newTombstones] }
         : {}),
@@ -1394,17 +1475,68 @@ export function duplicateSurveyProject(session, id, opts = {}) {
   };
 
   const nextMeasures = { ...(state.measures || session?.measures || {}) };
+  const nextPhotos = { ...(session?.measurementPhotos || {}) };
+  const nextDims = session?.photoDimensions ? { ...session.photoDimensions } : null;
   if (includeMeasures) {
     const oldPrefix = `target_${source.id}${PROJECT_MEASURE_DELIM}`;
     for (const [mid, entry] of Object.entries(state.measures || session?.measures || {})) {
       if (!mid.startsWith(oldPrefix) || !entry || typeof entry !== 'object') continue;
       const field = mid.slice(oldPrefix.length);
       const nextMid = projectMeasureId(newId, field);
+      const clonedEntry = globalThis.structuredClone(entry);
+      if (clonedEntry.spreadAccepted) {
+        clonedEntry.spreadAccepted = false;
+        clonedEntry.spreadException = null;
+        clonedEntry.needsRecollect = true;
+        clonedEntry.status = 'recollect';
+        clonedEntry.asBuiltMm = null;
+        clonedEntry.safeMm = null;
+        clonedEntry.finalMm = null;
+        clonedEntry.adoptedValueMm = null;
+      }
+      clonedEntry.alertAcknowledgedSignature = null;
+      clonedEntry.alertAcknowledgedAt = null;
       nextMeasures[nextMid] = {
-        ...globalThis.structuredClone(entry),
+        ...clonedEntry,
         id: nextMid,
         updatedAt: now,
       };
+    }
+    const photoIdMap = new Map();
+    for (const [pid, ph] of Object.entries(session?.measurementPhotos || {})) {
+      const ownerStepId = String(ph?.ownerStepId || '');
+      if (!ph || typeof ph !== 'object' || !ownerStepId.startsWith(oldPrefix)) continue;
+      const newPhotoId = `mp_${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
+      photoIdMap.set(pid, newPhotoId);
+      const field = ownerStepId.slice(oldPrefix.length);
+      nextPhotos[newPhotoId] = {
+        ...globalThis.structuredClone(ph),
+        id: newPhotoId,
+        ownerStepId: projectMeasureId(newId, field),
+        createdAt: now,
+      };
+    }
+    if (nextDims && photoIdMap.size > 0) {
+      for (const [, dim] of Object.entries(session?.photoDimensions || {})) {
+        if (!dim || typeof dim !== 'object') continue;
+        const mappedPhotoId = photoIdMap.get(dim.photoId);
+        if (!mappedPhotoId) continue;
+        const newDimId = `pd_${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
+        const clonedDim = globalThis.structuredClone(dim);
+        clonedDim.id = newDimId;
+        clonedDim.photoId = mappedPhotoId;
+        if (
+          clonedDim.binding &&
+          typeof clonedDim.binding.measureId === 'string' &&
+          clonedDim.binding.measureId.startsWith(oldPrefix)
+        ) {
+          clonedDim.binding.measureId = projectMeasureId(
+            newId,
+            clonedDim.binding.measureId.slice(oldPrefix.length)
+          );
+        }
+        nextDims[newDimId] = clonedDim;
+      }
     }
   }
 
@@ -1414,6 +1546,10 @@ export function duplicateSurveyProject(session, id, opts = {}) {
       ...state,
       surveyProjects: [...state.surveyProjects, clonedProject],
       measures: nextMeasures,
+      ...(includeMeasures && Object.keys(nextPhotos).length > 0
+        ? { measurementPhotos: nextPhotos }
+        : {}),
+      ...(includeMeasures && nextDims ? { photoDimensions: nextDims } : {}),
     },
     newId
   );
@@ -1482,28 +1618,105 @@ export function transferSurveyProjectBetweenRooms(
     };
   }
 
-  const movedStepIds = new Set(ownedEntries.map(([mid]) => mid));
+  const remapOwnedStepId = (rawMid) => {
+    const mid = String(rawMid || '');
+    if (!mid || finalProjectId === project.id) return mid;
+    if (mid.startsWith(oldPrefix)) {
+      return projectMeasureId(finalProjectId, mid.slice(oldPrefix.length));
+    }
+    return mid;
+  };
+  const transferredPhotoIds = new Set();
   const transferredPhotos = {};
   const transferredAssets = {};
   for (const [photoId, photo] of Object.entries(sourceSession.measurementPhotos || {})) {
-    if (photo && typeof photo === 'object' && movedStepIds.has(photo.measureId)) {
-      const nextMeasureId =
-        finalProjectId === project.id
-          ? photo.measureId
-          : projectMeasureId(finalProjectId, String(photo.measureId).slice(oldPrefix.length));
-      transferredPhotos[photoId] = {
-        ...globalThis.structuredClone(photo),
-        sessionId: targetSession.id,
-        measureId: nextMeasureId,
-      };
-      for (const assetKey of ['originalAssetId', 'annotatedAssetId', 'thumbnailAssetId']) {
-        const aid = photo[assetKey];
+    const ownerStepId = String(photo?.ownerStepId || photo?.measureId || '');
+    if (
+      photo &&
+      typeof photo === 'object' &&
+      ownerStepId &&
+      ownsMeasure(project, ownerStepId, srcIds)
+    ) {
+      transferredPhotoIds.add(photoId);
+      const nextStepId = remapOwnedStepId(ownerStepId);
+      const clonedPhoto = globalThis.structuredClone(photo);
+      clonedPhoto.ownerStepId = nextStepId;
+      if ('measureId' in clonedPhoto) delete clonedPhoto.measureId;
+      if ('sessionId' in clonedPhoto) delete clonedPhoto.sessionId;
+      transferredPhotos[photoId] = clonedPhoto;
+      const refAssetIds = new Set([
+        photo.originalAssetId,
+        photo.activeBaseId,
+        ...(Array.isArray(photo.baseIds) ? photo.baseIds : []),
+        ...(Array.isArray(photo.removedBaseIds) ? photo.removedBaseIds : []),
+      ]);
+      for (const aid of refAssetIds) {
         if (aid && sourceSession.measurementPhotoAssets?.[aid]) {
           transferredAssets[aid] = globalThis.structuredClone(
             sourceSession.measurementPhotoAssets[aid]
           );
         }
       }
+    }
+  }
+  for (const [aid, asset] of Object.entries(sourceSession.measurementPhotoAssets || {})) {
+    if (asset && transferredPhotoIds.has(asset.photoId) && !transferredAssets[aid]) {
+      transferredAssets[aid] = globalThis.structuredClone(asset);
+    }
+  }
+  const transferredDimensions = {};
+  for (const [dimId, dim] of Object.entries(sourceSession.photoDimensions || {})) {
+    if (!dim || typeof dim !== 'object') continue;
+    const bindMid = String(dim?.binding?.measureId || '');
+    if (
+      transferredPhotoIds.has(dim.photoId) ||
+      (bindMid && ownsMeasure(project, bindMid, srcIds))
+    ) {
+      const clonedDim = globalThis.structuredClone(dim);
+      if (clonedDim.binding && typeof clonedDim.binding.measureId === 'string') {
+        clonedDim.binding.measureId = remapOwnedStepId(clonedDim.binding.measureId);
+      }
+      transferredDimensions[dimId] = clonedDim;
+    }
+  }
+  const transferredOverlays = {};
+  for (const [ovId, ov] of Object.entries(sourceSession.photoOverlays || {})) {
+    if (!ov || typeof ov !== 'object') continue;
+    if (transferredPhotoIds.has(ovId) || transferredAssets[ovId]) {
+      transferredOverlays[ovId] = globalThis.structuredClone(ov);
+    }
+  }
+  const transferredZones = [];
+  for (const z of Array.isArray(sourceSession.planningZones) ? sourceSession.planningZones : []) {
+    if (!z || typeof z !== 'object') continue;
+    const refs = [
+      ...(Array.isArray(z.widthIds) ? z.widthIds : []),
+      ...(Array.isArray(z.heightIds) ? z.heightIds : []),
+      ...(Array.isArray(z.depthIds) ? z.depthIds : []),
+      ...(Array.isArray(z.obstacleIds) ? z.obstacleIds : []),
+      ...(typeof z.plumbRef === 'string' && z.plumbRef.trim() ? [z.plumbRef.trim()] : []),
+      ...(typeof z.floorPairRef === 'string' && z.floorPairRef.trim()
+        ? [z.floorPairRef.trim()]
+        : []),
+    ].filter(Boolean);
+    const ownedZone =
+      (typeof z.projectId === 'string' && z.projectId.trim() === project.id) ||
+      (refs.length > 0 && refs.every((r) => ownsMeasure(project, r, srcIds)));
+    if (ownedZone) {
+      const clonedZone = globalThis.structuredClone(z);
+      clonedZone.projectId = finalProjectId;
+      for (const k of ['widthIds', 'heightIds', 'depthIds', 'obstacleIds']) {
+        if (Array.isArray(clonedZone[k])) {
+          clonedZone[k] = clonedZone[k].map(remapOwnedStepId);
+        }
+      }
+      if (typeof clonedZone.plumbRef === 'string') {
+        clonedZone.plumbRef = remapOwnedStepId(clonedZone.plumbRef);
+      }
+      if (typeof clonedZone.floorPairRef === 'string') {
+        clonedZone.floorPairRef = remapOwnedStepId(clonedZone.floorPairRef);
+      }
+      transferredZones.push(clonedZone);
     }
   }
 
@@ -1561,6 +1774,37 @@ export function transferSurveyProjectBetweenRooms(
       ...(targetSession.measurementPhotoAssets || {}),
       ...transferredAssets,
     },
+    ...(Object.keys(transferredDimensions).length > 0 || targetSession.photoDimensions
+      ? {
+          photoDimensions: {
+            ...(targetSession.photoDimensions || {}),
+            ...transferredDimensions,
+          },
+        }
+      : {}),
+    ...(Object.keys(transferredOverlays).length > 0 || targetSession.photoOverlays
+      ? {
+          photoOverlays: {
+            ...(targetSession.photoOverlays || {}),
+            ...transferredOverlays,
+          },
+        }
+      : {}),
+    ...(transferredZones.length > 0
+      ? {
+          planningZones: [
+            ...(Array.isArray(targetSession.planningZones)
+              ? targetSession.planningZones.filter(
+                  (z) => !transferredZones.some((tz) => tz.id === z?.id)
+                )
+              : []),
+            ...transferredZones,
+          ],
+          planningZoneRemovedIds: (targetSession.planningZoneRemovedIds || []).filter(
+            (zid) => !transferredZones.some((tz) => tz.id === zid)
+          ),
+        }
+      : {}),
   };
   if (opts.activateInTarget !== false) {
     nextTarget = selectSurveyProject(nextTarget, finalProjectId);
@@ -1572,6 +1816,7 @@ export function transferSurveyProjectBetweenRooms(
     movedProjectId: finalProjectId,
     hadMeasures: recordedCount > 0,
     measureCount: recordedCount,
+    transferredAssets,
     transferredAssetIds: Object.keys(transferredAssets),
   };
 }
@@ -1782,7 +2027,7 @@ export function projectSteps(session, project = null) {
     : p.mounting === 'inside'
       ? 'Largura do vão'
       : p.mounting === 'outside' || p.mounting === 'ceiling'
-        ? 'Largura externa desejada'
+        ? 'Largura externa base do vão (sem recolhimentos)'
         : 'Largura (montagem ainda não definida)';
   const heightLabel = !treatment
     ? 'Altura disponível'
@@ -1966,12 +2211,12 @@ export function projectSteps(session, project = null) {
     add(
       'retraction_left',
       'Espaço de recolhimento à esquerda',
-      'Espaço livre sem obstruir abertura ou circulação.'
+      'Acréscimo lateral livre à esquerda (somado à largura base fora do vão e no teto; não pré-somar na largura).'
     );
     add(
       'retraction_right',
       'Espaço de recolhimento à direita',
-      'Confira o volume recolhido e o lado do comando/motor nas notas.'
+      'Acréscimo lateral livre à direita (somado à largura base fora do vão/teto). Confira volume recolhido e lado do comando/motor nas notas.'
     );
     if (['lining', 'recess'].includes(p.ceiling))
       triple('lining_height', 'Altura piso → face inferior do forro', [
@@ -2256,11 +2501,10 @@ export function listFocusedProjectFrontElements(session) {
 
 export function projectReportContext(session) {
   const p = activeSurveyProject(session);
-  const collectionClosed = session?.collectionStatus === 'closed' || session?.stage === 'review';
+  const collectionClosed = session?.collectionStatus === 'closed';
+  const hasCompletedAt = Boolean(p.completedAt && String(p.completedAt).trim());
   const effectiveStatus =
-    (collectionClosed || p.completedAt != null) && p.status === 'in_progress'
-      ? 'completed'
-      : p.status;
+    (collectionClosed || hasCompletedAt) && p.status === 'in_progress' ? 'completed' : p.status;
   return {
     locationKind: normalizeProjectState(session).locationKind,
     projectId: p.id,

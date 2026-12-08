@@ -67,7 +67,7 @@ function reconcileEntityListById(baseItems, localItems, remoteItems, mergedItems
     });
 }
 
-function reconcileTombstoneIds(baseIds, localIds, remoteIds) {
+function reconcileTombstoneIds(baseIds, localIds, remoteIds, remoteUndidAfterBase = false) {
   const lSet = new Set((localIds || []).filter((id) => typeof id === 'string' && id));
   const rSet = new Set((remoteIds || []).filter((id) => typeof id === 'string' && id));
   if (!Array.isArray(baseIds)) {
@@ -79,7 +79,12 @@ function reconcileTombstoneIds(baseIds, localIds, remoteIds) {
     const inBase = bSet.has(id);
     const inLocal = lSet.has(id);
     const inRemote = rSet.has(id);
-    if (inLocal || (!inBase && inRemote)) {
+    const keep = remoteUndidAfterBase
+      ? inBase
+        ? inLocal && inRemote
+        : inLocal || inRemote
+      : inLocal || (!inBase && inRemote);
+    if (keep) {
       out.push(id);
     }
   }
@@ -93,32 +98,42 @@ export function reconcileSessionRevision(base, local, remote) {
   if (base) base = normalizePosition(base);
   local = normalizePosition(local);
   remote = normalizePosition(remote);
+  const baseRestoredMs = Date.parse(base?.restoredAt || '') || 0;
+  const remoteRestoredMs = Date.parse(remote?.restoredAt || '') || 0;
+  const remoteUndidAfterBase = Boolean(
+    base && remoteRestoredMs > 0 && remoteRestoredMs > baseRestoredMs
+  );
   const reconciledTombstones = base
     ? {
         slopeRemovedIds: reconcileTombstoneIds(
           base.slopeRemovedIds,
           local.slopeRemovedIds,
-          remote.slopeRemovedIds
+          remote.slopeRemovedIds,
+          remoteUndidAfterBase
         ),
         planningZoneRemovedIds: reconcileTombstoneIds(
           base.planningZoneRemovedIds,
           local.planningZoneRemovedIds,
-          remote.planningZoneRemovedIds
+          remote.planningZoneRemovedIds,
+          remoteUndidAfterBase
         ),
         ceilingPanelRemovedIds: reconcileTombstoneIds(
           base.ceilingPanelRemovedIds,
           local.ceilingPanelRemovedIds,
-          remote.ceilingPanelRemovedIds
+          remote.ceilingPanelRemovedIds,
+          remoteUndidAfterBase
         ),
         proSequenceRemovedIds: reconcileTombstoneIds(
           base.proSequenceRemovedIds,
           local.proSequenceRemovedIds,
-          remote.proSequenceRemovedIds
+          remote.proSequenceRemovedIds,
+          remoteUndidAfterBase
         ),
         surveyProjectRemovedIds: reconcileTombstoneIds(
           base.surveyProjectRemovedIds,
           local.surveyProjectRemovedIds,
-          remote.surveyProjectRemovedIds
+          remote.surveyProjectRemovedIds,
+          remoteUndidAfterBase
         ),
         ...((local.wholeResetAt || null) !== (base.wholeResetAt || null) &&
         (remote.wholeResetAt || null) === (base.wholeResetAt || null)

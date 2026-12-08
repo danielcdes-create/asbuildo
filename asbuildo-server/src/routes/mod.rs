@@ -41,7 +41,6 @@ pub struct TestPeerIp(pub IpAddr);
 
 pub struct AppState {
     pub config: AppConfig,
-    pub session_token: String,
     pub session_ring: SessionTokenRing,
     pub sync_store: Option<SyncBackend>,
     pub ota_dir: Option<std::path::PathBuf>,
@@ -92,7 +91,6 @@ impl Default for AppStateOptions {
 impl AppState {
     pub fn new(config: AppConfig, opts: AppStateOptions) -> Arc<Self> {
         let session_ring = SessionTokenRing::new(opts.session_token);
-        let session_token = session_ring.current();
         let ai_gate = Arc::new(AiConcurrencyGate::new(opts.max_concurrent));
         let xai_client = opts.xai_client.unwrap_or_default();
         let upstream_timeout_ms = if opts.upstream_timeout_ms == AI_UPSTREAM_TIMEOUT_MS {
@@ -117,7 +115,6 @@ impl AppState {
 
         Arc::new(Self {
             config,
-            session_token,
             session_ring,
             sync_store: opts.sync_store,
             ota_dir: opts.ota_dir,

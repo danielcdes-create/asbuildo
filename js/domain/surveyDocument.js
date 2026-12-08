@@ -56,6 +56,7 @@ import {
   syncActiveProjectDocState,
   invalidateFrozenDocument,
   invalidateAllFrozenProjects,
+  ownerProjectIdForMeasureId,
   computeFabricationContentSignature,
 } from './documentState.js';
 
@@ -304,12 +305,17 @@ export function incrementSurveyRevision(session, opts = {}) {
             quantities: evaluation.quantities,
           },
         };
+  const hasActiveFabApprovalOnIssuedRev = Boolean(
+    session?.documentStatus === 'frozen' &&
+    session?.fabricationApproval &&
+    session.fabricationApproval.surveyRevision === issuedRev
+  );
   return syncActiveProjectDocState({
     ...session,
-    surveyRevision: issuedRev + 1,
+    surveyRevision: hasActiveFabApprovalOnIssuedRev ? issuedRev : issuedRev + 1,
     surveyedAt: new Date().toISOString(),
     frozenRevisionId: id,
-    frozenIssuedAt: new Date().toISOString(),
+    frozenIssuedAt: session?.frozenIssuedAt || new Date().toISOString(),
     frozenSnapshot: snapshot,
     documentStatus: 'frozen',
     evaluationRevisionId: id,
@@ -581,12 +587,21 @@ export function sessionHasBoundPhoto(session) {
  * @returns {TradeCompleteness}
  */
 export function buildTradeCompleteness(session, _measureSteps = []) {
-  const conflictItems = Object.values(session.measureConflicts || {}).map((c) => ({
-    id: c.id,
-    title: 'Conflito de medida: ' + c.measureId,
-    ok: false,
-    stepId: c.measureId,
-  }));
+  const activeProjForTrade = session ? activeSurveyProject(session) : null;
+  const activeProjIdForTrade = activeProjForTrade?.id || 'whole';
+  const focusedTrade = isFocusedProject(session);
+  const conflictItems = Object.values(session.measureConflicts || {})
+    .filter((c) =>
+      focusedTrade
+        ? ownerProjectIdForMeasureId(c?.measureId, session) === activeProjIdForTrade
+        : !String(c?.measureId || '').startsWith('target_')
+    )
+    .map((c) => ({
+      id: c.id,
+      title: 'Conflito de medida: ' + c.measureId,
+      ok: false,
+      stepId: c.measureId,
+    }));
   const doc = applySurveyDocument(session);
   const target = projectSteps(session);
   if (target) {
@@ -648,7 +663,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     ];
     items.push(technicalReviewCompletenessItem(session));
     items.push(...conflictItems);
-    const openingRunOk = listOpeningWallRuns(session).every((row) => row.ok);
+    const openingRunOk = focusedTrade ? true : listOpeningWallRuns(session).every((row) => row.ok);
     if (!openingRunOk)
       items.push({
         id: 'openingWallRun',

@@ -363,6 +363,8 @@ export function splitSessionForMongo(session, meta = {}) {
   ).trim();
   const projectId = isSafeMongoId(projectIdRaw) ? projectIdRaw : null;
   const summary = entryFromSession(normalized);
+  const archived =
+    typeof meta.archived === 'boolean' ? meta.archived : Boolean(normalized.archived);
   const doc = {
     _id: normalized.id,
     projectId,
@@ -375,6 +377,7 @@ export function splitSessionForMongo(session, meta = {}) {
     schemaVersion: Number(normalized.sessionSchemaVersion) || SESSION_SCHEMA_VERSION,
     measureCount: countFilledMeasures(normalized.measures),
     locationKind: normalized.locationKind,
+    archived,
     surveyProjectCount: summary.surveyProjectCount,
     surveyProjects: summary.surveyProjects,
     hasPhoto: widePhotos.length > 0 || widePhotoDataUrl === '',
@@ -492,6 +495,8 @@ export function libraryEntryFromSessionDoc(sessionDoc) {
     ...base,
     id: sessionDoc._id,
     title: sessionDoc.title || base.title,
+    archived:
+      typeof sessionDoc.archived === 'boolean' ? sessionDoc.archived : Boolean(base.archived),
     updatedAt: asIso(sessionDoc.updatedAt),
     stage: sessionDoc.stage || base.stage,
     measureCount: sessionDoc.measureCount ?? base.measureCount,

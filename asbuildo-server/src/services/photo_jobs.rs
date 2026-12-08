@@ -921,6 +921,59 @@ impl MeasurementPhotoJobs {
                 let _ = self.persist_active_index(&idx).await;
             }
         }
+        // AF-22: Prune terminal expired/acknowledged/cancelled/failed .json job records older than 7 days
+        let terminal_cutoff_secs = now_secs.saturating_sub(7 * 86_400);
+        let mut scan_dirs = vec![self.inner.root_dir.clone()];
+        if let Ok(mut sroot) = tokio::fs::read_dir(self.inner.root_dir.join("sessions")).await {
+            while let Ok(Some(entry)) = sroot.next_entry().await {
+                if entry.file_type().await.is_ok_and(|t| t.is_dir()) {
+                    scan_dirs.push(entry.path());
+                }
+            }
+        }
+        let mut removed_terminal = 0usize;
+        'outer: for dir_path in scan_dirs {
+            let Ok(mut rd) = tokio::fs::read_dir(&dir_path).await else {
+                continue;
+            };
+            while let Ok(Some(entry)) = rd.next_entry().await {
+                let fname = entry.file_name().to_string_lossy().to_string();
+                if !fname.ends_with(".json") || fname == "active-jobs.json" {
+                    continue;
+                }
+                let is_older_than_7d = entry
+                    .metadata()
+                    .await
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|mtime| std::time::SystemTime::now().duration_since(mtime).ok())
+                    .is_some_and(|age| age.as_secs() >= 7 * 86_400);
+                if !is_older_than_7d {
+                    continue;
+                }
+                let Ok(bytes) = self.tracked_fs_read(&entry.path()).await else {
+                    continue;
+                };
+                let Ok(j) = serde_json::from_slice::<JobRecord>(&bytes) else {
+                    continue;
+                };
+                if matches!(
+                    j.state.as_str(),
+                    "expired" | "acknowledged" | "cancelled" | "failed"
+                ) {
+                    let ts = DateTime::parse_from_rfc3339(&j.updated_at)
+                        .map(|dt| dt.timestamp())
+                        .unwrap_or(now_secs);
+                    if ts < terminal_cutoff_secs {
+                        let _ = tokio::fs::remove_file(entry.path()).await;
+                        removed_terminal += 1;
+                        if removed_terminal >= max_batch.max(1) {
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+        }
         expired_count
     }
 

@@ -20,6 +20,9 @@ const CACHE_PREFIX = 'asbuildo-shell-';
 const CACHE = `${CACHE_PREFIX}${manifest.version}`;
 const PRECACHE = manifest.assets.map((asset) => new URL(asset, sw.registration.scope).href);
 const LAZY_ASSETS = Array.isArray(manifest.lazyAssets) ? manifest.lazyAssets : [];
+const LAZY_ASSET_BY_HREF = new Map(
+  LAZY_ASSETS.map((relAsset) => [new URL(relAsset, sw.registration.scope).href, relAsset])
+);
 const INDEX_URL = new URL('./index.html', sw.registration.scope).href;
 const INSTALL_CONCURRENCY = 16;
 
@@ -92,6 +95,15 @@ async function warmVerifiedLazyAssets() {
     }
   } catch {
     // Best-effort background warm-up; never blocks shell install or activation.
+  }
+}
+
+async function cacheVerifiedLazyAsset(url, response) {
+  try {
+    const cache = await caches.open(CACHE);
+    await cache.put(url, response);
+  } catch {
+    // Ignore runtime quota failure after integrity verification succeeded.
   }
 }
 
@@ -208,6 +220,21 @@ async function staticResponse(request) {
   target.search = '';
   target.hash = '';
   if (PRECACHE.includes(target.href)) return Response.error();
+  const lazyRel = LAZY_ASSET_BY_HREF.get(target.href);
+  if (lazyRel) {
+    const response = await fetch(request);
+    if (!response.ok) return response;
+    const expected = manifest.lazyIntegrity?.[lazyRel];
+    if (expected) {
+      const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+      const actual = Array.from(new Uint8Array(digest), (value) =>
+        value.toString(16).padStart(2, '0')
+      ).join('');
+      if (actual !== expected) return Response.error();
+    }
+    void cacheVerifiedLazyAsset(target.href, response.clone());
+    return response;
+  }
   return fetch(request);
 }
 

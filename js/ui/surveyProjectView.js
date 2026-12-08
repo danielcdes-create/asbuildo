@@ -323,7 +323,7 @@ export function renderSurveyProjectPanelHtml(params) {
     tr('Sobre criar projeto'),
     esc(
       tr(
-        'Escolher o objetivo não cria nem troca projetos. Toque em Criar projeto para iniciar este novo registro.'
+        'Escolha o objetivo e toque em Criar projeto (ou em Começar medição no primeiro levantamento do cômodo) para iniciar o roteiro específico.'
       )
     )
   );

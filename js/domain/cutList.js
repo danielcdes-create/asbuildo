@@ -6,7 +6,12 @@
  * Material: quantidades sempre arredondadas para cima (nunca subestimar compra).
  */
 
-import { computeZoneFit, normalizePlanningZones, createPlanningZone } from './planningZones.js';
+import {
+  computeZoneFit,
+  normalizePlanningZones,
+  executablePlanningZones,
+  createPlanningZone,
+} from './planningZones.js';
 import {
   createProjectSettings,
   DEFAULT_MATERIAL_THICKNESS_MM,
@@ -49,6 +54,9 @@ import {
 
 /** Intervalo típico entre suportes de trilho de cortina (mm). */
 export const CURTAIN_SUPPORT_SPACING_MM = 600;
+
+/** Espessura típica do painel de fundo (costas) em MDF/HDF fino (mm). */
+export const BACK_PANEL_THICKNESS_MM = 6;
 
 /**
  * Arredonda quantidade contínua para cima com `decimals` casas (nunca subestima).
@@ -204,7 +212,7 @@ function facePerimeterM(wMm, hMm, qty = 1) {
  * @param {number} clearanceMm
  * @returns {{ pieces: CutPiece[], warnings: CutListWarning[] }}
  */
-function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
+function piecesFromZone(zone, fit, thicknessMm, clearanceMm, explicitGlobalClearance = false) {
   /** @type {CutPiece[]} */
   const pieces = [];
   /** @type {CutListWarning[]} */
@@ -212,7 +220,13 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
   const zLabel = zoneLabelOf(zone);
   const kind = zone.kind || 'generic';
   const rec = fit.recommended || {};
-  const clr = clearanceMm > 0 ? clearanceMm : 0;
+  const rawClr = clearanceMm > 0 ? clearanceMm : 0;
+  // Evita subtrair `settings.clearanceMm` duas vezes quando `computeZoneFit` já descontou folgas da zona.
+  const zoneHasWidthClearance = (zone?.clearances?.sideMm ?? 0) > 0;
+  const zoneHasHeightClearance =
+    (zone?.clearances?.topMm ?? 0) > 0 || (zone?.clearances?.floorClearanceMm ?? 0) > 0;
+  const clrW = explicitGlobalClearance || !zoneHasWidthClearance ? rawClr : 0;
+  const clrH = explicitGlobalClearance || !zoneHasHeightClearance ? rawClr : 0;
 
   /**
    * @param {string} pieceKey
@@ -223,8 +237,8 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
    * @param {number} [qty=1]
    */
   function pushPiece(pieceKey, label, widthMm, heightMm, depthMm = null, qty = 1) {
-    const w = positiveMm(widthMm != null && clr > 0 ? widthMm - clr : widthMm);
-    const h = positiveMm(heightMm != null && clr > 0 ? heightMm - clr : heightMm);
+    const w = positiveMm(widthMm != null && clrW > 0 ? widthMm - clrW : widthMm);
+    const h = positiveMm(heightMm != null && clrH > 0 ? heightMm - clrH : heightMm);
     const d = positiveMm(depthMm);
     // Pula se dimensões principais ausentes/N/A
     if (w == null && h == null) return;
@@ -274,9 +288,18 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
     // Componentes típicos de caixa quando há L×A×P; senão uma peça com as cotas disponíveis.
     // A folga global `clr` reduz o envelope frontal L×A de encaixe, sem encurtar a profundidade `d` do móvel.
     if (w != null && h != null && d != null) {
-      const boxW = positiveMm(clr > 0 ? w - clr : w);
-      const boxH = positiveMm(clr > 0 ? h - clr : h);
-      const pushRaw = (pieceKey, label, pW, pH, pD, qty) => {
+      const boxW = positiveMm(clrW > 0 ? w - clrW : w);
+      const boxH = positiveMm(clrH > 0 ? h - clrH : h);
+      const pushRaw = (
+        pieceKey,
+        label,
+        pW,
+        pH,
+        pD,
+        qty,
+        pieceThickness = thicknessMm,
+        applyEdgeBand = true
+      ) => {
         if (pW == null && pH == null) return;
         const q = qty > 0 ? Math.ceil(qty) : 1;
         pieces.push({
@@ -288,16 +311,36 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
           heightMm: pH,
           depthMm: positiveMm(pD),
           qty: q,
-          thicknessMm,
+          thicknessMm: pieceThickness,
           areaM2: faceAreaM2(pW, pH, q),
-          edgeBandM: facePerimeterM(pW, pH, q),
+          edgeBandM: applyEdgeBand ? facePerimeterM(pW, pH, q) : 0,
           kind,
         });
       };
       if (boxW != null && boxH != null) {
+        const innerW = positiveMm(boxW - 2 * thicknessMm);
+        const backThickness =
+          thicknessMm > 0 ? Math.min(BACK_PANEL_THICKNESS_MM, thicknessMm) : thicknessMm;
         pushRaw('laterais', `Laterais — ${zLabel}`, d, boxH, thicknessMm, 2);
-        pushRaw('base_tampo', `Base e tampo — ${zLabel}`, boxW, d, thicknessMm, 2);
-        pushRaw('costas', `Costas — ${zLabel}`, boxW, boxH, thicknessMm, 1);
+        if (innerW != null) {
+          pushRaw('base_tampo', `Base e tampo — ${zLabel}`, innerW, d, thicknessMm, 2);
+        } else {
+          warnings.push({
+            code: 'cabinet_width_below_thickness',
+            severity: 'warn',
+            message: `Zona [${zLabel}]: largura externa (${boxW} mm) menor ou igual a 2× espessura (${2 * thicknessMm} mm) — base/tampo internos omitidos.`,
+          });
+        }
+        pushRaw(
+          'costas',
+          `Costas (fundo) — ${zLabel}`,
+          boxW,
+          boxH,
+          backThickness,
+          1,
+          backThickness,
+          false
+        );
       }
     } else {
       pushPiece('corpo', `Corpo — ${zLabel}`, w, h, d, 1);
@@ -314,7 +357,7 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
       return { pieces, warnings };
     }
     if (track != null) {
-      const wTrack = positiveMm(clr > 0 ? track - clr : track);
+      const wTrack = positiveMm(clrW > 0 ? track - clrW : track);
       if (wTrack != null) {
         pieces.push({
           id: `${zone.id}__trilho`,
@@ -333,8 +376,8 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
       }
     }
     if (track != null && drop != null) {
-      const wFabric = positiveMm(clr > 0 ? track - clr : track);
-      const hFabric = positiveMm(clr > 0 ? drop - clr : drop);
+      const wFabric = positiveMm(clrW > 0 ? track - clrW : track);
+      const hFabric = positiveMm(clrH > 0 ? drop - clrH : drop);
       if (wFabric != null && hFabric != null) {
         pieces.push({
           id: `${zone.id}__tecido`,
@@ -411,9 +454,8 @@ export function buildCutList(session, zones, opts = {}) {
     };
   }
 
-  const zoneList = normalizePlanningZones(
-    zones != null ? zones : /** @type {any} */ (session)?.planningZones
-  );
+  const zoneList = zones != null ? normalizePlanningZones(zones) : executablePlanningZones(session);
+  const explicitGlobalClearance = opts.clearanceMm != null;
 
   /** @type {CutPiece[]} */
   const pieces = [];
@@ -440,7 +482,13 @@ export function buildCutList(session, zones, opts = {}) {
     }
     // Se a zona tem folga raw negativa, ainda assim gera peças (fit já zerou) —
     // mas se opts.clearanceMm for negativo já retornamos vazio acima.
-    const built = piecesFromZone(zone, fit, mat.materialThicknessMm, mat.clearanceMm);
+    const built = piecesFromZone(
+      zone,
+      fit,
+      mat.materialThicknessMm,
+      mat.clearanceMm,
+      explicitGlobalClearance
+    );
     pieces.push(...built.pieces);
     warnings.push(...built.warnings);
   }
@@ -553,9 +601,7 @@ export function estimateCurtainSupports(trackWidthMm, spacingMm = CURTAIN_SUPPOR
 export function formatInstallSheetText(session, zones, fmt) {
   const formatMm = typeof fmt === 'function' ? fmt : (mm) => (mm == null ? '—' : `${mm} mm`);
 
-  const zoneList = normalizePlanningZones(
-    zones != null ? zones : /** @type {any} */ (session)?.planningZones
-  );
+  const zoneList = zones != null ? normalizePlanningZones(zones) : executablePlanningZones(session);
 
   const lines = ['=== Fichas de instalação (por zona de projeto) ===', ''];
 

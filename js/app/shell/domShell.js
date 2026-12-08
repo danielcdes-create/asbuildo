@@ -257,6 +257,8 @@ function escapeHtml(str) {
  * @property {() => boolean} [stepUpHomeHierarchy]
  * @property {(sessionId: string|null, projectId: string|null, opts?: { forceStage?: 'intake'|'guided_measure'|'review' }) => void} [openRoomOnProject]
  * @property {(target: 'intake'|'guided_measure'|'review') => void} onStageTabDom
+ * @property {() => any} [captureUnsavedDomDrafts]
+ * @property {(snapshot: any) => void} [restoreUnsavedDomDrafts]
  * @property {(opts?: { projectId?: string, projectName?: string }|null) => void} [openNewEnvironmentDialog]
  * @property {() => void} [openNewProjectDialog]
  * @property {(name: string, opts?: { projectId?: string|null, projectName?: string|null }) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
@@ -295,6 +297,12 @@ export function createDomShell(ctx) {
     },
     beforeUpdate: () => {
       if (store.getState().aiPipelineRunning) return false;
+      const activeLaserPhase = laser?.getDeviceState?.()?.acquisitionPhase || 'idle';
+      if (activeLaserPhase !== 'idle') return false;
+      const hasPendingPhotoJob = Object.values(getSession()?.measurementPhotos || {}).some((p) =>
+        Boolean(p?.pendingImagineRequestId)
+      );
+      if (hasPendingPhotoJob) return false;
       const visibleModal = Array.from(
         document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]')
       ).some((modal) => {
@@ -308,7 +316,7 @@ export function createDomShell(ctx) {
       if (
         visibleModal ||
         document.querySelector(
-          '[data-ui-pending="true"], button[aria-busy="true"], #btn-voice-reading[aria-pressed="true"]'
+          '[data-ui-pending="true"], button[aria-busy="true"], #btn-voice-reading[aria-pressed="true"], #btn-laser-reading[aria-pressed="true"], .laser-remote-capabilities[data-busy="true"]'
         )
       )
         return false;
@@ -779,6 +787,68 @@ export function createDomShell(ctx) {
       onOnboardingCancel();
       return true;
     }
+    const exportMenu = $('export-session-menu');
+    if (exportMenu && !exportMenu.hidden && !exportMenu.classList.contains('hidden')) {
+      exportMenu.classList.add('hidden');
+      exportMenu.setAttribute('hidden', '');
+      $('btn-export-session-toggle')?.setAttribute('aria-expanded', 'false');
+      return true;
+    }
+    const openCardMenu = document.querySelector(
+      'details.library-card-menu[open], .library-card-menu-list:not(.hidden)'
+    );
+    if (openCardMenu) {
+      if (openCardMenu.tagName === 'DETAILS') {
+        /** @type {HTMLDetailsElement} */ (openCardMenu).open = false;
+      } else {
+        openCardMenu.classList.add('hidden');
+        openCardMenu.setAttribute('hidden', '');
+      }
+      return true;
+    }
+    const openTips = document.querySelectorAll('.info-tip-panel:not(.hidden)');
+    const lastTip = openTips[openTips.length - 1];
+    if (lastTip) {
+      lastTip.classList.add('hidden');
+      lastTip.setAttribute('hidden', '');
+      if (lastTip.id) {
+        document
+          .querySelectorAll(`[aria-controls="${lastTip.id}"][aria-expanded="true"]`)
+          .forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+      }
+      return true;
+    }
+    const proCancel = /** @type {HTMLElement|null} */ (
+      document.querySelector(
+        '#pro-guide-view:not(.hidden) .pro-picker-cancel, #pro-guide-view:not(.hidden) .pro-turn-continue'
+      )
+    );
+    if (proCancel) {
+      proCancel.click();
+      return true;
+    }
+    return false;
+  }
+
+  function stepBackColdStartStage() {
+    if (homeOpen || settingsPanelOpen) return false;
+    const sess = getSession();
+    const stage = sess?.stage || 'intake';
+    if (stage === 'guided_measure') {
+      if (
+        store.getState().guideListSubview === 'form' &&
+        (sess?.guideViewMode === 'list' || sess?.guideViewMode === 'pro')
+      ) {
+        api.onBackToListDom?.();
+        return true;
+      }
+      onStageTabDom('intake');
+      return true;
+    }
+    if (stage === 'review') {
+      onStageTabDom('guided_measure');
+      return true;
+    }
     return false;
   }
 
@@ -790,6 +860,7 @@ export function createDomShell(ctx) {
     isSettingsOpen: () => settingsPanelOpen,
     getHomeRoute: () => api.getHomeRoute?.(),
     stepUpHomeHierarchy: () => Boolean(api.stepUpHomeHierarchy?.()),
+    stepBackColdStartStage,
     openHomeView,
     closeHomeView,
     openSettingsPanel,
@@ -846,8 +917,8 @@ export function createDomShell(ctx) {
       toggleBtn.dataset.themeMode = mode;
       toggleBtn.dataset.sunMode = sunOn ? '1' : '0';
       const tip = isEn
-        ? `Theme: ${modeLabel}${sunOn ? ' (Sun mode)' : ''} — tap to switch`
-        : `Tema: ${modeLabel}${sunOn ? ' (Modo sol)' : ''} — toque para alternar`;
+        ? `Theme: ${modeLabel}${sunOn ? ' (Sun mode)' : ''} — tap to switch, hold/Shift-click for Sun mode`
+        : `Tema: ${modeLabel}${sunOn ? ' (Modo sol)' : ''} — toque para alternar, segure/Shift-clique para Modo sol`;
       toggleBtn.setAttribute('aria-label', tip);
     }
     const activeRadio = sunOn ? 'light' : mode;
@@ -877,6 +948,25 @@ export function createDomShell(ctx) {
       'station-mm',
       'unmeasured-reason',
       'unmeasured-evidence',
+      'face-int',
+      'face-ext',
+      'point-function',
+      'point-function-label',
+      'free-notes',
+      'datum-origin-note',
+      'datum-level-label',
+      'datum-level-mm',
+      'sink-note-evidence',
+      'plumb-base-height',
+      'plumb-position-x',
+      'plumb-start-height',
+      'plumb-end-height',
+      'plumb-direction',
+      'plumb-min-position',
+      'host-wall-id',
+      'door-swing',
+      'plane-kind',
+      'laser-reference',
       'survey-project-kind',
       'survey-project-new-name',
       'zone-label',
@@ -888,11 +978,12 @@ export function createDomShell(ctx) {
     ];
     for (const id of draftIds) {
       const el = /** @type {HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|null} */ ($(id));
-      if (!el || typeof el.value !== 'string') continue;
+      if (!el) continue;
       const isCheckbox = 'type' in el && (el.type === 'checkbox' || el.type === 'radio');
+      if (!isCheckbox && typeof el.value !== 'string') continue;
       fields.push({
         id,
-        value: el.value,
+        value: typeof el.value === 'string' ? el.value : '',
         checked: isCheckbox ? Boolean(/** @type {HTMLInputElement} */ (el).checked) : false,
         isCheckbox,
       });
@@ -902,6 +993,7 @@ export function createDomShell(ctx) {
     const activeId = typeof document !== 'undefined' ? document.activeElement?.id || '' : '';
     return { fields, createOpen, activeId };
   }
+  api.captureUnsavedDomDrafts = captureUnsavedDomDrafts;
 
   function restoreUnsavedDomDrafts(snapshot) {
     if (!snapshot) return;
@@ -937,6 +1029,7 @@ export function createDomShell(ctx) {
       $(snapshot.activeId)?.focus?.();
     }
   }
+  api.restoreUnsavedDomDrafts = restoreUnsavedDomDrafts;
 
   /**
    * Aplica tema no DOM, atualiza controles visuais, sincroniza Android/Windows nativo e redesenha SVGs.
@@ -1729,7 +1822,7 @@ export function createDomShell(ctx) {
       $(id)?.addEventListener('change', () => intakeDraft.queueIntakeDraftPersist(id));
     }
     $('cfg-locale')?.addEventListener('change', () => {
-      intakeDraft.queueIntakeDraftPersist('cfg-locale');
+      intakeDraft.persistIntakeDraftNow();
       const nextLoc = /** @type {HTMLSelectElement|null} */ ($('cfg-locale'))?.value;
       applyChromeI18n(document, nextLoc);
       // module-checks/qty labels não têm data-i18n (são montados via JS a
@@ -2033,10 +2126,31 @@ export function createDomShell(ctx) {
       setExpertModeEnabled(on);
       document.body?.classList.toggle('expert-mode', on);
     });
-    $('btn-theme-toggle')?.addEventListener('click', () => {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('asbuildo:native-storage-error', (ev) => {
+        const detail = /** @type {CustomEvent} */ (ev)?.detail;
+        api.setSaveStatus?.('error');
+        banners.showStorageError?.(
+          detail?.error ||
+            'Falha ao gravar armazenamento local nativo. Exporte um backup antes de fechar.'
+        );
+      });
+    }
+    $('btn-theme-toggle')?.addEventListener('click', (ev) => {
+      const mEv = /** @type {MouseEvent} */ (ev);
+      if (mEv?.shiftKey || mEv?.altKey) {
+        setSunModeEnabled(!isSunModeEnabled());
+        applyThemeAndSync({ redraw: true });
+        return;
+      }
       const base = isSunModeEnabled() ? 'light' : getThemeMode();
       const next = nextThemeMode(base);
       setThemeMode(next);
+      applyThemeAndSync({ redraw: true });
+    });
+    $('btn-theme-toggle')?.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      setSunModeEnabled(!isSunModeEnabled());
       applyThemeAndSync({ redraw: true });
     });
     const themeOptionsHost = $('cfg-theme-mode');

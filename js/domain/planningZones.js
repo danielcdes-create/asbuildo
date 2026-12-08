@@ -10,7 +10,7 @@ import { buildSpatialElements, sharedWallContacts } from './spatialElements.js';
 import { roundMm } from './consensus.js';
 import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
 import { computeWallPlumb, computeFloorLevelness } from './plumb.js';
-import { activeSurveyProject } from './surveyProjects.js';
+import { activeSurveyProject, isFocusedProject } from './surveyProjects.js';
 import { criticalTreatmentSize } from './openingControl.js';
 import { isStepActive } from './profiles.js';
 import { resolveFaceDrop, resolveFaceHeight, resolveMm } from './proSequence.js';
@@ -53,6 +53,7 @@ import {
  * @property {string|null} [sectorId]
  * @property {ZoneClearances} clearances
  * @property {string} notes
+ * @property {string|null} [projectId]
  * @property {string|null} [updatedAt]
  *
  * @typedef {object} ZoneWarning
@@ -326,6 +327,7 @@ export function bindInterventionToHost(zone, host = {}) {
  * @returns {boolean}
  */
 export function sessionHasProEnvelope(session) {
+  if (isFocusedProject(/** @type {any} */ (session))) return false;
   const seq = Array.isArray(session?.proSequence) ? session.proSequence : [];
   return seq.some((it) => it && it.kind === 'wall');
 }
@@ -381,18 +383,9 @@ export function planningZonesForActiveScope(session, zones = session?.planningZo
   const list = normalizePlanningZones(zones);
   if (!session) return list;
   const activeProj = activeSurveyProject(/** @type {any} */ (session));
-  if (!activeProj || activeProj.kind === 'room' || activeProj.id === 'whole') {
-    return list.filter((z) => {
-      const refs = [...z.widthIds, ...z.heightIds, ...z.depthIds, ...z.obstacleIds];
-      return !refs.length || refs.some((id) => !id.startsWith('target_'));
-    });
-  }
-  const pref = `target_${activeProj.id}::`;
-  const legacyPref = `target_${activeProj.id}_`;
-  return list.filter((z) => {
-    const refs = [...z.widthIds, ...z.heightIds, ...z.depthIds, ...z.obstacleIds];
-    return refs.some((id) => id.startsWith(pref) || id.startsWith(legacyPref));
-  });
+  const isFocused = Boolean(activeProj && activeProj.kind !== 'room' && activeProj.id !== 'whole');
+  const activeProjId = activeProj?.id || 'whole';
+  return list.filter((z) => planningZoneMatchesProjectScope(z, activeProjId, isFocused));
 }
 
 /**
@@ -610,6 +603,9 @@ export function createPlanningZone(opts = {}) {
     hostSegmentId: optionalId(opts.hostSegmentId),
     hostPanelId: optionalId(opts.hostPanelId),
     sectorId: optionalId(opts.sectorId),
+    ...(typeof opts.projectId === 'string' && opts.projectId.trim()
+      ? { projectId: opts.projectId.trim() }
+      : {}),
     clearances: normalizeClearances(opts.clearances, kind),
     notes: typeof opts.notes === 'string' ? opts.notes : '',
     updatedAt:
@@ -659,7 +655,35 @@ export function normalizePlanningZoneRemovedIds(raw) {
   return out;
 }
 
-import { invalidateFrozenDocument } from './documentState.js';
+import {
+  invalidateFrozenDocument,
+  ownerProjectIdForMeasureId,
+  planningZoneMatchesProjectScope,
+} from './documentState.js';
+
+/**
+ * @param {Partial<PlanningZone>|null|undefined} z
+ * @param {any} session
+ * @returns {string}
+ */
+export function ownerProjectIdForPlanningZone(z, session) {
+  if (!z || typeof z !== 'object') return session?.activeProjectId || 'whole';
+  if (typeof z.projectId === 'string' && z.projectId.trim()) return z.projectId.trim();
+  const refs = [
+    ...(Array.isArray(z.widthIds) ? z.widthIds : []),
+    ...(Array.isArray(z.heightIds) ? z.heightIds : []),
+    ...(Array.isArray(z.depthIds) ? z.depthIds : []),
+    ...(Array.isArray(z.obstacleIds) ? z.obstacleIds : []),
+    ...(typeof z.plumbRef === 'string' && z.plumbRef.trim() ? [z.plumbRef.trim()] : []),
+    ...(typeof z.floorPairRef === 'string' && z.floorPairRef.trim() ? [z.floorPairRef.trim()] : []),
+  ].filter((r) => typeof r === 'string' && r.trim());
+  for (const r of refs) {
+    const owner = ownerProjectIdForMeasureId(r, session);
+    if (owner && owner !== 'whole') return owner;
+  }
+  return 'whole';
+}
+
 /**
  * Remove uma zona pelo ID e registra tombstone local/remota para reconciliação.
  * @template {{ planningZones?: PlanningZone[], planningZoneRemovedIds?: string[] }} T
@@ -670,6 +694,7 @@ import { invalidateFrozenDocument } from './documentState.js';
 export function removePlanningZone(session, zoneId) {
   const cleanId = typeof zoneId === 'string' ? zoneId.trim() : '';
   const prevZones = normalizePlanningZones(session?.planningZones);
+  const removedZone = prevZones.find((z) => z.id === cleanId) || null;
   const nextZones = prevZones.filter((z) => z.id !== cleanId);
   const removed = normalizePlanningZoneRemovedIds([
     ...(session?.planningZoneRemovedIds || []),
@@ -680,11 +705,13 @@ export function removePlanningZone(session, zoneId) {
     planningZones: nextZones,
     planningZoneRemovedIds: removed,
   });
-  return prevZones.length !== nextZones.length
-    ? /** @type {T} */ (
-        /** @type {unknown} */ (invalidateFrozenDocument(next, 'planning_zone_removed'))
-      )
-    : /** @type {T} */ (next);
+  if (prevZones.length === nextZones.length) return /** @type {T} */ (next);
+  const ownerProjId = removedZone ? ownerProjectIdForPlanningZone(removedZone, session) : undefined;
+  return /** @type {T} */ (
+    /** @type {unknown} */ (
+      invalidateFrozenDocument(next, 'planning_zone_removed', { projectId: ownerProjId })
+    )
+  );
 }
 
 /**

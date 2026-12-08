@@ -291,7 +291,12 @@ export async function openPhotoOverlayEditor({
     async () => {
       const blob = await exportPhotoOverlay(
         src,
-        projectSurveyPoints(overlay, current(), { forExport: true })
+        projectSurveyPoints(overlay, current(), { forExport: true }),
+        {
+          isAi: Boolean(isAi || originalSrc),
+          calibrated: calibrationValid(),
+          stampNotice: true,
+        }
       );
       const fileName = `${imageId}-anotado.png`;
       if (typeof onDownload === 'function') {
@@ -1055,7 +1060,11 @@ export async function openPhotoOverlayEditor({
             );
           }
         }
-        if (a.text) {
+        const labelText =
+          a.kind === 'dimension' && !calibrationValid() && !a.measureId
+            ? `${a.text ? `${a.text} · ` : ''}${tr('cota anotada (sem calibração)')}`
+            : a.text;
+        if (labelText) {
           const t = node('text', {
             x: p.x + overlay.width / 70,
             y: p.y - overlay.width / 70,
@@ -1066,7 +1075,7 @@ export async function openPhotoOverlayEditor({
             'font-size': overlay.width / 40,
             'font-weight': 'bold',
           });
-          t.textContent = a.text;
+          t.textContent = labelText;
           g.append(t);
         }
       }

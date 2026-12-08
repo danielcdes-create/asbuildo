@@ -366,6 +366,19 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     })
     .join('');
   const shapeLabel = `${walkResult.wallSegments.length} parede(s)`;
+  const scaleMmCandidate = [2000, 1000, 500, 200].find(
+    (mm) => shiftedT.scale > 0 && mm * shiftedT.scale >= 44 && mm * shiftedT.scale <= W * 0.42
+  );
+  const scaleBarSvg = scaleMmCandidate
+    ? (() => {
+        const barW = (scaleMmCandidate * shiftedT.scale).toFixed(1);
+        const bx = W - 18 - Number(barW);
+        const by = H - footerH - 12;
+        const barLabel =
+          scaleMmCandidate >= 1000 ? `${scaleMmCandidate / 1000} m` : `${scaleMmCandidate} mm`;
+        return `<g class="pfp-scale-bar" aria-label="Escala gráfica ${barLabel}"><line x1="${bx.toFixed(1)}" y1="${by}" x2="${(W - 18).toFixed(1)}" y2="${by}" stroke="${pal.footerText}" stroke-width="2"/><line x1="${bx.toFixed(1)}" y1="${by - 3}" x2="${bx.toFixed(1)}" y2="${by + 3}" stroke="${pal.footerText}" stroke-width="1.5"/><line x1="${(W - 18).toFixed(1)}" y1="${by - 3}" x2="${(W - 18).toFixed(1)}" y2="${by + 3}" stroke="${pal.footerText}" stroke-width="1.5"/><text x="${(bx + Number(barW) / 2).toFixed(1)}" y="${by - 5}" text-anchor="middle" fill="${pal.footerText}" font-size="9.5" font-family="Segoe UI,system-ui,sans-serif">${barLabel}</text></g>`;
+      })()
+    : '';
 
   return `<svg data-drawing-theme="${theme}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
   <style>
@@ -399,6 +412,7 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   ${entryMark}
   ${labels.join('\n  ')}
   ${planOriginSvg(toSvg(planViewOrigin(walkResult.points), shiftedT), pal.footerText)}
+  ${scaleBarSvg}
   ${footer}
 </svg>`;
 }

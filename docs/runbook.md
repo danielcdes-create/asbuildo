@@ -1,4 +1,4 @@
-# Runbook Operacional (SRE & Produção) — Asbuildo (`v2.3.1`)
+# Runbook Operacional (SRE & Produção) — Asbuildo (`v2.3.2`)
 
 Procedimentos operacionais padronizados para implantação, validação pós-deploy, rollback de emergência e resposta a incidentes na VPS Linux e no canal OTA.
 
@@ -44,8 +44,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
    docker compose up -d
    ```
 4. **Smoke pós-deploy obrigatório:**
-   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.3.1"`, header `x-asbuildo-store-healthy: true`.
-   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20301`, `manifest_signature` RSA-4096 presente e `sha256` idêntico aos manifestos em `artifacts/`.
+   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.3.2"`, header `x-asbuildo-store-healthy: true`.
+   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20302`, `manifest_signature` RSA-4096 presente e `sha256` idêntico aos manifestos em `artifacts/`.
    - `HEAD http://127.0.0.1:5173/apk` e `HEAD http://127.0.0.1:5173/exe` → `200 OK` com `Content-Length` exato.
 
 ---
@@ -88,3 +88,32 @@ Caso o healthcheck pós-deploy falhe ou seja detectada regressão em produção:
   1. Conferir uso de memória do container: `docker stats --no-stream asbuildo-server` (normal em repouso: `~3–12 MiB`; pico sob upload de 16 MiB: `< 110 MiB`).
   2. Verificar validade/saldo de `XAI_API_KEY` e ajustar `XAI_HTTP_TIMEOUT_MS` se necessário.
   3. A coleta dimensional, os cálculos geométricos e todas as exportações (`ZIP`, `PDF`, `DXF`, `CSV`, `JSON`) seguem **100% operacionais offline** independentemente da disponibilidade da xAI.
+
+---
+
+## 5. Backup e Recuperação de Desastres — MongoDB Atlas (PITR & `mongodump`/`mongorestore`)
+
+### 5.1. Retenção Cloud Backup / Point-in-Time Restore (PITR)
+- No cluster MongoDB Atlas de produção (database `asbuildo`, DDL v7, 9 coleções: `sessions`, `projects`, `media`, `mediaChunks`, `snapshots`, `catalog`, `sessionTombstones`, `sessionMutationGuards`, `measurementPhotoJobs`), mantenha **Cloud Backup** habilitado com snapshots diários (retenção mínima de 7 dias) e **Continuous Cloud Backup (PITR)** quando suportado pelo tier do cluster.
+
+### 5.2. Backup Lógico Consistente sob Demanda (`mongodump --oplog`)
+Para gerar um dump consistente transacional antes de migrações estruturais:
+```bash
+mongodump --uri="$MONGO_URI" --db=asbuildo --gzip --archive="/secure-backups/asbuildo-$(date -u +%Y%m%dT%H%M%SZ).gz"
+```
+> Nunca armazene arquivos `.gz` de backup dentro do diretório público do repositório ou em `/opt/asbuildo/apk/`.
+
+### 5.3. Restauração Verificada em Destino Limpo (`mongorestore` + `--ensure-mongo` + `--audit-mongo`)
+1. Pausar o tráfego de escrita (`docker compose stop asbuildo`) para evitar mutações concorrentes durante o restore.
+2. Restaurar o arquivo em database limpo ou cluster de recuperação:
+   ```bash
+   mongorestore --uri="$MONGO_URI" --nsInclude="asbuildo.*" --drop --gzip --archive="/secure-backups/asbuildo-<timestamp>.gz"
+   ```
+3. Reaplicar validadores `$jsonSchema` DDL v7 e índices únicos, auditar integridade referencial/chunks e religar o serviço:
+   ```bash
+   cd /opt/asbuildo
+   docker compose run --rm asbuildo /app/asbuildo-server --ensure-mongo
+   docker compose run --rm asbuildo /app/asbuildo-server --audit-mongo
+   docker compose up -d
+   ```
+4. Confirmar `"ok": true` no `--audit-mongo` (`0` chunks ausentes, `0` órfãos) e `x-asbuildo-store-healthy: true` em `GET /api/health`.

@@ -290,14 +290,19 @@ export function renderGuideStage(ctx) {
       'scroll-margin-top',
       (ctx.$('app-topbar')?.getBoundingClientRect?.().height || 0) + 12 + 'px'
     );
+    const refLangAttr = s.locale === 'en-US' ? ' lang="pt-BR"' : '';
     referenceEl.innerHTML = reference
-      ? '<details class="context-help"><summary>ⓘ ' +
+      ? '<details class="context-help"' +
+        refLangAttr +
+        '><summary>ⓘ ' +
         escapeHtml(reference.title) +
         '</summary><p>' +
         escapeHtml(reference.text) +
         '</p>' +
         (reference.details
-          ? '<details><summary>Ver convenção do piso</summary><p>' +
+          ? '<details><summary>' +
+            escapeHtml(uiText('Ver convenção do piso', 'View floor datum convention', s.locale)) +
+            '</summary><p>' +
             escapeHtml(reference.details) +
             '</p></details>'
           : '') +
@@ -936,6 +941,7 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   if (!host) return;
   const id = step?.id || '';
   const sessionId = session?.id || '';
+  const loc = session?.settings?.locale || 'pt-BR';
   const ownerAttrs = ` data-measure-id="${escapeAttr(id)}" data-session-id="${escapeAttr(sessionId)}"`;
   const walls = listWallHostOptions(session);
   /** @type {string[]} */
@@ -943,7 +949,7 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   if (/^(door|window|pillar|beam|shaft|ac_unit)_\d+_/.test(id) && walls.length) {
     const cur = existing?.hostWallId || '';
     bits.push(
-      `<label for="host-wall-id">Parede anfitriã</label><select id="host-wall-id"${ownerAttrs}><option value="">Não definida</option>${walls
+      `<label for="host-wall-id">${escapeAttr(uiText('Parede anfitriã', 'Host wall', loc))}</label><select id="host-wall-id"${ownerAttrs}><option value="">${escapeAttr(uiText('Não definida', 'Not set', loc))}</option>${walls
         .map(
           (w) =>
             `<option value="${escapeAttr(w.id)}"${w.id === cur ? ' selected' : ''}>${escapeAttr(w.label)}</option>`
@@ -954,19 +960,31 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   if (/^door_\d+_width$/.test(id) || /^pro_door_\d+_width$/.test(id)) {
     const cur = existing?.swing || '';
     const sweep = doorLeafSweep(existing);
+    const fmtNum = new Intl.NumberFormat(loc === 'en-US' ? 'en-US' : 'pt-BR', {
+      maximumFractionDigits: 1,
+    });
     const area =
       sweep.areaMm2 == null
         ? ''
-        : `<p>Área varrida pela folha: ${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(sweep.areaMm2)} mm².</p>`;
-    bits.push(`<label for="door-swing">Sentido de abertura</label>
+        : `<p>${escapeAttr(uiText(`Área varrida pela folha: ${fmtNum.format(sweep.areaMm2)} mm².`, `Leaf sweep area: ${fmtNum.format(sweep.areaMm2)} mm².`, loc))}</p>`;
+    bits.push(`<label for="door-swing">${escapeAttr(uiText('Sentido de abertura', 'Opening swing direction', loc))}</label>
       <select id="door-swing"${ownerAttrs}>
-        <option value="">Não definido</option>
-        <option value="in"${cur === 'in' ? ' selected' : ''}>Abre para dentro</option>
-        <option value="out"${cur === 'out' ? ' selected' : ''}>Abre para fora</option>
-        <option value="sliding"${cur === 'sliding' ? ' selected' : ''}>De correr</option>
-        <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
+        <option value="">${escapeAttr(uiText('Não definido', 'Not set', loc))}</option>
+        <option value="in"${cur === 'in' ? ' selected' : ''}>${escapeAttr(uiText('Abre para dentro', 'Swings inward', loc))}</option>
+        <option value="out"${cur === 'out' ? ' selected' : ''}>${escapeAttr(uiText('Abre para fora', 'Swings outward', loc))}</option>
+        <option value="sliding"${cur === 'sliding' ? ' selected' : ''}>${escapeAttr(uiText('De correr', 'Sliding', loc))}</option>
+        <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>${escapeAttr(uiText('Indeterminado', 'Undetermined', loc))}</option>
       </select>
-      ${contextHelpHtml('Área varrida pela folha', `<p>Giro de 90° para dentro ou para fora usa a largura adotada como raio. De correr e sentido indeterminado não publicam área nem inventam um percurso.</p>${area}`)}`);
+      ${contextHelpHtml(
+        uiText('Área varrida pela folha', 'Leaf sweep area', loc),
+        `<p>${escapeAttr(
+          uiText(
+            'Giro de 90° para dentro ou para fora usa a largura adotada como raio. De correr e sentido indeterminado não publicam área nem inventam um percurso.',
+            'A 90° inward or outward swing uses the adopted door width as radius. Sliding or undetermined swing does not publish a sweep area or assume a path.',
+            loc
+          )
+        )}</p>${area}`
+      )}`);
   }
   if (isPlumbDeviationMeasureId(id)) {
     const cur = existing?.plumbDirection || '';
@@ -987,30 +1005,30 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       unit: session.settings?.unit,
       locale: session.settings?.locale,
     });
-    bits.push(`<label for="plumb-direction">Sentido físico do desaprumo (no topo)</label>
+    bits.push(`<label for="plumb-direction">${escapeAttr(uiText('Sentido físico do desaprumo (no topo)', 'Physical plumb tilt direction (at top)', loc))}</label>
       <select id="plumb-direction"${ownerAttrs}>
-        <option value="">Não definido</option>
-        <option value="in"${cur === 'in' ? ' selected' : ''}>Dentro do cômodo (avanço +Z)</option>
-        <option value="out"${cur === 'out' ? ' selected' : ''}>Fora do cômodo (recuo −Z)</option>
-        <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
+        <option value="">${escapeAttr(uiText('Não definido', 'Not set', loc))}</option>
+        <option value="in"${cur === 'in' ? ' selected' : ''}>${escapeAttr(uiText('Dentro do cômodo (avanço +Z)', 'Into room (lean in +Z)', loc))}</option>
+        <option value="out"${cur === 'out' ? ' selected' : ''}>${escapeAttr(uiText('Fora do cômodo (recuo −Z)', 'Out of room (lean out −Z)', loc))}</option>
+        <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>${escapeAttr(uiText('Indeterminado', 'Undetermined', loc))}</option>
       </select>
-      <label for="plumb-base-height">Comprimento vertical efetivo do prumo (${escapeAttr(unit)}) · opcional</label>
-      <input id="plumb-base-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1800 (deixe vazio se mediu na altura total)" value="${escapeAttr(baseHShown)}" />
-      <label for="plumb-position-x">Estação horizontal X do prumo (${escapeAttr(unit)}) · opcional</label>
-      <input id="plumb-position-x"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1200 (distância da borda esquerda)" value="${escapeAttr(posXShown)}" />
-      <label for="plumb-start-height">Altura inicial medida do prumo (${escapeAttr(unit)}) · opcional</label>
-      <input id="plumb-start-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 100 (cota Y acima do rodapé)" value="${escapeAttr(startHShown)}" />
-      <label for="plumb-end-height">Altura final medida do prumo (${escapeAttr(unit)}) · opcional</label>
-      <input id="plumb-end-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 2500 (cota Y próxima ao teto)" value="${escapeAttr(endHShown)}" />`);
+      <label for="plumb-base-height">${escapeAttr(uiText(`Comprimento vertical efetivo do prumo (${unit}) · opcional`, `Effective vertical plumb gauge length (${unit}) · optional`, loc))}</label>
+      <input id="plumb-base-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(uiText('ex.: 1800 (deixe vazio se mediu na altura total)', 'e.g. 1800 (leave blank if measured full height)', loc))}" value="${escapeAttr(baseHShown)}" />
+      <label for="plumb-position-x">${escapeAttr(uiText(`Estação horizontal X do prumo (${unit}) · opcional`, `Horizontal plumb station X (${unit}) · optional`, loc))}</label>
+      <input id="plumb-position-x"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(uiText('ex.: 1200 (distância da borda esquerda)', 'e.g. 1200 (distance from left edge)', loc))}" value="${escapeAttr(posXShown)}" />
+      <label for="plumb-start-height">${escapeAttr(uiText(`Altura inicial medida do prumo (${unit}) · opcional`, `Plumb start height (${unit}) · optional`, loc))}</label>
+      <input id="plumb-start-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(uiText('ex.: 100 (cota Y acima do rodapé)', 'e.g. 100 (Y height above baseboard)', loc))}" value="${escapeAttr(startHShown)}" />
+      <label for="plumb-end-height">${escapeAttr(uiText(`Altura final medida do prumo (${unit}) · opcional`, `Plumb end height (${unit}) · optional`, loc))}</label>
+      <input id="plumb-end-height"${ownerAttrs} type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(uiText('ex.: 2500 (cota Y próxima ao teto)', 'e.g. 2500 (Y height near ceiling)', loc))}" value="${escapeAttr(endHShown)}" />`);
   }
   if (plumbMeasureCollectsMinPosition(id)) {
     const cur = existing?.minPosition || '';
-    bits.push(`<label for="plumb-min-position">Posição do desvio</label>
+    bits.push(`<label for="plumb-min-position">${escapeAttr(uiText('Posição do desvio', 'Deviation position', loc))}</label>
       <select id="plumb-min-position"${ownerAttrs}>
-        <option value="">Não definida</option>
-        <option value="bottom"${cur === 'bottom' ? ' selected' : ''}>Baixo</option>
-        <option value="mid"${cur === 'mid' ? ' selected' : ''}>Meio</option>
-        <option value="top"${cur === 'top' ? ' selected' : ''}>Alto</option>
+        <option value="">${escapeAttr(uiText('Não definida', 'Not set', loc))}</option>
+        <option value="bottom"${cur === 'bottom' ? ' selected' : ''}>${escapeAttr(uiText('Baixo', 'Bottom', loc))}</option>
+        <option value="mid"${cur === 'mid' ? ' selected' : ''}>${escapeAttr(uiText('Meio', 'Middle', loc))}</option>
+        <option value="top"${cur === 'top' ? ' selected' : ''}>${escapeAttr(uiText('Alto', 'Top', loc))}</option>
       </select>`);
   }
   if (step?.station?.axis) {
@@ -1018,30 +1036,58 @@ export function renderMeasureTradeExtras($, session, step, existing) {
     const isElectricalPosition = /::electrical_position$|_electrical_position$/.test(id);
     const isHeightAxis = step.station.axis === 'height';
     const baseLabel = isHeightAxis
-      ? `Altura real desta estação (${unit})`
-      : `Posição horizontal real desta estação (${unit})`;
-    const label = `${baseLabel} · ${isElectricalPosition ? 'obrigatório' : 'opcional'}`;
+      ? uiText(
+          `Altura real desta estação (${unit})`,
+          `Actual height of this station (${unit})`,
+          loc
+        )
+      : uiText(
+          `Posição horizontal real desta estação (${unit})`,
+          `Actual horizontal position of this station (${unit})`,
+          loc
+        );
+    const label = `${baseLabel} · ${isElectricalPosition ? uiText('obrigatório', 'required', loc) : uiText('opcional', 'optional', loc)}`;
     const placeholder = isElectricalPosition
-      ? 'ex.: 1100 / 110cm (do piso ao centro)'
+      ? uiText('ex.: 1100 / 110cm (do piso ao centro)', 'e.g. 1100 / 110cm (floor to center)', loc)
       : isHeightAxis
-        ? 'ex.: 150 / 15cm (altura onde mediu)'
-        : 'ex.: 1100 / 110cm (distância da esquerda)';
+        ? uiText('ex.: 150 / 15cm (altura onde mediu)', 'e.g. 150 / 15cm (height measured at)', loc)
+        : uiText(
+            'ex.: 1100 / 110cm (distância da esquerda)',
+            'e.g. 1100 / 110cm (distance from left)',
+            loc
+          );
     const tipBody = isElectricalPosition
-      ? 'Altura do piso acabado até o centro deste ponto elétrico. As 3 leituras acima medem a distância horizontal a partir da borda esquerda; este campo registra a altura real do ponto.'
+      ? uiText(
+          'Altura do piso acabado até o centro deste ponto elétrico. As 3 leituras acima medem a distância horizontal a partir da borda esquerda; este campo registra a altura real do ponto.',
+          'Height from finished floor to the center of this electrical point. The 3 readings above measure horizontal distance from the left edge; this field records the actual point height.',
+          loc
+        )
       : isHeightAxis
-        ? 'Opcional. Anote a que altura do piso acabado você posicionou a trena ou o laser para tirar as 3 leituras de largura acima (ex.: 150 mm acima do rodapé). Se não precisar registrar a cota exata da faixa, deixe em branco.'
-        : 'Opcional. Anote a que distância da borda esquerda do trecho você posicionou a trena ou o laser para tirar as 3 leituras de altura acima. Se não precisar registrar a cota exata da faixa, deixe em branco.';
-    const stationTip = infoTipPair('info-station-mm', `Ajuda: ${baseLabel}`, tipBody);
+        ? uiText(
+            'Opcional. Anote a que altura do piso acabado você posicionou a trena ou o laser para tirar as 3 leituras de largura acima (ex.: 150 mm acima do rodapé). Se não precisar registrar a cota exata da faixa, deixe em branco.',
+            'Optional. Record the height above finished floor where you placed the tape or laser to take the 3 width readings above (e.g. 150 mm above baseboard). Leave blank if not needed.',
+            loc
+          )
+        : uiText(
+            'Opcional. Anote a que distância da borda esquerda do trecho você posicionou a trena ou o laser para tirar as 3 leituras de altura acima. Se não precisar registrar a cota exata da faixa, deixe em branco.',
+            'Optional. Record the distance from the left edge of the segment where you placed the tape or laser to take the 3 height readings above. Leave blank if not needed.',
+            loc
+          );
+    const stationTip = infoTipPair(
+      'info-station-mm',
+      uiText(`Ajuda: ${baseLabel}`, `Help: ${baseLabel}`, loc),
+      tipBody
+    );
     const shown = formatWorkUnitInput(existing?.stationMm, {
       unit: session.settings?.unit,
       locale: session.settings?.locale,
     });
     const heightStationHint = /(?:^|::|_)height_1$/.test(id)
-      ? '<p class="help-rule station-context-hint">Estação vinculada: <strong>altura esquerda</strong> (próximo à borda esquerda).</p>'
+      ? `<p class="help-rule station-context-hint">${uiText('Estação vinculada: <strong>altura esquerda</strong> (próximo à borda esquerda).', 'Linked station: <strong>left height</strong> (near left edge).', loc)}</p>`
       : /(?:^|::|_)height_2$/.test(id)
-        ? '<p class="help-rule station-context-hint">Estação vinculada: <strong>altura centro</strong> (região central do trecho).</p>'
+        ? `<p class="help-rule station-context-hint">${uiText('Estação vinculada: <strong>altura centro</strong> (região central do trecho).', 'Linked station: <strong>center height</strong> (middle of span).', loc)}</p>`
         : /(?:^|::|_)height_3$/.test(id)
-          ? '<p class="help-rule station-context-hint">Estação vinculada: <strong>altura direita</strong> (próximo à borda direita).</p>'
+          ? `<p class="help-rule station-context-hint">${uiText('Estação vinculada: <strong>altura direita</strong> (próximo à borda direita).', 'Linked station: <strong>right height</strong> (near right edge).', loc)}</p>`
           : '';
     const stationCheck =
       existing?.stationMm != null
@@ -1060,38 +1106,42 @@ export function renderMeasureTradeExtras($, session, step, existing) {
     const known = cur && cur !== 'unidentified';
     const fnTip = infoTipPair(
       'info-point-function',
-      'Ajuda: Função do ponto',
-      'A função não é uma cota em milímetros. Escolha um atalho rápido abaixo ou escreva o serviço. Não identificada é um registro válido.'
+      uiText('Ajuda: Função do ponto', 'Help: Point function', loc),
+      uiText(
+        'A função não é uma cota em milímetros. Escolha um atalho rápido abaixo ou escreva o serviço. Não identificada é um registro válido.',
+        'Point function is not a millimeter dimension. Pick a quick preset below or type the service name. Unidentified is a valid entry.',
+        loc
+      )
     );
     const quickOptions = [
-      ['Tomada elétrica', 'Tomada elétrica'],
-      ['Antena / TV', 'Antena / TV'],
-      ['Rede / dados', 'Rede / dados'],
-      ['Passa-cabos', 'Passa-cabos'],
-      ['Interruptor', 'Interruptor'],
-      ['unidentified', 'Não identificada'],
+      ['Tomada elétrica', uiText('Tomada elétrica', 'Power outlet', loc)],
+      ['Antena / TV', uiText('Antena / TV', 'Antenna / TV', loc)],
+      ['Rede / dados', uiText('Rede / dados', 'Network / data', loc)],
+      ['Passa-cabos', uiText('Passa-cabos', 'Cable pass-through', loc)],
+      ['Interruptor', uiText('Interruptor', 'Light switch', loc)],
+      ['unidentified', uiText('Não identificada', 'Unidentified', loc)],
     ];
-    bits.push(`<div class="label-with-info"><label for="point-function">Função do ponto</label>${fnTip.btn}</div>${fnTip.panel}
-      <div class="preset-chip-grid" role="group" aria-label="Atalhos de função do ponto">
+    bits.push(`<div class="label-with-info"><label for="point-function">${escapeAttr(uiText('Função do ponto', 'Point function', loc))}</label>${fnTip.btn}</div>${fnTip.panel}
+      <div class="preset-chip-grid" role="group" aria-label="${escapeAttr(uiText('Atalhos de função do ponto', 'Point function presets', loc))}">
         ${quickOptions.map(([val, text]) => `<button type="button" class="secondary preset-chip-btn" data-point-fn-preset="${escapeAttr(val)}">${escapeAttr(text)}</button>`).join('')}
       </div>
       <select id="point-function">
-        <option value="">Ainda não registrada</option>
-        <option value="unidentified"${cur === 'unidentified' ? ' selected' : ''}>Não identificada</option>
-        <option value="known"${known ? ' selected' : ''}>Conhecida</option>
+        <option value="">${escapeAttr(uiText('Ainda não registrada', 'Not recorded yet', loc))}</option>
+        <option value="unidentified"${cur === 'unidentified' ? ' selected' : ''}>${escapeAttr(uiText('Não identificada', 'Unidentified', loc))}</option>
+        <option value="known"${known ? ' selected' : ''}>${escapeAttr(uiText('Conhecida', 'Known', loc))}</option>
       </select>
-      <label for="point-function-label">Nome da função conhecida</label>
-      <input id="point-function-label" type="text" placeholder="Ex.: Tomada dupla 10A, Coaxial TV, RJ45…" value="${known ? escapeAttr(cur) : ''}" />`);
+      <label for="point-function-label">${escapeAttr(uiText('Nome da função conhecida', 'Known function name', loc))}</label>
+      <input id="point-function-label" type="text" placeholder="${escapeAttr(uiText('Ex.: Tomada dupla 10A, Coaxial TV, RJ45…', 'e.g. Duplex 10A outlet, Coax TV, RJ45…', loc))}" value="${known ? escapeAttr(cur) : ''}" />`);
   }
   if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {
     const cur = existing?.planeKind || '';
-    bits.push(`<label for="plane-kind">Tipo de plano</label>
+    bits.push(`<label for="plane-kind">${escapeAttr(uiText('Tipo de plano', 'Wall plane material', loc))}</label>
       <select id="plane-kind"${ownerAttrs}>
-        <option value="">Não definido</option>
-        <option value="masonry"${cur === 'masonry' ? ' selected' : ''}>Alvenaria</option>
+        <option value="">${escapeAttr(uiText('Não definido', 'Not set', loc))}</option>
+        <option value="masonry"${cur === 'masonry' ? ' selected' : ''}>${escapeAttr(uiText('Alvenaria', 'Masonry', loc))}</option>
         <option value="drywall"${cur === 'drywall' ? ' selected' : ''}>Drywall</option>
-        <option value="shaft"${cur === 'shaft' ? ' selected' : ''}>Shaft / prumada</option>
-        <option value="other"${cur === 'other' ? ' selected' : ''}>Outro</option>
+        <option value="shaft"${cur === 'shaft' ? ' selected' : ''}>${escapeAttr(uiText('Shaft / prumada', 'MEP shaft / chase', loc))}</option>
+        <option value="other"${cur === 'other' ? ' selected' : ''}>${escapeAttr(uiText('Outro', 'Other', loc))}</option>
       </select>`);
   }
   if (!bits.length) {

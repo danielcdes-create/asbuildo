@@ -81,6 +81,8 @@ import {
   formatSurveyDocumentHeader,
   listInterferences,
 } from './surveyDocument.js';
+import { ownerProjectIdForMeasureId } from './documentState.js';
+import { evaluateFabricationReadiness } from './geometricIntelligence.js';
 import { formatSoffitCornerLines, applyFieldControls } from './openingControl.js';
 import { withPublicationMeasures } from './measureAvailability.js';
 import { generateFloorPlanSvg } from './floorPlanView.js';
@@ -193,11 +195,51 @@ function publicationSession(session) {
   return applyFieldControls({ ...session, measures });
 }
 
-/** Publication reason accompanies a withheld number in every output. */
+/**
+ * Escopo de pertencimento de uma medida ao projeto ativo (evita vazar irmãos/cômodo).
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ */
+function measureBelongsToActiveExportScope(session, measureId) {
+  const activeProj = session ? activeSurveyProject(session) : null;
+  const activeProjId = activeProj?.id || 'whole';
+  if (isFocusedProject(session)) {
+    return ownerProjectIdForMeasureId(measureId, session) === activeProjId;
+  }
+  return !String(measureId || '').startsWith('target_');
+}
+
+/**
+ * Cabeçalho padronizado de identificação e aptidão para fabricação para artefatos derivados.
+ * @param {import('./session.js').Session} rawSession
+ */
+function exportFabricationHeaderLines(rawSession) {
+  const projCtx = projectReportContext(rawSession);
+  const gate = evaluateFabricationReadiness(rawSession);
+  const rev = rawSession?.surveyRevision ?? 1;
+  const statusLine = gate.aptForFabrication
+    ? `Status de fabricação: APROVADA PARA FABRICAÇÃO (${gate.approvalTrace?.responsible || 'responsável registrado'})`
+    : `Status de fabricação: NÃO APTA PARA FABRICAÇÃO — uso exclusivo para conferência (${gate.blockers.length} pendência(s)/bloqueio(s))`;
+  return [
+    `Obra: ${rawSession?.workName || 'Avulso'} · Ambiente: ${rawSession?.roomName || rawSession?.id || '—'} · Projeto: ${projCtx.projectName} · Revisão: v${rev}`,
+    statusLine,
+  ];
+}
+
+/** Publication reason accompanies a withheld number or spread exception in every output. */
 function publicationRestrictionLines(session) {
-  return Object.entries(session.measures || {}).flatMap(([id, entry]) => {
-    if (entry.notes?.startsWith('CONFLITO / CONFLICT:') || entry.evidenceIssues?.length)
-      return [`[${id}] ${entry.notes}`];
+  return Object.entries(session?.measures || {}).flatMap(([id, entry]) => {
+    if (!entry || !measureBelongsToActiveExportScope(session, id)) return [];
+    if (entry.notes?.startsWith('CONFLITO / CONFLICT:') || entry.evidenceIssues?.length) {
+      return [`[${id}] ${entry.notes || entry.evidenceIssues?.join('; ')}`];
+    }
+    if (entry.spreadAccepted) {
+      const restriction =
+        entry.spreadException?.remainingRestriction ||
+        'A regra de repetição permanece fail; o aceite não aprova o ponto nem libera fabricação.';
+      const reason = entry.spreadException?.reason ? ` (${entry.spreadException.reason})` : '';
+      return [`[${id}] EXCEÇÃO DE DISPERSÃO ACEITA${reason}: ${restriction}`];
+    }
     return [];
   });
 }
@@ -468,7 +510,17 @@ export function exportHumanReport(session, steps) {
       const blocks = [];
       const niche = formatNicheReport(session);
       if (niche) blocks.push(niche);
-      blocks.push(...formatDoorLeafSweepLines(session), ...formatSoffitCornerLines(session));
+      const sharedContextLines = [
+        ...formatDoorLeafSweepLines(session),
+        ...formatSoffitCornerLines(session),
+      ];
+      if (isFocusedProject(session)) {
+        blocks.push(
+          ...sharedContextLines.map((line) => `${line} [contexto compartilhado do cômodo]`)
+        );
+      } else {
+        blocks.push(...sharedContextLines);
+      }
       return blocks.length ? ['', ...blocks] : [];
     })(),
     `Revisão de avaliação: ${evaluation.revisionId}`,
@@ -940,6 +992,7 @@ function listAllWallBaseboards(session, activeProjectId = null) {
  * @returns {string}
  */
 export function exportCutListText(session, zones, opts = {}) {
+  const rawSession = session;
   session = publicationSession(session);
   const s = settingsOf(session);
   const fmtMm = (mm) =>
@@ -952,9 +1005,15 @@ export function exportCutListText(session, zones, opts = {}) {
   const cutList = buildCutList(session, zoneList, {
     materialThicknessMm: opts.materialThicknessMm ?? s.materialThicknessMm,
     edgeBandMm: opts.edgeBandMm ?? s.edgeBandMm,
-    clearanceMm: opts.clearanceMm ?? s.clearanceMm,
+    clearanceMm: opts.clearanceMm,
   });
-  return [formatCutListText(cutList, fmtMm), ...publicationRestrictionLines(session)].join('\n');
+  const restrictions = publicationRestrictionLines(session);
+  return [
+    ...exportFabricationHeaderLines(rawSession),
+    '',
+    formatCutListText(cutList, fmtMm),
+    ...(restrictions.length ? ['', 'Restrições metrológicas e ressalvas:', ...restrictions] : []),
+  ].join('\n');
 }
 
 /**
@@ -964,13 +1023,17 @@ export function exportCutListText(session, zones, opts = {}) {
  * @returns {string}
  */
 export function exportInstallSheetsText(session, zones) {
+  const rawSession = session;
   session = publicationSession(session);
   const s = settingsOf(session);
   const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
   const zoneList = executablePlanningZones(session, zones != null ? zones : session.planningZones);
+  const restrictions = publicationRestrictionLines(session);
   return [
+    ...exportFabricationHeaderLines(rawSession),
+    '',
     formatInstallSheetText(session, zoneList, fmtMm),
-    ...publicationRestrictionLines(session),
+    ...(restrictions.length ? ['', 'Restrições metrológicas e ressalvas:', ...restrictions] : []),
   ].join('\n');
 }
 
@@ -1065,6 +1128,14 @@ export function exportMeasuresCsv(session, steps) {
     const isUncollectedCsv =
       rm.statuses.collection_status === 'not_collected' ||
       rm.statuses.collection_status === 'not_applicable';
+    const csvNotes = [
+      e?.notes || '',
+      e?.alertAcknowledgedAt
+        ? `[alerta reconhecido em ${e.alertAcknowledgedAt}${e.alertAcknowledgedNote ? `: ${e.alertAcknowledgedNote}` : ''}]`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     lines.push(
       [
         esc(step.id),
@@ -1081,7 +1152,7 @@ export function exportMeasuresCsv(session, steps) {
         e?.spreadMm != null ? String(e.spreadMm) : '',
         esc(e?.face || ''),
         esc(isUncollectedCsv ? '' : e?.instrument || ''),
-        esc(e?.notes || ''),
+        esc(csvNotes),
         rm.statuses.collection_status === 'not_applicable' ? '1' : '0',
         e?.needsRecollect ? '1' : '0',
         e?.spreadAccepted ? '1' : '0',
@@ -1140,15 +1211,20 @@ export function exportMeasuresCsv(session, steps) {
  * @returns {string}
  */
 export function exportCadBimText(session, steps) {
+  const rawSession = session;
   session = publicationSession(session);
   steps = projectSteps(session) || steps;
   const s = settingsOf(session);
   const unit = s.exportUnit || 'mm';
   const cleanLine = (v) => String(v ?? '').replace(/[\r\n]+/g, ' / ');
   const cleanField = (v) => cleanLine(v).replace(/\|/g, '/');
+  const fabGate = evaluateFabricationReadiness(rawSession);
+  const restrictions = publicationRestrictionLines(session);
   const lines = [
     '# ASBUILDO CAD/BIM export',
-    `# work=${cleanLine(session.workName || 'Avulso')}; location=${cleanLine(session.roomName || session.id)}; project=${cleanLine(projectReportContext(session).projectName)}; project_id=${cleanLine(projectReportContext(session).projectId)}`,
+    `# work=${cleanLine(session.workName || 'Avulso')}; location=${cleanLine(session.roomName || session.id)}; project=${cleanLine(projectReportContext(session).projectName)}; project_id=${cleanLine(projectReportContext(session).projectId)}; survey_revision=v${rawSession?.surveyRevision ?? 1}`,
+    `# fabrication_status=${fabGate.aptForFabrication ? 'APPROVED_FOR_FABRICATION' : 'NOT_APT_FOR_FABRICATION'}; label=${cleanLine(fabGate.labelPtBr)}; blockers=${fabGate.blockers.length}`,
+    ...restrictions.map((r) => `# restriction=${cleanLine(r)}`),
     `# ${cleanLine(unitLegend({ ...s, unit }))}`,
     `# canonical_storage=mm; display_unit=${cleanLine(s.unit)}; export_unit=${cleanLine(unit)}; precision_mm=${s.precisionMm}`,
     `# locale=${cleanLine(s.locale)}; object_order=${cleanLine(s.objectDimOrder)}; room_order=${cleanLine(s.roomDimOrder)}`,
@@ -1596,6 +1672,9 @@ export function exportCadBimJson(session, steps) {
       needs_recollect: m.needsRecollect,
       spread_accepted: Boolean(m.spreadAccepted),
       spread_exception: isUncollectedJson ? null : m.spreadException || null,
+      alert_acknowledged: Boolean(m.alertAcknowledgedAt),
+      alert_acknowledged_at: m.alertAcknowledgedAt || null,
+      alert_acknowledged_note: m.alertAcknowledgedNote || null,
       repeat_rule_status: isUncollectedJson ? null : m.repeatRuleStatus || null,
       adoption_method: isUncollectedJson
         ? null
@@ -2118,15 +2197,23 @@ export function exportDxfR12(session, steps) {
       .replace(/\u2265/g, '>=')
       .replace(/\u2260/g, '!=');
     let out = '';
+    const cp1252ExtraSet = new Set([
+      0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039,
+      0x0152, 0x017d, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122,
+      0x0161, 0x203a, 0x0153, 0x017e, 0x0178,
+    ]);
     for (const ch of text) {
       const cp = ch.codePointAt(0) || 0;
-      if ((cp >= 0x20 && cp <= 0x7e) || (cp >= 0xa0 && cp <= 0xff)) {
+      if ((cp >= 0x20 && cp <= 0x7e) || (cp >= 0xa0 && cp <= 0xff) || cp1252ExtraSet.has(cp)) {
         out += ch;
       } else {
         const stripped = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         for (const asc of stripped) {
           const acp = asc.codePointAt(0) || 0;
-          out += (acp >= 0x20 && acp <= 0x7e) || (acp >= 0xa0 && acp <= 0xff) ? asc : '?';
+          out +=
+            (acp >= 0x20 && acp <= 0x7e) || (acp >= 0xa0 && acp <= 0xff) || cp1252ExtraSet.has(acp)
+              ? asc
+              : '?';
         }
       }
     }
@@ -2188,16 +2275,25 @@ export function exportDxfR12(session, steps) {
 
   const scheduleX = planLines.length ? maxX + 800 : 0;
   const titleY = planLines.length ? maxY + 400 : 0;
+  const dxfProjCtx = projectReportContext(session);
+  const dxfFabGate = evaluateFabricationReadiness(session);
   pushText(
     planLines.length ? minX : 0,
     titleY,
     120,
     'TITLE',
-    `ASBUILDO DXF planta LINE mm · ${session.id || ''} · ${session.basicDescription || ''}`.trim()
+    `ASBUILDO DXF planta LINE mm · Obra: ${session.workName || 'Avulso'} · Ambiente: ${session.roomName || session.id || ''} · Projeto: ${dxfProjCtx.projectName} · v${session.surveyRevision ?? 1}`.trim()
   );
   pushText(
     planLines.length ? minX : 0,
-    titleY - 250,
+    titleY - 180,
+    100,
+    'TITLE',
+    `Fabricacao: ${dxfFabGate.aptForFabrication ? 'APROVADA PARA FABRICACAO' : `NAO APTA PARA FABRICACAO (${dxfFabGate.blockers.length} bloqueio(s))`}`
+  );
+  pushText(
+    planLines.length ? minX : 0,
+    titleY - 360,
     100,
     'TITLE',
     `Eixos: X=${s.axisXLabel}; Y=${s.axisYLabel}; Z=${s.axisZLabel}`
@@ -2205,7 +2301,7 @@ export function exportDxfR12(session, steps) {
   if (planLines.length)
     pushText(
       minX,
-      titleY - 500,
+      titleY - 540,
       80,
       'TITLE',
       'Planta: DXF X = planta X; DXF Y = planta Z. Cotas TEXT à direita.'
@@ -2240,6 +2336,13 @@ export function exportDxfR12(session, steps) {
       line = `[${step.id}] ${title}: projeto=${delta.designMm} as-built=${m.asBuiltMm} Delta=${delta.deltaMm}${flag} mm`;
     } else {
       line = `[${step.id}] ${title}: as-built=${m.asBuiltMm} mm`;
+    }
+    if (
+      typeof m.notes === 'string' &&
+      m.notes.trim() &&
+      !m.notes.startsWith('CONFLITO / CONFLICT:')
+    ) {
+      line += ` | nota=${m.notes.replace(/[\r\n]+/g, ' ').trim()}`;
     }
     line = dxfTextWithSpreadRestriction(line, m);
     const y = planLines.length ? maxY - row * 250 : -row * 250;
@@ -2678,7 +2781,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       });
       floorPlanHtml = `
     <div class="section">
-      <h2>Planta à escala</h2>
+      <h2>${layout.approximate ? 'Planta aproximada (esquemática)' : 'Planta à escala'}</h2>
       ${svg}
     </div>`;
     }
@@ -2798,11 +2901,13 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       collectionCell = 'Coletada';
       const plumbPub = evaluatePlumbPublication(m, { measureId: step.id, session });
       if (rm.statuses.conformity_status === 'out_of_reference') {
-        statusLabel =
+        const baseOutLabel =
           plumbPub.applies && plumbPub.statusLabel ? plumbPub.statusLabel : 'Fora da referência';
+        statusLabel = m.alertAcknowledgedAt ? `${baseOutLabel} (alerta reconhecido)` : baseOutLabel;
         rowClass = ' class="warn"';
       } else {
-        statusLabel = m.spreadAccepted ? 'OK (spread aceito)' : 'OK';
+        const baseOkLabel = m.spreadAccepted ? 'OK (spread aceito)' : 'OK';
+        statusLabel = m.alertAcknowledgedAt ? `${baseOkLabel} (alerta reconhecido)` : baseOkLabel;
         if (m.spreadAccepted) rowClass = ' class="warn"';
       }
       const baseCellText = m.customLabel
@@ -3079,6 +3184,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
                   : row.source === 'target'
                     ? activeSurveyProject(session).name || `Alvo ${row.n}`
                     : `Pano ${row.n}`,
+              direction: row.direction || undefined,
               directionNote: row.notes || undefined,
             })
           )
@@ -3207,12 +3313,14 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       const cap = `${linkedStep}${p?.fileName ? ` · ${p.fileName}` : ''}`;
       emitFigure(p?.dataUrl, cap, cap, isStepBound ? 'bound' : 'unbound');
     }
-    for (const p of session.clarifiedPhotos || []) {
-      const aiNote = isIllustrativeAiSketchImage(session, p?.id)
-        ? ' [Croqui ilustrativo por IA — sem escala metrológica]'
-        : '';
-      const cap = `${p.fileName || 'Croqui de referência'}${aiNote}`;
-      emitFigure(p?.dataUrl, cap, cap, 'sketch');
+    if (!focused) {
+      for (const p of session.clarifiedPhotos || []) {
+        const aiNote = isIllustrativeAiSketchImage(session, p?.id)
+          ? ' [Croqui ilustrativo por IA — sem escala metrológica]'
+          : '';
+        const cap = `${p.fileName || 'Croqui de referência'}${aiNote}`;
+        emitFigure(p?.dataUrl, cap, cap, 'sketch');
+      }
     }
     for (const step of steps) {
       const entry = session.measures?.[step.id];
@@ -3352,7 +3460,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   ${groupsHtml}
   ${projectSteps(session) && (floorPlanHtml || slopesHtml || planningZonesHtml) ? '<h2>Referências compartilhadas do local</h2><p>A geometria abaixo pertence ao local. A tabela de medidas acima pertence ao projeto selecionado.</p>' : ''}
   ${focused && floorPlanHtml ? '<section class="section"><h2>Legenda de cores dos desenhos</h2>' + drawingLegendListHtml('sun') + '</section>' + floorPlanHtml : ''}
-  ${sinkAssembliesReportHtml(session, escapeHtml, (mm) => formatLinear(mm, s)).replace(/<details>/g, '<details open>')}
+  ${!focused ? sinkAssembliesReportHtml(session, escapeHtml, (mm) => formatLinear(mm, s)).replace(/<details(?=\s|>)/g, '<details open') : ''}
   ${slopesHtml}
   ${floorLevelHtml}
   ${wallPlumbHtml}
@@ -3382,7 +3490,9 @@ export function buildSurveyPackText(session, steps) {
   const structuredInterferences =
     diag.geometricIntelligence?.electricalAndObstacles?.interferences || [];
   const openingProofs = listOpeningSquareProofs(session);
-  const photos = Array.isArray(session.widePhotos) ? session.widePhotos : [];
+  const photos = (Array.isArray(session.widePhotos) ? session.widePhotos : []).filter(
+    (p) => !p?.stepId || measureBelongsToActiveExportScope(session, p.stepId)
+  );
   const photoLines = photos.length
     ? photos.map(
         (p) => `- ${p.id} · ${p.fileName || 'foto'} · ponto=${p.stepId || '(sem amarração)'}`

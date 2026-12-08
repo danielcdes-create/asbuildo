@@ -1283,9 +1283,11 @@ async function handleSyncApi(req, res, ctx) {
           });
           return ctx.syncStore.putMeasurementAsset(sidParam, aidParam, body);
         });
-      } else if (req.method === 'GET')
-        result = await ctx.syncStore.getMeasurementAsset(sidParam, aidParam);
-      else {
+      } else if (req.method === 'GET') {
+        result = await (ctx.withMediaDownloadGate
+          ? ctx.withMediaDownloadGate(() => ctx.syncStore.getMeasurementAsset(sidParam, aidParam))
+          : ctx.syncStore.getMeasurementAsset(sidParam, aidParam));
+      } else {
         sendJson(res, 405, { ok: false });
         return;
       }
@@ -1302,7 +1304,31 @@ async function handleSyncApi(req, res, ctx) {
   }
   if (url === '/api/sync/library' && req.method === 'GET') {
     const library = await ctx.syncStore.readLibrary();
-    sendJson(res, 200, { ok: true, library });
+    const projectsById = new Map();
+    for (const p of Array.isArray(library?.projects) ? library.projects : []) {
+      const pid = typeof p?.id === 'string' ? p.id.trim() : '';
+      if (!pid) continue;
+      const pname = typeof p?.name === 'string' && p.name.trim() ? p.name.trim() : pid;
+      projectsById.set(pid, {
+        id: pid,
+        name: pname,
+        roomCount: 0,
+        updatedAt: '',
+        ...(typeof p?.archived === 'boolean' ? { archived: p.archived } : {}),
+      });
+    }
+    for (const e of Array.isArray(library?.entries) ? library.entries : []) {
+      const pid = typeof e?.projectId === 'string' ? e.projectId.trim() : '';
+      if (!pid) continue;
+      const pname =
+        typeof e?.projectName === 'string' && e.projectName.trim() ? e.projectName.trim() : pid;
+      const upd = typeof e?.updatedAt === 'string' ? e.updatedAt : '';
+      const cur = projectsById.get(pid) || { id: pid, name: pname, roomCount: 0, updatedAt: upd };
+      cur.roomCount += 1;
+      if (upd > cur.updatedAt) cur.updatedAt = upd;
+      projectsById.set(pid, cur);
+    }
+    sendJson(res, 200, { ok: true, library, projects: [...projectsById.values()] });
     return;
   }
 
@@ -1672,15 +1698,27 @@ export function createAsbuildoServer(opts = {}) {
       }
     }
     if (map.size >= 2048 && !map.has(bucketKey)) {
-      let oldestKey = null;
-      let oldestStart = Infinity;
+      let evictKey = null;
+      let evictCount = Infinity;
+      let evictStart = Infinity;
+      let fallbackOldestKey = null;
+      let fallbackOldestStart = Infinity;
       for (const [bKey, bVal] of map.entries()) {
-        if (bVal.startedAt < oldestStart) {
-          oldestStart = bVal.startedAt;
-          oldestKey = bKey;
+        if (bVal.startedAt < fallbackOldestStart) {
+          fallbackOldestStart = bVal.startedAt;
+          fallbackOldestKey = bKey;
+        }
+        if (
+          bVal.count < limit &&
+          (bVal.count < evictCount || (bVal.count === evictCount && bVal.startedAt < evictStart))
+        ) {
+          evictCount = bVal.count;
+          evictStart = bVal.startedAt;
+          evictKey = bKey;
         }
       }
-      if (oldestKey !== null) map.delete(oldestKey);
+      const keyToDelete = evictKey !== null ? evictKey : fallbackOldestKey;
+      if (keyToDelete !== null) map.delete(keyToDelete);
     }
     let bucket = map.get(bucketKey);
     if (!bucket || t - bucket.startedAt >= rateWindowMs) {
@@ -1700,6 +1738,22 @@ export function createAsbuildoServer(opts = {}) {
     const task = mediaUploadQueue.then(work);
     mediaUploadQueue = task.catch(() => {});
     return task;
+  };
+  let activeMediaDownloads = 0;
+  /** @type {Array<() => void>} */
+  const mediaDownloadWaiters = [];
+  const withMediaDownloadGate = async (work) => {
+    if (activeMediaDownloads >= 2) {
+      await new Promise((resolve) => mediaDownloadWaiters.push(resolve));
+    }
+    activeMediaDownloads += 1;
+    try {
+      return await work();
+    } finally {
+      activeMediaDownloads = Math.max(0, activeMediaDownloads - 1);
+      const next = mediaDownloadWaiters.shift();
+      if (next) next();
+    }
   };
   const dataRootDir = path.resolve(
     ROOT,
@@ -1797,6 +1851,13 @@ export function createAsbuildoServer(opts = {}) {
       }
 
       if (url === '/api/health') {
+        if (req.headers['tailscale-funnel-request']) {
+          sendJson(res, 403, {
+            ok: false,
+            error: 'Acesso público via Tailscale Funnel bloqueado.',
+          });
+          return;
+        }
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           sendJson(res, 405, { ok: false, error: 'Method not allowed' });
           return;
@@ -1891,14 +1952,22 @@ export function createAsbuildoServer(opts = {}) {
           sessionToken,
           tailscaleHost,
           tailscaleAllowedUsers,
-          checkSyncUnauthRateLimit: (r) =>
-            consumeFromMap(
-              syncUnauthBuckets,
-              `sync_unauth:${String(r.socket?.remoteAddress || 'local')}`,
-              rateLimit
-            ),
+          checkSyncUnauthRateLimit: (r) => {
+            const addr = String(r.socket?.remoteAddress || 'local');
+            let key = `sync_unauth:${addr}`;
+            if (isLoopbackAddress(addr)) {
+              const xff = String(r.headers?.['x-forwarded-for'] || '')
+                .split(',')[0]
+                .trim();
+              const tsLogin = String(r.headers?.['tailscale-user-login'] || '').trim();
+              if (xff && xff.length <= 64) key = `sync_unauth:${addr}:xff:${xff}`;
+              else if (tsLogin && tsLogin.length <= 120) key = `sync_unauth:${addr}:ts:${tsLogin}`;
+            }
+            return consumeFromMap(syncUnauthBuckets, key, rateLimit);
+          },
           diskFallbackActive,
           withMediaUploadGate,
+          withMediaDownloadGate,
           measurementPhotoJobs,
         });
         return;
@@ -1953,6 +2022,13 @@ export function createAsbuildoServer(opts = {}) {
       }
 
       const hasFunnel = Boolean(req.headers['tailscale-funnel-request']);
+      if (hasFunnel) {
+        sendJson(res, 403, {
+          ok: false,
+          error: 'Acesso público via Tailscale Funnel bloqueado.',
+        });
+        return;
+      }
       const hasTsLogin = Boolean(req.headers['tailscale-user-login']);
       const tsTrusted = isTrustedTailscaleUserRequest(req, tsPolicy);
       const pinnedTsPolicy =

@@ -400,7 +400,7 @@ pub fn sync_token_matches(got: &str, expected: &str) -> bool {
     constant_time_str_eq(got, expected)
 }
 
-const SESSION_TOKEN_ROTATION_SECS: u64 = 86_400;
+const SESSION_TOKEN_ROTATION_SECS: u64 = 28_800;
 
 #[derive(Debug)]
 struct RotatingSessionState {
@@ -444,8 +444,15 @@ impl SessionTokenRing {
         if !st.pinned
             && now.duration_since(st.rotated_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS)
         {
+            let prev_issued_at = st.rotated_at;
             let old = std::mem::replace(&mut st.current, generate_session_token());
-            st.previous = Some((old, now));
+            st.previous = if now.duration_since(prev_issued_at)
+                < Duration::from_secs(SESSION_TOKEN_ROTATION_SECS)
+            {
+                Some((old, prev_issued_at))
+            } else {
+                None
+            };
             st.rotated_at = now;
         }
         st.current.clone()
@@ -457,6 +464,13 @@ impl SessionTokenRing {
         }
         let mut st = self.inner.lock().unwrap();
         let now = Instant::now();
+        if !st.pinned
+            && now.duration_since(st.rotated_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS)
+        {
+            st.current = generate_session_token();
+            st.previous = None;
+            st.rotated_at = now;
+        }
         if let Some((_, prev_at)) = &st.previous {
             if now.duration_since(*prev_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS) {
                 st.previous = None;
@@ -638,20 +652,24 @@ impl RateLimiter {
             let win = self.window;
             map.retain(|_, b| now.duration_since(b.started_at) < win);
         }
-        if map.len() >= 2048 && !map.contains_key(key) {
-            if let Some(oldest_key) = map
-                .iter()
-                .min_by_key(|(_, b)| b.started_at)
-                .map(|(k, _)| k.clone())
-            {
-                map.remove(&oldest_key);
-            }
-        }
         let max_allowed = if is_poll {
             self.limit.max(240)
         } else {
             self.limit
         };
+        if map.len() >= 2048 && !map.contains_key(key) {
+            // AF-21: Evict unblocked low-count buckets first so an attacker flooding random keys
+            // cannot evict an actively rate-limited bucket.
+            let candidate = map
+                .iter()
+                .filter(|(_, b)| b.count < max_allowed)
+                .min_by_key(|(_, b)| (b.count, b.started_at))
+                .or_else(|| map.iter().min_by_key(|(_, b)| b.started_at))
+                .map(|(k, _)| k.clone());
+            if let Some(evict_key) = candidate {
+                map.remove(&evict_key);
+            }
+        }
         let entry = map.entry(key.to_string()).or_insert_with(|| Bucket {
             started_at: now,
             count: 0,

@@ -40,7 +40,7 @@ import {
   pendingOpeningMeasureIds,
 } from '../domain/proSequence.js';
 import { isMeasureResolved, isSurveyDebtStep } from '../domain/session.js';
-import { systemText } from '../domain/uiSystemText.js';
+import { systemText, uiText } from '../domain/uiSystemText.js';
 import { infoTipPair } from './infoTips.js';
 
 function escHtml(s) {
@@ -818,6 +818,7 @@ function wallStepperHtml(ctx, activeWallId = null) {
  * @param {ProGuideViewCtx} ctx
  */
 function coachHtml(ctx) {
+  const locale = ctx.session?.settings?.locale;
   const sequence = ctx.session.proSequence || [];
   const walls = sequence.filter((it) => it.kind === 'wall');
   const wallCount = walls.length;
@@ -826,27 +827,36 @@ function coachHtml(ctx) {
   if (wallCount === 0) {
     const tip = infoTipPair(
       'info-pro-coach',
-      'Ajuda: por onde começar o percurso',
-      'Meça a Parede 1 a partir do batente interno da porta de entrada, no sentido anti-horário. Depois de cada trecho o app pergunta se tem porta/janela e se o próximo vira à esquerda ou à direita. Pé-direito, rebaixo, rodapé, prumo, porta e janela ligam <strong>nesta parede</strong> e dão para remover. Forro que desce junto da janela não é viga. Pilar e viga estrutural só se existirem no cômodo.'
+      uiText('Ajuda: por onde começar o percurso', 'Help: where to start the walk', locale),
+      uiText(
+        'Meça a Parede 1 a partir do batente interno da porta de entrada, no sentido anti-horário. Depois de cada trecho o app pergunta se tem porta/janela e se o próximo vira à esquerda ou à direita. Pé-direito, rebaixo, rodapé, prumo, porta e janela ligam <strong>nesta parede</strong> e dão para remover. Forro que desce junto da janela não é viga. Pilar e viga estrutural só se existirem no cômodo.',
+        'Measure Wall 1 starting from the interior jamb of the entry door, going counter-clockwise. After each segment, the app asks whether there is a door/window and whether the next wall turns left or right. Ceiling height, drop ceiling, baseboard, plumb, door, and window attach to <strong>this wall</strong> and can be removed. A bulkhead dropping next to a window is not a structural beam. Record columns and structural beams only when present.',
+        locale
+      )
     );
     return `<div class="pro-coach" role="status">
       <div class="heading-with-info">
-        <p class="pro-coach-title">Próximo passo</p>
+        <p class="pro-coach-title">${ctx.escapeHtml(uiText('Próximo passo', 'Next step', locale))}</p>
         ${tip.btn}
       </div>
       ${tip.panel}
-      <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>+ Medir Parede 1</button>
+      <p class="help-rule pro-coach-sub">${ctx.escapeHtml(uiText('Comece à esquerda da entrada e siga no sentido anti-horário (P1 → P2 → …).', 'Start to the left of the entry door and go counter-clockwise (P1 → P2 → …).', locale))}</p>
+      <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>${ctx.escapeHtml(uiText('+ Medir Parede 1', '+ Measure Wall 1', locale))}</button>
     </div>`;
   }
   if (open) {
     const tip = infoTipPair(
       'info-pro-coach',
-      'Ajuda: ambiente aberto',
-      'O percurso terminou sem fechar. O vão tracejado na planta é a integração com o outro ambiente (sala, corredor…). Pé-direito e rebaixo de gesso ficam na parede. Ainda pode medir rodapé, pilar, MEP. Sem o extra? Toque “Não tem” em Outras medidas. “Continuar percurso” reabre se faltar parede.'
+      uiText('Ajuda: ambiente aberto', 'Help: open room', locale),
+      uiText(
+        'O percurso terminou sem fechar. O vão tracejado na planta é a integração com o outro ambiente (sala, corredor…). Pé-direito e rebaixo de gesso ficam na parede. Ainda pode medir rodapé, pilar, MEP. Sem o extra? Toque “Não tem” em Outras medidas. “Continuar percurso” reabre se faltar parede.',
+        'The walk ended without closing a loop. The dashed span on the plan represents the open boundary into an adjacent space. Ceiling height and drop ceiling stay attached to each wall. You can still record baseboards, columns, and MEP points. Use “Continue walk” to reopen if a wall is missing.',
+        locale
+      )
     );
     return `<div class="pro-coach" role="status">
       <div class="heading-with-info">
-        <p class="pro-coach-title">Ambiente aberto</p>
+        <p class="pro-coach-title">${ctx.escapeHtml(uiText('Ambiente aberto', 'Open room', locale))}</p>
         ${tip.btn}
       </div>
       ${tip.panel}
@@ -855,12 +865,16 @@ function coachHtml(ctx) {
   if (closed) {
     const tip = infoTipPair(
       'info-pro-coach',
-      'Ajuda: perímetro fechado',
-      'A planta já mostra o cômodo fechado. Pé-direito e rebaixo de gesso ficam na parede. Agora só o extra que existir: rodapé, pilar, viga estrutural, MEP. Sem o extra? Toque “Não tem” em Outras medidas.'
+      uiText('Ajuda: perímetro fechado', 'Help: closed perimeter', locale),
+      uiText(
+        'A planta já mostra o cômodo fechado. Pé-direito e rebaixo de gesso ficam na parede. Agora só o extra que existir: rodapé, pilar, viga estrutural, MEP. Sem o extra? Toque “Não tem” em Outras medidas.',
+        'The floor plan now shows the closed room perimeter. Ceiling height and drop ceiling stay attached to each wall. Next, measure only extra elements that exist (baseboards, columns, structural beams, MEP).',
+        locale
+      )
     );
     return `<div class="pro-coach" role="status">
       <div class="heading-with-info">
-        <p class="pro-coach-title">Perímetro fechado</p>
+        <p class="pro-coach-title">${ctx.escapeHtml(uiText('Perímetro fechado', 'Closed perimeter', locale))}</p>
         ${tip.btn}
       </div>
       ${tip.panel}
@@ -869,16 +883,31 @@ function coachHtml(ctx) {
   const nextN = wallCount + 1;
   const tip = infoTipPair(
     'info-pro-coach',
-    'Ajuda: próxima parede ou terminar',
-    'Meça o trecho depois do último canto. Se o cômodo volta à entrada, feche o perímetro (mínimo 3 paredes). Se é aberto — U, L, cozinha integrada à sala — termine como <strong>ambiente aberto</strong> (mínimo 2 paredes); o vão até a entrada não é parede.'
+    uiText('Ajuda: próxima parede ou terminar', 'Help: next wall or finish walk', locale),
+    uiText(
+      'Meça o trecho depois do último canto. Se o cômodo volta à entrada, feche o perímetro (mínimo 3 paredes). Se é aberto — U, L, cozinha integrada à sala — termine como <strong>ambiente aberto</strong> (mínimo 2 paredes); o vão até a entrada não é parede.',
+      'Measure the segment after the last corner. If the room returns to the entry door, close the perimeter (at least 3 walls). If it is open — U-shaped, L-shaped, or integrated — finish as an <strong>open room</strong> (at least 2 walls); the open span back to the entry is not a wall.',
+      locale
+    )
   );
   return `<div class="pro-coach" role="status">
     <div class="heading-with-info">
-      <p class="pro-coach-title">Próximo passo</p>
+      <p class="pro-coach-title">${ctx.escapeHtml(uiText('Próximo passo', 'Next step', locale))}</p>
       ${tip.btn}
     </div>
     ${tip.panel}
-    <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>+ Medir Parede ${nextN}</button>
+    <p class="help-rule pro-coach-sub">${ctx.escapeHtml(
+      uiText(
+        wallCount >= 3
+          ? 'Siga no sentido anti-horário ou finalize na barra inferior: Fechar perímetro (volta à entrada) ou Ambiente aberto.'
+          : 'Siga no sentido anti-horário (mín. 2 paredes para Ambiente aberto; 3 para Fechar perímetro).',
+        wallCount >= 3
+          ? 'Continue counter-clockwise or finish on the bottom bar: Close perimeter (returns to entry) or Open room.'
+          : 'Continue counter-clockwise (min. 2 walls for Open room; 3 to Close perimeter).',
+        locale
+      )
+    )}</p>
+    <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>${ctx.escapeHtml(uiText(`+ Medir Parede ${nextN}`, `+ Measure Wall ${nextN}`, locale))}</button>
   </div>`;
 }
 
@@ -903,28 +932,33 @@ function renderMain(ctx) {
       return renderWallRow(ctx, wall, isLast, hosted);
     })
     .join('');
+  const locale = session?.settings?.locale;
   const pathTip = infoTipPair(
     'info-pro-path',
-    'Ajuda: percurso e ambiente aberto',
-    'Inicie o percurso no batente interno da porta de entrada, em sentido anti-horário. Para medir cada parede, olhe de frente pelo interior: zero no canto inferior esquerdo. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.'
+    uiText('Ajuda: percurso e ambiente aberto', 'Help: room walk and open spaces', locale),
+    uiText(
+      'Inicie o percurso no batente interno da porta de entrada, em sentido anti-horário. Para medir cada parede, olhe de frente pelo interior: zero no canto inferior esquerdo. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.',
+      'Start the walk at the interior jamb of the entry door, going counter-clockwise. Face each wall from the inside: origin (0) is at the bottom-left corner. After each wall: record doors/windows on that segment and whether the next wall turns left or right. Closed room = returns to entry. Open room (U, L, integrated) = finish the walk; the open span back to entry is not a wall.',
+      locale
+    )
   );
 
   return `<div class="pro-col-visual">
     ${coachHtml(ctx)}
     ${quickCeilingBarHtml(ctx)}
     <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
-    ${drawingLegendHtml(session?.settings?.locale)}
+    ${drawingLegendHtml(locale)}
     ${sharedSurfacesHtml(ctx)}
-    <details id="pro-room-summary" class="pro-room-summary context-help"><summary>Resumo do ambiente</summary>${countLineHtml(ctx)}${defaultCeilingHeightHtml(ctx)}</details>
+    <details id="pro-room-summary" class="pro-room-summary context-help"><summary>${ctx.escapeHtml(uiText('Resumo do ambiente', 'Room summary', locale))}</summary>${countLineHtml(ctx)}${defaultCeilingHeightHtml(ctx)}</details>
   </div>
   <div class="pro-col-work">
     <div class="heading-with-info">
-      <h3 id="pro-percurso-heading" class="pro-section-heading" tabindex="-1">Percurso</h3>
+      <h3 id="pro-percurso-heading" class="pro-section-heading" tabindex="-1">${ctx.escapeHtml(uiText('Percurso', 'Walk sequence', locale))}</h3>
       ${pathTip.btn}
     </div>
     ${pathTip.panel}
     ${wallStepperHtml(ctx, null)}
-    ${walls.length > 1 ? `<div class="pro-wall-navigation"><label for="pro-wall-select">Ir para uma parede</label><select id="pro-wall-select"><option value="">Selecione a parede…</option>${walls.map((wall) => `<option value="pro-wall-${wall.order}">Parede ${wall.order} · ${ctx.escapeHtml(fmtOrPending(session.measures[wall.lengthMeasureId]?.asBuiltMm ?? null, ctx.fmt))}</option>`).join('')}</select></div>` : ''}
+    ${walls.length > 1 ? `<div class="pro-wall-navigation"><label for="pro-wall-select">${ctx.escapeHtml(uiText('Ir para uma parede', 'Jump to wall', locale))}</label><select id="pro-wall-select"><option value="">${ctx.escapeHtml(uiText('Selecione a parede…', 'Select a wall…', locale))}</option>${walls.map((wall) => `<option value="pro-wall-${wall.order}">${ctx.escapeHtml(uiText(`Parede ${wall.order}`, `Wall ${wall.order}`, locale))} · ${ctx.escapeHtml(fmtOrPending(session.measures[wall.lengthMeasureId]?.asBuiltMm ?? null, ctx.fmt))}</option>`).join('')}</select></div>` : ''}
     <ul class="pro-timeline">${rows}</ul>${handoffHtml(ctx)}
   </div>`;
 }
@@ -1225,7 +1259,8 @@ function measureFieldsHtml(ctx, ids, steps = ctx.steps || stepsFromProSequence(c
         const bonus = step?.collectionTier === 'bonus';
         let value = fmtOrPending(entry?.asBuiltMm, ctx.fmt);
         if (optional) value = bonus ? bonusLabel : recommendedLabel;
-        else if (entry?.status === 'recollect') value = 'Conferir leitura';
+        else if (entry?.status === 'recollect')
+          value = uiText('Conferir leitura', 'Recheck reading', locale);
         else if (entry?.notApplicable || entry?.status === 'absent') value = 'N/A';
         const optionalClass = bonus ? ' measure-bonus' : ' measure-recommended';
         const statusClass = pending
@@ -1279,55 +1314,90 @@ function handoffHtml(ctx) {
         '">' +
         ctx.escapeHtml(systemText(step.title, locale)) +
         ' — ' +
-        (ctx.session.measures[step.id]?.status === 'recollect' ? 'conferir leitura' : 'medir') +
+        (ctx.session.measures[step.id]?.status === 'recollect'
+          ? uiText('conferir leitura', 'recheck reading', locale)
+          : uiText('medir', 'measure', locale)) +
         '</button></li>'
     )
     .join('');
   const handoffTip = infoTipPair(
     'pro-handoff-help',
-    'O que conferir antes de entregar',
-    (finished ? 'Percurso encerrado.' : 'Ainda falta encerrar o percurso como fechado ou aberto.') +
+    uiText('O que conferir antes de entregar', 'What to verify before handoff', locale),
+    (finished
+      ? uiText('Percurso encerrado.', 'Walk completed.', locale)
+      : uiText(
+          'Ainda falta encerrar o percurso como fechado ou aberto.',
+          'Still need to close the perimeter or finish as an open room.',
+          locale
+        )) +
       ' ' +
-      pending.length +
-      ' medida(s) para conferir. O progresso considera as medidas cadastradas; confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.'
+      uiText(
+        `${pending.length} medida(s) para conferir. O progresso considera as medidas cadastradas; confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.`,
+        `${pending.length} measurement(s) to check. Progress counts registered measurements; verify all room elements were included and review warnings on the drawings.`,
+        locale
+      )
   );
   return (
-    '<section class="pro-handoff" aria-labelledby="pro-handoff-heading"><div class="heading-with-info"><h3 id="pro-handoff-heading" tabindex="-1">Conferência</h3>' +
+    '<section class="pro-handoff" aria-labelledby="pro-handoff-heading"><div class="heading-with-info"><h3 id="pro-handoff-heading" tabindex="-1">' +
+    ctx.escapeHtml(uiText('Conferência', 'Verification', locale)) +
+    '</h3>' +
     handoffTip.btn +
     '</div>' +
     handoffTip.panel +
     '<div class="pro-collection-progress"><label for="pro-measure-progress">' +
-    completed +
-    ' de ' +
-    applicable.length +
-    ' medidas cadastradas confirmadas</label><progress id="pro-measure-progress" value="' +
+    ctx.escapeHtml(
+      uiText(
+        `${completed} de ${applicable.length} medidas cadastradas confirmadas`,
+        `${completed} of ${applicable.length} registered measurements confirmed`,
+        locale
+      )
+    ) +
+    '</label><progress id="pro-measure-progress" value="' +
     completed +
     '" max="' +
     Math.max(applicable.length, 1) +
     '"></progress><p class="' +
     (pending.length ? 'measure-pending' : '') +
     '">' +
-    (pending.length - recheck.length) +
-    ' por medir · ' +
-    recheck.length +
-    ' para conferir novamente</p></div>' +
+    ctx.escapeHtml(
+      uiText(
+        `${pending.length - recheck.length} por medir · ${recheck.length} para conferir novamente`,
+        `${pending.length - recheck.length} to measure · ${recheck.length} to recheck`,
+        locale
+      )
+    ) +
+    '</p></div>' +
     (next
       ? '<button type="button" class="pro-resume-next" data-edit-id="' +
         ctx.escapeHtml(next.id) +
         '">' +
-        (recheck.length ? 'Conferir leitura: ' : 'Continuar coleta: ') +
-        ctx.escapeHtml(next.title) +
+        ctx.escapeHtml(
+          recheck.length
+            ? uiText('Conferir leitura: ', 'Recheck reading: ', locale)
+            : uiText('Continuar coleta: ', 'Continue collection: ', locale)
+        ) +
+        ctx.escapeHtml(systemText(next.title, locale)) +
         '</button>'
       : '') +
     (pending.length
-      ? '<details id="pro-pending-measures" class="context-help"><summary class="measure-pending">Medidas pendentes (' +
-        pending.length +
-        ')</summary><ul class="pro-pending-list">' +
+      ? '<details id="pro-pending-measures" class="context-help"><summary class="measure-pending">' +
+        ctx.escapeHtml(
+          uiText(
+            `Medidas pendentes (${pending.length})`,
+            `Pending measurements (${pending.length})`,
+            locale
+          )
+        ) +
+        '</summary><ul class="pro-pending-list">' +
         list +
         '</ul></details>'
       : '') +
     '<button type="button" class="' +
     (next ? 'secondary' : '') +
-    '" data-pro-review>Revisar desenhos e preparar as-built</button></section>'
+    '" data-pro-review>' +
+    ctx.escapeHtml(
+      uiText('Revisar desenhos e preparar as-built', 'Review drawings and prepare as-built', locale)
+    ) +
+    '</button></section>'
   );
 }

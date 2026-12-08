@@ -189,13 +189,15 @@ describe('buildCutList — armário a partir do fit', () => {
     const base = list.pieces.find((p) => p.id.endsWith('__base_tampo'));
     assert.ok(base);
     assert.equal(base.qty, 2);
-    assert.equal(base.widthMm, 1990);
+    assert.equal(base.widthMm, 1954); // 1990 - 2*18 (encaixe interno entre laterais)
     assert.equal(base.heightMm, 595);
 
     const costas = list.pieces.find((p) => p.id.endsWith('__costas'));
     assert.ok(costas);
     assert.equal(costas.widthMm, 1990);
     assert.equal(costas.heightMm, 2090);
+    assert.equal(costas.thicknessMm, 6);
+    assert.equal(costas.edgeBandM, 0);
   });
 
   it('só largura (sem A/P) → peça corpo única', () => {

@@ -35,6 +35,8 @@ pub struct BleDeviceStatePayload {
     pub requested_laser_state: Option<String>,
     pub observed_laser_state: String,
     pub unit_raw: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_unit_error: Option<String>,
     pub firmware: Option<String>,
     pub protocol: Option<String>,
     pub hardware: Option<String>,
@@ -150,6 +152,7 @@ struct ActiveConnection {
     latest_frame_seq: u32,
     handshake_complete: bool,
     unit_raw: Option<i64>,
+    last_unit_error: Option<String>,
     firmware: Option<String>,
     protocol: Option<String>,
     hardware: Option<String>,
@@ -195,6 +198,7 @@ impl NativeBleEngine {
                 requested_laser_state: None,
                 observed_laser_state: "unknown".to_string(),
                 unit_raw: None,
+                last_unit_error: None,
                 firmware: None,
                 protocol: None,
                 hardware: None,
@@ -237,6 +241,7 @@ impl NativeBleEngine {
             requested_laser_state: None,
             observed_laser_state: "unknown".to_string(),
             unit_raw: c.unit_raw,
+            last_unit_error: c.last_unit_error.clone(),
             firmware: c.firmware.clone(),
             protocol: c.protocol.clone(),
             hardware: c.hardware.clone(),
@@ -341,6 +346,7 @@ impl NativeBleEngine {
                 latest_frame_seq: 0,
                 handshake_complete: false,
                 unit_raw: None,
+                last_unit_error: None,
                 firmware: None,
                 protocol: None,
                 hardware: None,
@@ -416,10 +422,16 @@ impl NativeBleEngine {
                 .map_err(|e| format!("Falha ao travar sessão criptográfica Tuya BLE: {e}"))?;
         }
 
-        // O D9 Pro às vezes empurra RECEIVE_DP direto; timeout de status é tolerado como em laserAdapter.js
-        let _ = self
-            .send_request(TuyaBleCode::DeviceStatus as u16, Vec::new(), 5_000)
-            .await;
+        // AF-15: O D9 Pro pode atrasar DEVICE_STATUS logo após PAIR; tenta uma 2ª vez antes de prosseguir
+        if self
+            .send_request(TuyaBleCode::DeviceStatus as u16, Vec::new(), 4_000)
+            .await
+            .is_err()
+        {
+            let _ = self
+                .send_request(TuyaBleCode::DeviceStatus as u16, Vec::new(), 2_500)
+                .await;
+        }
 
         let mut guard = self.inner.lock().await;
         if let Some(conn) = guard.as_mut() {
@@ -572,6 +584,9 @@ impl NativeBleEngine {
                 let summary = summarize_laser_datapoints(&points);
                 if let Some(u) = summary.unit_raw {
                     conn.unit_raw = Some(u);
+                    if u == LASER_UNIT_MM_ENUM {
+                        conn.last_unit_error = None;
+                    }
                 }
                 let key = format!("{}:{}", frame.seq, frame.code);
                 let is_duplicate = conn.seen_frames.contains_key(&key);
@@ -588,23 +603,30 @@ impl NativeBleEngine {
                     if conn.active_op.is_some() {
                         Self::observe_remote_acquisition_locked(conn, &points, &frame);
                     } else if !conn.requires_reconnect && !conn.remote_frames.contains(&frame.seq) {
-                        if let Ok(mm) = measure_reading_from_datapoints(&points, conn.unit_raw) {
-                            emit_reading = Some(json!({
-                                "ok": true,
-                                "mm": mm,
-                                "eventId": format!("{}:{}:{}", conn.epoch, frame.seq, frame.code),
-                                "connectionEpoch": conn.epoch,
-                                "frameSeq": frame.seq,
-                                "trigger": "unknown",
-                                "classification": "measurement",
-                                "receivedAt": now_rfc3339_millis_z(),
-                                "unitEvidence": {
-                                    "dpId": 9,
-                                    "rawValue": mm,
-                                    "dp8Raw": conn.unit_raw,
-                                    "canonicalUnit": "mm",
-                                },
-                            }));
+                        match measure_reading_from_datapoints(&points, conn.unit_raw) {
+                            Ok(mm) => {
+                                conn.last_unit_error = None;
+                                emit_reading = Some(json!({
+                                    "ok": true,
+                                    "mm": mm,
+                                    "eventId": format!("{}:{}:{}", conn.epoch, frame.seq, frame.code),
+                                    "connectionEpoch": conn.epoch,
+                                    "frameSeq": frame.seq,
+                                    "trigger": "unknown",
+                                    "classification": "measurement",
+                                    "receivedAt": now_rfc3339_millis_z(),
+                                    "unitEvidence": {
+                                        "dpId": 9,
+                                        "rawValue": mm,
+                                        "dp8Raw": conn.unit_raw,
+                                        "canonicalUnit": "mm",
+                                    },
+                                }));
+                            }
+                            Err(err) if summary.distance_mm.is_some_and(|d| d > 0) => {
+                                conn.last_unit_error = Some(err.to_string());
+                            }
+                            Err(_) => {}
                         }
                     }
                 }
@@ -1056,6 +1078,7 @@ mod tests {
                 latest_frame_seq: 0,
                 handshake_complete: false,
                 unit_raw: None,
+                last_unit_error: None,
                 firmware: None,
                 protocol: None,
                 hardware: None,
@@ -1305,6 +1328,10 @@ mod tests {
                 .iter()
                 .any(|(ev, _)| ev == "asbuildo://ble-reading"),
             "non-mm unit DP8=0 must never emit a reading"
+        );
+        assert!(
+            engine.get_state().await.last_unit_error.is_some(),
+            "AF-15: non-mm reading must surface lastUnitError on BleDeviceStatePayload"
         );
 
         let mut passive_dp = pack_datapoint(

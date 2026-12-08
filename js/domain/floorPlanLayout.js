@@ -220,22 +220,24 @@ function envelopeDepthKeys(kind) {
 export function resolveProjectEnvelope(session) {
   const project = session != null ? activeSurveyProject(session) : null;
   if (project && project.kind !== 'room') {
-    const heightMm =
+    const verticalLimits = [
       limitingMeasuredMm(
         session,
         project,
         HEIGHT_STATIONS.map((row) => row.field)
-      ) ??
+      ),
       limitingMeasuredMm(session, project, [
         'lining_height_1',
         'lining_height_2',
         'lining_height_3',
-      ]) ??
+      ]),
       limitingMeasuredMm(session, project, [
         'stone_underside_1',
         'stone_underside_2',
         'stone_underside_3',
-      ]);
+      ]),
+    ].filter(/** @returns {v is number} */ (v) => typeof v === 'number' && Number.isFinite(v));
+    const heightMm = verticalLimits.length ? Math.min(...verticalLimits) : null;
     const interv = /** @type {{ placement?: string }|null|undefined} */ (project.intervention);
     const placement = interv?.placement || 'unknown';
     const isOverlayWall = project.kind === 'wall' && placement === 'overlay';

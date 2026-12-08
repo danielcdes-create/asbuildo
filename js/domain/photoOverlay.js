@@ -298,7 +298,8 @@ export function isIllustrativeAiSketchImage(session, imageId) {
   if (String(imageId).startsWith('clar_')) return true;
   if ((session.clarifiedPhotos || []).some((p) => p && p.id === imageId)) return true;
   const asset = session.measurementPhotoAssets?.[imageId];
-  return Boolean(asset && asset.role && asset.role !== 'original');
+  const assetKind = asset?.kind || asset?.role;
+  return Boolean(asset && assetKind && assetKind !== 'original');
 }
 export function mergePhotoOverlays(left = {}, right = {}) {
   const result = {};

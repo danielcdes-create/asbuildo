@@ -535,17 +535,11 @@ async fn asbuildo_open_report_window(
             .map_err(|e| format!("Falha ao abrir janela nativa do relatório: {e}"))?;
 
         let render_js = format!(
-            "(function(){{document.open();document.write({});document.close();var b=document.querySelector('button.no-print');if(b){{b.addEventListener('click',function(){{window.print();}});}}}})();",
+            "(function(){{document.open();document.write({});document.close();var b=document.querySelector('button.no-print');if(b){{b.addEventListener('click',function(){{window.print();}});}}var printed=false;var doPrint=function(){{if(printed)return;printed=true;requestAnimationFrame(function(){{window.print();}});}};var imgs=Array.prototype.slice.call(document.images||[]);var waits=imgs.map(function(img){{if(img.complete){{return img.decode?img.decode().catch(function(){{}}):Promise.resolve();}}return new Promise(function(res){{var done=function(){{if(img.decode){{img.decode().then(res,res);}}else{{res();}}}};img.addEventListener('load',done,{{once:true}});img.addEventListener('error',res,{{once:true}});}});}});setTimeout(doPrint,1800);Promise.all(waits).then(function(){{setTimeout(doPrint,80);}},doPrint);}})();",
             serde_json::to_string(&hardened_html).unwrap_or_else(|_| "\"\"".to_string())
         );
         win.eval(&render_js)
             .map_err(|e| format!("Falha ao renderizar relatório ilustrado: {e}"))?;
-
-        let win_for_print = win.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            let _ = win_for_print.print();
-        });
 
         Ok(json!({
             "ok": true,
@@ -590,8 +584,23 @@ async fn asbuildo_ota_stage_apk(
         fs::create_dir_all(&dl_dir)
             .map_err(|e| format!("Falha ao preparar pasta Downloads para OTA: {e}"))?;
         let dest = dl_dir.join(format!("asbuildo-windows-x64-{}.exe", staged.version_name));
-        fs::copy(&staged.full_path, &dest)
-            .map_err(|e| format!("Falha ao copiar instalador verificado para Downloads: {e}"))?;
+        let part = dl_dir.join(format!(
+            ".asbuildo-windows-x64-{}.{}.part",
+            staged.version_name,
+            Uuid::new_v4().simple()
+        ));
+        if let Err(e) = fs::copy(&staged.full_path, &part) {
+            let _ = fs::remove_file(&part);
+            return Err(format!(
+                "Falha ao gravar instalador temporário verificado em Downloads: {e}"
+            ));
+        }
+        if let Err(e) = fs::rename(&part, &dest) {
+            let _ = fs::remove_file(&part);
+            return Err(format!(
+                "Falha ao promover instalador verificado em Downloads: {e}"
+            ));
+        }
         staged.full_path = dest.to_string_lossy().to_string();
     }
 

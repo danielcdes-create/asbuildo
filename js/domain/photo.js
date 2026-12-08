@@ -715,7 +715,15 @@ export function readAndCompressImageFile(file, opts = {}) {
       return;
     }
     const reader = new FileReader();
+    const sweepAndroidCameraTmp = () => {
+      try {
+        /** @type {any} */ (globalThis).__ASBUILDO_ANDROID__?.sweepCameraTempFiles?.();
+      } catch {
+        /* non-Android or bridge unavailable */
+      }
+    };
     reader.onload = async () => {
+      sweepAndroidCameraTmp();
       let raw = String(reader.result || '');
       try {
         if (allowMagicFallback) {

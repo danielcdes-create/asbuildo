@@ -33,11 +33,36 @@ impl SyncQuery {
     }
 }
 
+fn sync_unauth_discriminator(peer_ip: std::net::IpAddr, headers: &HeaderMap) -> String {
+    if !crate::security::is_loopback_ip(peer_ip) {
+        return format!("sync_unauth:{peer_ip}");
+    }
+    if let Some(xff) = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 64)
+    {
+        return format!("sync_unauth:{peer_ip}:xff:{xff}");
+    }
+    if let Some(login) = headers
+        .get("tailscale-user-login")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 120)
+    {
+        return format!("sync_unauth:{peer_ip}:ts:{login}");
+    }
+    format!("sync_unauth:{peer_ip}")
+}
+
 fn enforce_sync_unauth_rate_limit(
     state: &AppState,
     peer_ip: std::net::IpAddr,
+    headers: &HeaderMap,
 ) -> Result<(), AppError> {
-    let key = format!("sync_unauth:{peer_ip}");
+    let key = sync_unauth_discriminator(peer_ip, headers);
     if let Err(retry_secs) = state.sync_auth_limiter.check(&key, false) {
         return Err(AppError::rate_limited(
             retry_secs,
@@ -71,7 +96,7 @@ fn require_sync_store_and_auth<'a>(
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     ) else {
-        enforce_sync_unauth_rate_limit(state, peer_ip)?;
+        enforce_sync_unauth_rate_limit(state, peer_ip, headers)?;
         return Err(AppError::unauthorized("Token de sync ausente ou inválido."));
     };
     Ok((store, mode))
@@ -107,7 +132,7 @@ pub async fn get_sync_status(
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     ) else {
-        enforce_sync_unauth_rate_limit(&state, peer_ip)?;
+        enforce_sync_unauth_rate_limit(&state, peer_ip, headers)?;
         return Err(AppError::unauthorized("Token de sync ausente ou inválido."));
     };
 
@@ -159,9 +184,73 @@ pub async fn get_sync_library(
     let peer_ip = extract_peer_ip(&req);
     let (store, _) = require_sync_store_and_auth(&state, peer_ip, req.headers())?;
     let library = store.read_library().await?;
+    let mut projects_by_id = std::collections::BTreeMap::<String, Value>::new();
+    if let Some(cat_projects) = library.get("projects").and_then(Value::as_array) {
+        for p in cat_projects {
+            let Some(pid) = p
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let pname = p
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(pid);
+            let mut item = json!({
+                "id": pid,
+                "name": pname,
+                "roomCount": 0_u64,
+                "updatedAt": "",
+            });
+            if let Some(arch) = p.get("archived").and_then(Value::as_bool) {
+                if let Some(obj) = item.as_object_mut() {
+                    obj.insert("archived".into(), json!(arch));
+                }
+            }
+            projects_by_id.insert(pid.to_string(), item);
+        }
+    }
+    if let Some(entries) = library.get("entries").and_then(Value::as_array) {
+        for e in entries {
+            let Some(pid) = e
+                .get("projectId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let pname = e
+                .get("projectName")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(pid);
+            let upd = e.get("updatedAt").and_then(Value::as_str).unwrap_or("");
+            let item = projects_by_id.entry(pid.to_string()).or_insert_with(|| {
+                json!({
+                    "id": pid,
+                    "name": pname,
+                    "roomCount": 0_u64,
+                    "updatedAt": upd,
+                })
+            });
+            if let Some(obj) = item.as_object_mut() {
+                let c = obj.get("roomCount").and_then(Value::as_u64).unwrap_or(0) + 1;
+                obj.insert("roomCount".into(), json!(c));
+                if obj.get("updatedAt").and_then(Value::as_str).unwrap_or("") < upd {
+                    obj.insert("updatedAt".into(), json!(upd));
+                }
+            }
+        }
+    }
+    let projects: Vec<Value> = projects_by_id.into_values().collect();
     Ok(no_store_json(
         StatusCode::OK,
-        json!({ "ok": true, "library": library }),
+        json!({ "ok": true, "library": library, "projects": projects }),
     ))
 }
 
@@ -421,7 +510,7 @@ pub async fn get_sync_tuya_credentials(
         state.config.tailscale_host.as_deref(),
         &state.config.tailscale_allowed_users,
     ) else {
-        enforce_sync_unauth_rate_limit(&state, peer_ip)?;
+        enforce_sync_unauth_rate_limit(&state, peer_ip, headers)?;
         return Err(AppError::unauthorized(
             "Token de sync ou identidade Tailscale ausente.",
         ));

@@ -150,11 +150,12 @@ async fn resolve_verified_artifact(
             }
         };
 
-        if parsed.manifest_signature.is_some()
-            && parsed
-                .signer_sha256
-                .as_deref()
-                .is_none_or(|s| s.eq_ignore_ascii_case(REFERENCE_PROD_SIGNER_SHA256))
+        let claims_prod_signer = parsed
+            .signer_sha256
+            .as_deref()
+            .is_some_and(|s| s.eq_ignore_ascii_case(REFERENCE_PROD_SIGNER_SHA256));
+        if claims_prod_signer
+            || (parsed.manifest_signature.is_some() && parsed.signer_sha256.is_none())
         {
             if let Err(sig_err) = verify_ota_manifest_signature(
                 artifact_kind,

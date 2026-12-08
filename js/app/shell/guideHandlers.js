@@ -59,11 +59,14 @@ import { renderProGuideView } from '../../ui/proGuideView.js';
 import { renderFocusedProWallView } from '../../ui/focusedProWallView.js';
 import {
   activeSurveyProject,
+  addSurveyProject,
   adjustFocusedProjectCount,
   applyInterventionPreset,
   beginSurveyProject,
   isRealSurveyProject,
   listSurveyProjects,
+  PROJECT_KINDS,
+  updateSurveyProject,
 } from '../../domain/surveyProjects.js';
 import { effectiveElectricalCount } from '../../domain/interventionChecklist.js';
 import {
@@ -1441,6 +1444,10 @@ export function createGuideHandlers(api) {
     },
     onChanged: () => refreshRemoteLaserUi(),
   });
+  let lastPassiveLaserAtMs = 0;
+  let lastPassiveLaserMm = NaN;
+  let lastStepTransitionAtMs = 0;
+
   store.subscribe((state, prev) => {
     const a = state.session,
       b = prev.session;
@@ -1451,6 +1458,7 @@ export function createGuideHandlers(api) {
       a.guideViewMode !== b.guideViewMode ||
       state.guideListSubview !== prev.guideListSubview
     ) {
+      if (laserListening) lastStepTransitionAtMs = Date.now();
       lastCollectPinKey = '';
       voiceContextRevision++;
       if (a.id !== b.id) stopLaserListen();
@@ -1597,8 +1605,21 @@ export function createGuideHandlers(api) {
   }
 
   function isMeasureFormActive() {
+    const panel = $('panel-guide');
     const form = $('measure-form');
     const stepView = $('guide-step-view');
+    const readingsGroup = form?.querySelector?.('.readings');
+    const openDialog =
+      typeof document !== 'undefined' && typeof document.querySelector === 'function'
+        ? document.querySelector('dialog[open]')
+        : null;
+    const lightbox = $('photo-lightbox');
+    const lightboxOpen = Boolean(
+      lightbox && !lightbox.hidden && !lightbox.classList?.contains?.('hidden')
+    );
+    if (openDialog || lightboxOpen) return false;
+    if (panel && (panel.hidden || panel.classList?.contains?.('hidden'))) return false;
+    if (readingsGroup && readingsGroup.classList?.contains?.('hidden')) return false;
     return isLaserMeasureTargetActive({
       freeListMenuShowing: isFreeListMenuShowing(),
       guideStepViewHidden: Boolean(stepView?.classList.contains('hidden')),
@@ -1622,7 +1643,30 @@ export function createGuideHandlers(api) {
    * @param {HTMLInputElement|null} [reservedInput]
    */
   function applyLaserReading(reading, reservedInput = null) {
+    if (reading && /** @type {any} */ (reading).ok === false) {
+      showLaserMsg(
+        /** @type {any} */ (reading).reason ||
+          'Trena não está em milímetros — ajuste a unidade para mm no aparelho.'
+      );
+      return;
+    }
     if (!reservedInput && (remoteAcquisition.isBusy() || reading.trigger === 'app')) return;
+    if (!reservedInput && reading.trigger !== 'app') {
+      const nowMs = Date.now();
+      if (lastStepTransitionAtMs > 0 && nowMs - lastStepTransitionAtMs < 350) {
+        showLaserMsg('Etapa recém-trocada — aperte MEASURE novamente para confirmar neste campo.');
+        return;
+      }
+      if (
+        reading.mm === lastPassiveLaserMm &&
+        lastPassiveLaserAtMs > 0 &&
+        nowMs - lastPassiveLaserAtMs < 280
+      ) {
+        return;
+      }
+      lastPassiveLaserAtMs = nowMs;
+      lastPassiveLaserMm = reading.mm;
+    }
     if (!isMeasureFormActive()) {
       showLaserMsg(
         `MEASURE ${fmt(reading.mm)} — abra uma etapa de medida para gravar (trena continua ligada).`
@@ -1673,6 +1717,14 @@ export function createGuideHandlers(api) {
     updateLivePreviewFromForm();
     onInstrumentChipDom('d9');
     refreshLaserReadingAvailability();
+    const activeStepForSign = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
+    const signHint =
+      activeStepForSign && allowsSignedMeasure(activeStepForSign.id)
+        ? ' Etapa com sinal (+/-): confira se o valor deve ser negativo.'
+        : '';
+    const refVal = /** @type {HTMLSelectElement|null} */ ($('laser-reference'))?.value || 'unknown';
+    const refHint =
+      refVal === 'unknown' ? ' Confira a referência física (traseira/frontal) da trena.' : '';
     const filled = ['r1', 'r2', 'r3'].filter((id) => {
       const el = /** @type {HTMLInputElement|null} */ ($(id));
       return Boolean(el?.value.trim());
@@ -1680,14 +1732,16 @@ export function createGuideHandlers(api) {
     const n = target.id.replace('r', '');
     if (filled >= 3) {
       showLaserMsg(
-        `Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). 3/3 — confirme. A trena continua ligada.`
+        `Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). 3/3 — confirme. A trena continua ligada.${signHint}${refHint}`
       );
     } else {
       const nextAction =
         reading.trigger === 'app'
           ? 'Prepare a próxima leitura e toque em Medir pelo app'
           : 'Aperte MEASURE de novo';
-      showLaserMsg(`Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). ${nextAction} (${filled}/3).`);
+      showLaserMsg(
+        `Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). ${nextAction} (${filled}/3).${signHint}${refHint}`
+      );
     }
   }
 
@@ -1796,6 +1850,9 @@ export function createGuideHandlers(api) {
       laserStateUnsub = laser?.subscribeDeviceState?.((state) => {
         remoteAcquisition.checkContext();
         refreshRemoteLaserUi();
+        if (state?.lastUnitError) {
+          showLaserMsg(state.lastUnitError);
+        }
         const message = $('laser-emission-state');
         if (message)
           message.textContent = laserEmissionText(
@@ -2654,6 +2711,9 @@ export function createGuideHandlers(api) {
       if (msg) {
         msg.className = 'alert warn';
         msg.textContent = partialReadingMessage;
+        msg.classList.remove('hidden');
+        msg.removeAttribute?.('hidden');
+        msg.scrollIntoView?.({ block: 'nearest' });
       }
       const missing = [r1, r2, r3].find((input) => input && !input.value.trim());
       missing?.setAttribute('aria-invalid', 'true');
@@ -2773,9 +2833,16 @@ export function createGuideHandlers(api) {
       ),
       roomType: session.surveyScope.profileId,
     };
+    const draftedKind =
+      /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'))?.value || 'room';
+    const draftedName =
+      /** @type {HTMLInputElement|null} */ ($('survey-project-new-name'))?.value?.trim() || '';
+    const goalTouched = $('survey-project-panel')?.dataset?.goalTouched === '1';
     if (
       !isRealSurveyProject(session) &&
-      listSurveyProjects(session, { includeArchived: true }).length > 0
+      listSurveyProjects(session, { includeArchived: true }).length > 0 &&
+      !goalTouched &&
+      !draftedName
     ) {
       const err = $('intake-error');
       if (err) {
@@ -2788,9 +2855,25 @@ export function createGuideHandlers(api) {
       $('survey-project-panel')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       return;
     }
-    const result = advanceFromIntake(
-      isRealSurveyProject(session) ? session : beginSurveyProject(session, 'room')
-    );
+    let sessionToAdvance = session;
+    if (!isRealSurveyProject(session)) {
+      if (
+        draftedKind &&
+        draftedKind !== 'room' &&
+        Object.prototype.hasOwnProperty.call(PROJECT_KINDS, draftedKind)
+      ) {
+        sessionToAdvance = addSurveyProject(session, {
+          name: draftedName || PROJECT_KINDS[draftedKind],
+          kind: draftedKind,
+        });
+      } else {
+        sessionToAdvance = beginSurveyProject(session, 'room');
+        if (draftedName) {
+          sessionToAdvance = updateSurveyProject(sessionToAdvance, { name: draftedName });
+        }
+      }
+    }
+    const result = advanceFromIntake(sessionToAdvance);
     const err = $('intake-error');
     if (!result.ok) {
       if (err) {

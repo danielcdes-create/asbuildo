@@ -2,7 +2,7 @@ use crate::{
     config::resolve_asbuildo_db_name,
     error::AppError,
     mongo_docs::{
-        collection_validator, collection_validator_json, join_measurement_media_chunks,
+        collection_validator, collection_validator_json, join_and_verify_measurement_media_asset,
         join_session_from_mongo, library_entry_from_session_doc, media_doc_id, media_reference_ids,
         project_doc_from_sessions, snapshot_from_mongo_doc, snapshot_to_mongo_doc,
         split_measurement_media_chunks, split_session_for_mongo, ALL_COLLECTIONS, CATALOG_DOC_ID,
@@ -34,11 +34,21 @@ use mongodb::{
     Client, ClientSession, Collection, Database, IndexModel,
 };
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc,
+    Arc, Mutex as StdMutex,
 };
+
+const MUTATION_IDEMPOTENCY_CACHE_CAP: usize = 512;
+
+fn extract_client_mutation_id(body: &Value) -> Option<String> {
+    body.get("clientMutationId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| is_safe_session_id(s))
+        .map(str::to_string)
+}
 use std::time::Duration;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -305,12 +315,16 @@ pub(crate) fn hello_supports_transactions(hello: &Document) -> bool {
     has_replica_or_router && has_sessions
 }
 
+type MutationCacheEntry = ((String, String), Value);
+type MutationCache = Arc<StdMutex<VecDeque<MutationCacheEntry>>>;
+
 #[derive(Clone)]
 pub struct MongoStore {
     pub client: Client,
     pub db: Database,
     topology_verified: Arc<AtomicBool>,
     required_indexes_verified: Arc<AtomicBool>,
+    mutation_cache: MutationCache,
 }
 
 impl MongoStore {
@@ -346,6 +360,7 @@ impl MongoStore {
             db,
             topology_verified: Arc::new(AtomicBool::new(false)),
             required_indexes_verified: Arc::new(AtomicBool::new(false)),
+            mutation_cache: Arc::new(StdMutex::new(VecDeque::new())),
         })
     }
 
@@ -378,6 +393,7 @@ impl MongoStore {
             db,
             topology_verified: Arc::new(AtomicBool::new(false)),
             required_indexes_verified: Arc::new(AtomicBool::new(false)),
+            mutation_cache: Arc::new(StdMutex::new(VecDeque::new())),
         }
     }
 
@@ -897,6 +913,7 @@ impl MongoStore {
                     FindOptions::builder()
                         .projection(doc! {
                             "_id": 1,
+                            "projectId": 1,
                             "body.measurementPhotoAssets": 1,
                             "body.widePhotos": 1,
                             "body.clarifiedPhotos": 1,
@@ -934,6 +951,16 @@ impl MongoStore {
                 }
             }
 
+            let mut sess_count_by_project: BTreeMap<String, i64> = BTreeMap::new();
+            for sdoc in &sess_docs {
+                if let Ok(pid) = sdoc.get_str("projectId") {
+                    if !pid.is_empty() {
+                        *sess_count_by_project.entry(pid.to_string()).or_insert(0) += 1;
+                    }
+                }
+            }
+
+            // AF-17: Do not project `dataUrl` across all media documents at once; stream legacy inline docs separately.
             let mut media_cursor = self
                 .media()
                 .find(doc! {})
@@ -947,7 +974,6 @@ impl MongoStore {
                             "kind": 1,
                             "stepId": 1,
                             "storage": 1,
-                            "dataUrl": 1,
                         })
                         .build(),
                 )
@@ -970,16 +996,50 @@ impl MongoStore {
                 if let Ok(aid) = m.get_str("assetId") {
                     media_session_assets.insert((msid.to_string(), aid.to_string()));
                 }
-                let has_valid_payload = m.get_str("storage").ok() == Some("chunks-v1")
-                    || m.get_str("dataUrl")
-                        .ok()
-                        .is_some_and(asbuildo_core::media::is_safe_image_data_url);
-                if has_valid_payload {
+                if m.get_str("storage").ok() == Some("chunks-v1") {
                     if let Ok(mid) = m.get_str("_id") {
                         valid_media_by_id.insert(
                             mid.to_string(),
                             (
                                 msid.to_string(),
+                                m.get_str("kind").unwrap_or("").to_string(),
+                                m.get_str("stepId").unwrap_or("").to_string(),
+                            ),
+                        );
+                    }
+                }
+            }
+
+            let mut inline_media_cursor = self
+                .media()
+                .find(doc! { "storage": { "$ne": "chunks-v1" } })
+                .with_options(
+                    FindOptions::builder()
+                        .projection(doc! {
+                            "_id": 1,
+                            "sessionId": 1,
+                            "kind": 1,
+                            "stepId": 1,
+                            "dataUrl": 1,
+                        })
+                        .build(),
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            while let Some(m) = inline_media_cursor
+                .try_next()
+                .await
+                .map_err(|e| e.to_string())?
+            {
+                if m.get_str("dataUrl")
+                    .ok()
+                    .is_some_and(asbuildo_core::media::is_safe_image_data_url)
+                {
+                    if let Ok(mid) = m.get_str("_id") {
+                        valid_media_by_id.insert(
+                            mid.to_string(),
+                            (
+                                m.get_str("sessionId").unwrap_or("").to_string(),
                                 m.get_str("kind").unwrap_or("").to_string(),
                                 m.get_str("stepId").unwrap_or("").to_string(),
                             ),
@@ -1108,18 +1168,34 @@ impl MongoStore {
                 for pdoc in &proj_docs {
                     let pid = pdoc.get_str("_id").unwrap_or("");
                     if let Ok(rooms) = pdoc.get_array("rooms") {
-                        let expected_total = rooms.len() as i64;
+                        let matching_sessions =
+                            sess_count_by_project.get(pid).copied().unwrap_or(0);
+                        let expected_capped = matching_sessions.min(2000);
+                        let actual_room_count = pdoc
+                            .get_i32("roomCount")
+                            .map(i64::from)
+                            .or_else(|_| pdoc.get_i64("roomCount"))
+                            .unwrap_or(rooms.len() as i64);
                         let actual_total = pdoc
                             .get_i32("totalRoomCount")
                             .map(i64::from)
                             .or_else(|_| pdoc.get_i64("totalRoomCount"))
                             .ok();
-                        if let Some(tot) = actual_total {
-                            if tot != expected_total {
+                        if rooms.len() as i64 != expected_capped
+                            || actual_room_count != expected_capped
+                        {
+                            findings.push(json!({
+                                "kind": "stale_project_room_count",
+                                "projectId": pid,
+                                "expected": expected_capped,
+                                "actual": actual_room_count,
+                            }));
+                        } else if let Some(tot) = actual_total {
+                            if tot != matching_sessions {
                                 findings.push(json!({
                                     "kind": "stale_project_room_count",
                                     "projectId": pid,
-                                    "expected": expected_total,
+                                    "expected": matching_sessions,
                                     "actual": tot,
                                 }));
                             }
@@ -1487,6 +1563,8 @@ impl MongoStore {
             return Err(AppError::bad_request("ID de sessão inválido."));
         }
 
+        let client_mut_id = extract_client_mutation_id(body);
+
         for attempt in 1..=MAX_TX_ATTEMPTS {
             let mut tx = self.start_acid_tx().await?;
             let res = self
@@ -1506,7 +1584,20 @@ impl MongoStore {
                 }
             };
             match final_res {
-                Ok(val) => return Ok(val),
+                Ok(val) => {
+                    if let Some(ref mut_id) = client_mut_id {
+                        if let Ok(mut cache) = self.mutation_cache.lock() {
+                            let key = (sid.clone(), mut_id.clone());
+                            if !cache.iter().any(|(k, _)| k == &key) {
+                                if cache.len() >= MUTATION_IDEMPOTENCY_CACHE_CAP {
+                                    cache.pop_front();
+                                }
+                                cache.push_back((key, val.clone()));
+                            }
+                        }
+                    }
+                    return Ok(val);
+                }
                 Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
                     tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
                 }
@@ -1560,6 +1651,16 @@ impl MongoStore {
             .max(0) as u64;
 
         if let Some(conflict) = check_expected_revision(body, revision) {
+            if let Some(mut_id) = extract_client_mutation_id(body) {
+                if let Ok(cache) = self.mutation_cache.lock() {
+                    let key = (sid.to_string(), mut_id);
+                    if let Some((_, cached)) = cache.iter().find(|(k, _)| k == &key) {
+                        if cached.get("serverRevision").and_then(Value::as_u64) == Some(revision) {
+                            return Ok(cached.clone());
+                        }
+                    }
+                }
+            }
             return Err(AppError::from_store_value(&conflict));
         }
 
@@ -1653,6 +1754,13 @@ impl MongoStore {
                     .and_then(|d| d.get_str("projectName").ok())
                     .unwrap_or("")),
             );
+        }
+        if let Some(arch) = incoming_meta
+            .and_then(|m| m.get("archived"))
+            .and_then(Value::as_bool)
+            .or_else(|| prev_doc.as_ref().and_then(|d| d.get_bool("archived").ok()))
+        {
+            effective_meta.insert("archived".into(), json!(arch));
         }
 
         let is_merge = opts.media_sync_mode.as_deref() == Some("merge");
@@ -1886,6 +1994,9 @@ impl MongoStore {
     pub async fn delete_session(&self, session_id: &str) -> Result<Value, AppError> {
         if !is_safe_session_id(session_id) {
             return Err(AppError::bad_request("ID inválido."));
+        }
+        if let Ok(mut cache) = self.mutation_cache.lock() {
+            cache.retain(|((sid, _), _)| sid != session_id);
         }
         for attempt in 1..=MAX_TX_ATTEMPTS {
             let mut tx = self.start_acid_tx().await?;
@@ -2412,10 +2523,61 @@ impl MongoStore {
                     .and_then(|a| a.get_str("sha256").ok())
                     == Some(validated.sha256.as_str());
 
+                let state = if is_committed { "committed" } else { "staged" };
+                if is_committed {
+                    tx_update_many(
+                        &self.media(),
+                        doc! { "sessionId": session_id, "assetId": asset_id },
+                        doc! { "$set": { "state": "committed" } },
+                        &mut tx,
+                    )
+                    .await?;
+                }
+                // AF-22: Opportunistically prune abandoned staged media older than 24h
+                let cutoff_staged = BsonDateTime::from_millis(
+                    BsonDateTime::now()
+                        .timestamp_millis()
+                        .saturating_sub(86_400_000),
+                );
+                if let Ok(stale_staged) = tx_find_docs(
+                    &self.media(),
+                    doc! { "state": "staged", "addedAt": { "$lt": cutoff_staged } },
+                    Some(
+                        FindOptions::builder()
+                            .projection(doc! { "_id": 1, "sessionId": 1, "assetId": 1 })
+                            .limit(16)
+                            .build(),
+                    ),
+                    &mut tx,
+                )
+                .await
+                {
+                    for st in stale_staged {
+                        if let (Ok(st_id), Ok(st_sid), Ok(st_aid)) = (
+                            st.get_str("_id"),
+                            st.get_str("sessionId"),
+                            st.get_str("assetId"),
+                        ) {
+                            let _ = tx_delete_one(
+                                &self.media(),
+                                doc! { "_id": st_id, "state": "staged" },
+                                &mut tx,
+                            )
+                            .await;
+                            let _ = tx_delete_many(
+                                &self.media_chunks(),
+                                doc! { "sessionId": st_sid, "assetId": st_aid },
+                                &mut tx,
+                            )
+                            .await;
+                        }
+                    }
+                }
+
                 Ok::<Value, AppError>(json!({
                     "ok": true,
                     "id": asset_id,
-                    "state": if is_committed { "committed" } else { "staged" },
+                    "state": state,
                     "sha256": validated.sha256,
                 }))
             }
@@ -2509,15 +2671,8 @@ impl MongoStore {
         } else {
             Vec::new()
         };
-        let durl = join_measurement_media_chunks(&row, chunks)?;
-        let asset_val: Value = row
-            .get("asset")
-            .and_then(|b| bson::from_bson(b.clone()).ok())
-            .ok_or_else(|| AppError::service_unavailable("Metadados de asset ausentes."))?;
-        let mut check_body = asset_val.as_object().cloned().unwrap_or_default();
-        check_body.insert("dataUrl".into(), json!(durl.clone()));
-        let verified =
-            validate_measurement_asset_upload(session_id, asset_id, &Value::Object(check_body))?;
+        let (asset_out, verified_sha) =
+            join_and_verify_measurement_media_asset(session_id, asset_id, &row, chunks)?;
 
         let referenced = tx_find_one(&self.sessions(), doc! { "_id": session_id }, tx).await?;
         let is_committed = referenced
@@ -2526,12 +2681,8 @@ impl MongoStore {
             .and_then(|b| b.get_document("measurementPhotoAssets").ok())
             .and_then(|m| m.get_document(asset_id).ok())
             .and_then(|a| a.get_str("sha256").ok())
-            == Some(verified.sha256.as_str());
+            == Some(verified_sha.as_str());
 
-        let mut asset_out = verified.asset;
-        if let Some(aobj) = asset_out.as_object_mut() {
-            aobj.insert("dataUrl".into(), json!(durl));
-        }
         Ok(json!({
             "ok": true,
             "asset": asset_out,
@@ -2565,6 +2716,21 @@ impl MongoStore {
                     &mut tx,
                 )
                 .await?;
+                // AF-22: Prune terminal photo jobs older than 7 days
+                let cutoff_jobs = BsonDateTime::from_millis(
+                    BsonDateTime::now()
+                        .timestamp_millis()
+                        .saturating_sub(7 * 86_400_000),
+                );
+                let _ = tx_delete_many(
+                    &self.photo_jobs(),
+                    doc! {
+                        "state": { "$in": ["expired", "acknowledged", "cancelled", "failed"] },
+                        "updatedAt": { "$lt": cutoff_jobs },
+                    },
+                    &mut tx,
+                )
+                .await;
                 Ok::<(), AppError>(())
             }
             .await;

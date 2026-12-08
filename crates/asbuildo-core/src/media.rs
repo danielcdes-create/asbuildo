@@ -185,6 +185,12 @@ pub fn raster_dimensions(bytes: &[u8], mime: &str) -> Result<(u32, u32), DomainE
             }
             p = s + len + (len % 2);
         }
+    } else if mime == "image/gif" && bytes.len() >= 10 && matches_magic_bytes("image/gif", bytes) {
+        let w = u16::from_le_bytes([bytes[6], bytes[7]]) as u32;
+        let h = u16::from_le_bytes([bytes[8], bytes[9]]) as u32;
+        if w > 0 && h > 0 {
+            return Ok((w, h));
+        }
     }
     Err(DomainError::bad_request(
         "INVALID_IMAGE",

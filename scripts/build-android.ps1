@@ -396,6 +396,16 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'apk-info.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'asbuildo-arm64.manifest.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
 
+    $checksumLines = New-Object System.Collections.Generic.List[string]
+    foreach ($artifactName in @('asbuildo-arm64.apk', 'asbuildo-windows-x64.exe', 'apk-info.json', 'exe-info.json', 'asbuildo-arm64.manifest.json', 'asbuildo-windows-x64.manifest.json', 'asbuildo-vps-latest.tar.gz')) {
+        $artifactPath = Join-Path $artifactsDir $artifactName
+        if (Test-Path -LiteralPath $artifactPath -PathType Leaf) {
+            $digest = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $checksumLines.Add("$digest  $artifactName")
+        }
+    }
+    [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'checksums.txt'), (($checksumLines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+
     Write-Host "[asbuildo-ota] APK pronto: $finalApk ($apkSize bytes, SHA-256: $apkSha256)" -ForegroundColor Green
 } finally {
     Pop-Location

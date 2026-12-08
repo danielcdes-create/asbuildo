@@ -454,7 +454,18 @@ export function createReviewUi(api) {
           .replace(/[^\w\-]+/g, '_')
           .replace(/^_+|_+$/g, '')
           .slice(0, 40) || 'levantamento';
-      const prefix = `asbuildo-levantamento-${rawRoom}-v${session.surveyRevision || 1}`;
+      const activeProj = activeSurveyProject(session);
+      const rawProj =
+        isFocusedProject(session) && activeProj?.name
+          ? '-' +
+            (String(activeProj.name)
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/[^\w\-]+/g, '_')
+              .replace(/^_+|_+$/g, '')
+              .slice(0, 32) || activeProj.id)
+          : '';
+      const prefix = `asbuildo-levantamento-${rawRoom}${rawProj}-v${session.surveyRevision || 1}`;
       const fileName = entry ? `${prefix}-${entry.name}` : `${prefix}.zip`;
       if (isTauriNativeRuntime()) {
         const res = await tauriExportBlob(blob, fileName, { share: true }).catch((e) => ({
@@ -577,6 +588,15 @@ export function createReviewUi(api) {
         utf8: false,
       };
     }
+    if (mode === 'csv') {
+      return {
+        name: format.name,
+        mime: 'text/csv;charset=utf-8',
+        text,
+        bytes: new TextEncoder().encode('\uFEFF' + text),
+        utf8: true,
+      };
+    }
     return { name: format.name, mime: format.mime, text };
   }
 
@@ -688,11 +708,16 @@ export function createReviewUi(api) {
       },
       onSave: (partial) => {
         const sessionNow = getSession();
+        const activeProjId = activeSurveyProject(sessionNow)?.id || 'whole';
         const prevDraft = planningZoneDraft;
         const zones = normalizePlanningZones(sessionNow.planningZones);
         const partialRec = /** @type {Record<string, unknown>} */ (partial || {});
         const zone = createPlanningZone({
           ...partialRec,
+          projectId:
+            typeof partialRec.projectId === 'string' && partialRec.projectId.trim()
+              ? partialRec.projectId.trim()
+              : activeProjId,
           clearances: undefined,
           updatedAt: new Date().toISOString(),
         });
@@ -707,6 +732,7 @@ export function createReviewUi(api) {
               ...prev,
               ...partialRec,
               id: prev.id,
+              projectId: prev.projectId || activeProjId,
               clearances: nextKind !== prev.kind ? undefined : prev.clearances,
               updatedAt: new Date().toISOString(),
             });
@@ -721,7 +747,8 @@ export function createReviewUi(api) {
                   planningZones: next,
                   planningZoneRemovedIds: nextRemoved,
                 },
-                'planning_zone'
+                'planning_zone',
+                { projectId: updated.projectId || activeProjId }
               ),
             });
           } else {
@@ -735,7 +762,8 @@ export function createReviewUi(api) {
                   planningZones: [...zones, zone],
                   planningZoneRemovedIds: nextRemoved,
                 },
-                'planning_zone'
+                'planning_zone',
+                { projectId: zone.projectId || activeProjId }
               ),
             });
           }
@@ -750,7 +778,8 @@ export function createReviewUi(api) {
                 planningZones: [...zones, zone],
                 planningZoneRemovedIds: nextRemoved,
               },
-              'planning_zone'
+              'planning_zone',
+              { projectId: zone.projectId || activeProjId }
             ),
           });
         }
@@ -1337,7 +1366,15 @@ export function createReviewUi(api) {
       panel.id = 'measure-conflicts';
       anchor.before(panel);
     }
-    const conflicts = Object.values(getSession().measureConflicts || {});
+    const curSess = getSession();
+    const activeProjId = activeSurveyProject(curSess)?.id || 'whole';
+    const focused = isFocusedProject(curSess);
+    const conflicts = Object.values(curSess.measureConflicts || {}).filter((c) =>
+      focused
+        ? String(c?.measureId || '').startsWith(`target_${activeProjId}::`) ||
+          String(c?.measureId || '').startsWith(`target_${activeProjId}_`)
+        : !String(c?.measureId || '').startsWith('target_')
+    );
     panel.hidden = !conflicts.length;
     panel.classList.toggle('hidden', !conflicts.length);
     panel.innerHTML = conflicts
@@ -1578,14 +1615,28 @@ export function createReviewUi(api) {
       aiBtn?.addEventListener('click', async () => {
         if (aiDiagBusy) return;
         const msgEl = $('ai-diagnostics-msg');
+        if (!hasAiPhotoConsent()) {
+          const granted = api.privacyAi?.ensureAiPhotoConsent
+            ? await Promise.resolve(api.privacyAi.ensureAiPhotoConsent())
+            : false;
+          if (!granted) {
+            if (msgEl) {
+              msgEl.textContent = uiText(
+                'Envio cancelado: autorize o uso opcional de IA para solicitar a síntese externa.',
+                'Submission cancelled: authorize optional AI usage to request external synthesis.',
+                loc()
+              );
+            }
+            return;
+          }
+        }
         aiDiagBusy = true;
         const current = getSession();
         const steps = measureStepsForSession(current);
         const diag = buildTechnicalDiagnostics(current, steps);
-        const payload = buildAiDiagnosticsPromptPayload(diag, current);
-        if (!hasAiPhotoConsent()) {
-          payload.workName = 'Obra local';
-        }
+        const payload = buildAiDiagnosticsPromptPayload(diag, current, {
+          includeIdentifiers: false,
+        });
         if (aiBtn) aiBtn.disabled = true;
         if (msgEl)
           msgEl.textContent = uiText('Consultando síntese…', 'Generating synthesis…', loc());

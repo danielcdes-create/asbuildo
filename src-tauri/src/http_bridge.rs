@@ -537,14 +537,14 @@ impl NativeHttpBridge {
 
         match read_ota_manifest(resp, default_dl_path).await {
             Ok(manifest) => {
-                let sig_check = if info_endpoint == "/api/exe/info" {
-                    verify_ota_manifest_signature("windows-exe", &manifest, &self.ota_verifier_key)
-                } else if manifest.manifest_signature.is_some() {
-                    verify_ota_manifest_signature("android-apk", &manifest, &self.ota_verifier_key)
+                let artifact_kind = if info_endpoint == "/api/exe/info" {
+                    "windows-exe"
                 } else {
-                    Ok(())
+                    "android-apk"
                 };
-                if let Err(sig_err) = sig_check {
+                if let Err(sig_err) =
+                    verify_ota_manifest_signature(artifact_kind, &manifest, &self.ota_verifier_key)
+                {
                     return OtaCheckResult {
                         ok: false,
                         available: false,
@@ -627,11 +627,12 @@ impl NativeHttpBridge {
             ));
         }
         let manifest = read_ota_manifest(info_resp, default_dl_path).await?;
-        if info_endpoint == "/api/exe/info" {
-            verify_ota_manifest_signature("windows-exe", &manifest, &self.ota_verifier_key)?;
-        } else if manifest.manifest_signature.is_some() {
-            verify_ota_manifest_signature("android-apk", &manifest, &self.ota_verifier_key)?;
-        }
+        let artifact_kind = if info_endpoint == "/api/exe/info" {
+            "windows-exe"
+        } else {
+            "android-apk"
+        };
+        verify_ota_manifest_signature(artifact_kind, &manifest, &self.ota_verifier_key)?;
 
         if manifest.version_code <= current_code {
             return Err(format!(
@@ -892,8 +893,14 @@ mod tests {
         let binary_payload = b"MZ-verified-ota-upgrade-payload";
         let sha_hex = format!("{:x}", Sha256::digest(binary_payload));
         let valid_signer = "11223344556677889900AABBCCDDEEFF11223344556677889900AABBCCDDEEFF";
-        let test_mod_b64 = "mnGgRNIXb0YL0jbXEeTtwbDV6cL9Yf30HEMHqP9GNqYluBoMyHiv6Dzwt78E33zt15eWd1GA8CZM5VYQPeT4tkr86XUSyinEvA+OF4fIRVQ73RWtrOa5Ci+Rj2SwLDzGwYK9o5ihIf0qogiTCVtAl8X85o7NoeClUTImYVR8R25QebinBfM7IPSF78xxdTcvIXNGq3AMlwsZyYVx4Y32ExikI0wjUZFVzY9D2OE4v09ojLKyTe9Ur06NfaJmoTwFa4WcGYejk6Ey/LX75skgpg9MZsrAXYAx6TVrCegQohUnFa/Lyaj9EzdyH+7A87XIrpZgcZ147EvxDpGTdvjH9Q==";
-        let valid_manifest_sig = "FJVvXAMAloAxoTvRUP4v6twYfWEI9EncKFFlI9gCjlRLdq6B2dLUrP8hFucfAUd4r9aZjef5lR+36lJs7LRcjFWrPLHlaL1lpVK5P8+Se63CSdpNce4cWDxxe9q5wuGd9Q2HlBTmBionSHt1j8M/wK9hyug6IgAUpZoY27BxuaX8v3+ikrrUOX6tzjFdlavvVmDS0jXjHQnQtVr4XiQuZvi+Kj9rJEKh4zjJs7NMO370/X1AISyVIlvmH3BWZITTO4CAf6QRglYWkd+IYzvwTSTrHK5CV6/5wpu1wBEmuQ5nWVDGYnWDG8O5j0zwZunXedxyJlq/eJ2xeUXUiWqU4w==";
+        let test_mod_b64 = "sEU5QyetCAibHl37gwYlMBfReNKJg9Ppvc5WNXBwRj/3Rnb6HCZh8DaT4HSVwSephF74Jijzpu5WeRgbHR+b36fOJG0Fe5ihuFjZUi/o9zFADBX6t8rK6ESYBHbFEGI+pKbCeSfXJXVyjwjcOvZ2jEnlIVt4veXcWY9wd+4/8eQoOeoDlCW7hkWXOsqKTFrul2x0Gsf6KRnxagZH8zme7ZDdDh08D6z6njeTH0+MOc61nkUZmeWsSqPYnyJh2N8pdUub9oTCk4Q2Kua6fd94m/JxU/aWt7bwvub8vpjc2lcWQcTg+B5aaG+Ed79k8XX3JMQ8WnfJVJLU/W1IetXd3Q==";
+        let valid_exe_sig = "UObBe7GyqO9FZN7mNJURC4nAegJae8FWFrAsPixwadeTP3b+Q8hBWGrwhILkgJsvZdUtvlEh1Grcb7DG+8/OAByvhOYAyLXO3kopUPPqvaz0g9LzppdPEuZCSl3usr+hvw841ad/V+ALpSsoWwdGYyZcdvsKMimuT3raQOSio1mhOhVckXN6rYP25sqiIEFmQ8sOHzKgFnpCqbUj/dJzF/pmtufVxPawihLgenOGbnUihsYPio0hU/ghda2Oy8Ml0B6shYZJHSbFhjvvvB2U1b0atr6OJssJQwK8HwtacV//i9GLmx4jnyJZ4msNGz+LmA2ZyycIWlnH0jEqfjrQ/Q==";
+        let valid_apk_sig = "rfoXtyVvPZTrjJnjN1KQGAU9ywHG6lHdsmkTffL+r4g/s9gwzyzLT2zxlIg8ySTi9Q02phZshzMgs5FL3dvn0h7G0EpS80MtIFZBkUU+e/UZNMd0qY1kNRxHOHQDzXLayHHk/CBA0nJhC6bZdVHBpUBWMtCGzvRfTABMUUrGDZSHKJkRavfPmXb1DoHliKZ6FJGgVPt1y6W13LcFM9tb6N0snXFpbkegAFVyUlKjLv0orWhYYs7HtrYHHFuqqePJ1PrW6fo3fJ5oYwNJ6nb79t3tTzp55Gcq+kVjHnZY+aFCy755BruvJx5mfMvKF+8ii0QvDOpsrfGZneS5Rp3O4w==";
+        let valid_manifest_sig = if cfg!(target_os = "windows") {
+            valid_exe_sig
+        } else {
+            valid_apk_sig
+        };
         let expected_token = "0123456789abcdef0123456789abcdef";
         let dl_path = if cfg!(target_os = "windows") {
             "/exe"
@@ -1033,19 +1040,28 @@ mod tests {
                                     .to_string()
                                     .into_bytes(),
                                 ),
-                                // Valid 9.9.9 manifest (signed for windows-exe)
+                                // Valid 9.9.9 manifest (signed for matching artifact, or cross-artifact in mode 24)
                                 _ => {
-                                    let mut obj = json!({
+                                    let sig_to_use = if cur_mode == 24 {
+                                        if path == "/api/exe/info" {
+                                            valid_apk_sig
+                                        } else {
+                                            valid_exe_sig
+                                        }
+                                    } else if path == "/api/exe/info" {
+                                        valid_exe_sig
+                                    } else {
+                                        valid_apk_sig
+                                    };
+                                    let obj = json!({
                                         "version_name": "9.9.9",
                                         "version_code": 90909,
                                         "size_bytes": binary_payload.len(),
                                         "sha256": sha_c,
                                         "signer_sha256": valid_signer,
+                                        "manifest_signature": sig_to_use,
                                         "download_path": dl_path
                                     });
-                                    if path == "/api/exe/info" || cur_mode == 24 {
-                                        obj["manifest_signature"] = json!(valid_manifest_sig);
-                                    }
                                     (
                                         "HTTP/1.1 200 OK",
                                         "application/json",
@@ -1167,30 +1183,27 @@ mod tests {
         assert_eq!(chk_200.remote_version_code, Some(90909));
         assert_eq!(chk_200.signer_sha256.as_deref(), Some(valid_signer));
 
-        if !cfg!(target_os = "windows") {
-            mode.store(24, Ordering::SeqCst);
-            let chk_cross_sig = bridge.check_ota_update().await;
-            assert!(
-                !chk_cross_sig.ok,
-                "ASB-2026-R2-17: cross-artifact signature on /api/apk/info must fail closed"
-            );
-        }
-        if cfg!(target_os = "windows") {
-            mode.store(23, Ordering::SeqCst);
-            let chk_unsigned = bridge.check_ota_update().await;
-            assert!(
-                !chk_unsigned.ok,
-                "ASB-2026-10: unsigned Windows OTA check must fail closed"
-            );
-            let err_unsigned = bridge
-                .download_verified_ota_apk(&cache, None, None)
-                .await
-                .unwrap_err();
-            assert!(
-                err_unsigned.contains("manifest_signature"),
-                "got: {err_unsigned}"
-            );
-        }
+        mode.store(24, Ordering::SeqCst);
+        let chk_cross_sig = bridge.check_ota_update().await;
+        assert!(
+            !chk_cross_sig.ok,
+            "ASB-2026-R2-17: cross-artifact signature must fail closed on all platforms"
+        );
+
+        mode.store(23, Ordering::SeqCst);
+        let chk_unsigned = bridge.check_ota_update().await;
+        assert!(
+            !chk_unsigned.ok,
+            "AF-20 / ASB-2026-10: unsigned OTA manifest check must fail closed on Windows and Android"
+        );
+        let err_unsigned = bridge
+            .download_verified_ota_apk(&cache, None, None)
+            .await
+            .unwrap_err();
+        assert!(
+            err_unsigned.contains("manifest_signature"),
+            "got: {err_unsigned}"
+        );
 
         mode.store(20, Ordering::SeqCst);
         let err_down = bridge

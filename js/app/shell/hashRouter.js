@@ -162,6 +162,7 @@ export function formatAppHash(state) {
  *   closeHomeView: () => void,
  *   getHomeRoute?: () => { level?: 'works'|'rooms'|'projects', homeLevel?: 'works'|'rooms'|'projects', workId?: string|null, roomId?: string|null }|undefined,
  *   stepUpHomeHierarchy?: () => boolean,
+ *   stepBackColdStartStage?: () => boolean,
  *   openSettingsPanel: () => void,
  *   closeSettingsPanel: () => void,
  *   onStageTabDom: (target: 'intake'|'guided_measure'|'review') => void,
@@ -315,6 +316,11 @@ export function createHashRouter(deps) {
       return;
     }
     if (deps.isHomeOpen() && deps.stepUpHomeHierarchy?.()) {
+      event.preventDefault();
+      syncHashFromState({ replace: true });
+      return;
+    }
+    if (!deps.isHomeOpen() && window.history.length <= 1 && deps.stepBackColdStartStage?.()) {
       event.preventDefault();
       syncHashFromState({ replace: true });
     }

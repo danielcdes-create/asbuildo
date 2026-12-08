@@ -1003,8 +1003,26 @@ const STATIC_STRINGS = {
     'en-US': 'Help: Rounding (precision)',
   },
   'help.cfgLocale': {
-    'pt-BR': 'Ajuda: Formatação numérica (separador decimal)',
-    'en-US': 'Help: Number formatting (decimal separator)',
+    'pt-BR': 'Ajuda: Idioma e formatação numérica',
+    'en-US': 'Help: Language and number formatting',
+  },
+  'settings.cfgLocale.label': {
+    'pt-BR': 'Idioma e formatação numérica',
+    'en-US': 'Language and number formatting',
+  },
+  'settings.cfgLocale.help': {
+    'pt-BR':
+      'Define o idioma da interface e o separador decimal: pt-BR usa português e vírgula (2,65); en-US usa inglês e ponto (2.65). Os milímetros gravados não mudam.',
+    'en-US':
+      'Sets the interface language and decimal separator: pt-BR uses Portuguese and comma (2,65); en-US uses English and dot (2.65). Stored millimetres never change.',
+  },
+  'settings.cfgLocale.optPt': {
+    'pt-BR': 'Português (pt-BR) — vírgula (2,65 m)',
+    'en-US': 'Português (pt-BR) — comma (2,65 m)',
+  },
+  'settings.cfgLocale.optEn': {
+    'pt-BR': 'English (en-US) — ponto (2.65 m)',
+    'en-US': 'English (en-US) — dot (2.65 m)',
   },
   'help.cfgObjectOrder': {
     'pt-BR': 'Ajuda: Ordem dimensional de objetos / móveis',
@@ -1049,6 +1067,11 @@ const STATIC_STRINGS = {
   'help.readings': {
     'pt-BR': 'Ajuda: Três leituras na mesma unidade',
     'en-US': 'Help: Three readings in the same unit',
+  },
+  'guide.readingsWhyHint': {
+    'pt-BR': 'Repita 3 leituras para descartar erro isolado e obter a cota segura de encaixe.',
+    'en-US':
+      'Repeat 3 readings to filter out isolated error and compute the safe fitting dimension.',
   },
   'help.designMm': {
     'pt-BR': 'Ajuda: Cota de projeto',

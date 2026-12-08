@@ -204,6 +204,19 @@ pub fn migrate_measure_ids(measures: &Map<String, Value>) -> Map<String, Value> 
             if !attachments.is_empty() {
                 winner.insert("attachments".to_string(), Value::Array(attachments));
             }
+            let winner_has_design = winner
+                .get("designMm")
+                .and_then(Value::as_f64)
+                .is_some_and(f64::is_finite);
+            if !winner_has_design {
+                if let Some(design_val) = candidates.iter().find_map(|(_, cand)| {
+                    cand.get("designMm")
+                        .filter(|v| v.as_f64().is_some_and(f64::is_finite))
+                        .cloned()
+                }) {
+                    winner.insert("designMm".to_string(), design_val);
+                }
+            }
         }
 
         out.insert(canonical, Value::Object(winner));
@@ -229,11 +242,12 @@ mod tests {
 
         let raw = json!({
             "wall_A_length": { "id": "wall_A_length", "asBuiltMm": 3000, "status": "ok", "notes": "antiga" },
-            "wall_1_length": { "id": "wall_1_length", "reading1": 3005, "notes": "nova" }
+            "wall_1_length": { "id": "wall_1_length", "reading1": 3005, "notes": "nova", "designMm": 3010.0 }
         });
         let migrated = migrate_measure_ids(raw.as_object().unwrap());
         assert_eq!(migrated.len(), 1);
         assert_eq!(migrated["wall_1_length"]["asBuiltMm"], 3000);
         assert_eq!(migrated["wall_1_length"]["notes"], "antiga\n---\nnova");
+        assert_eq!(migrated["wall_1_length"]["designMm"], 3010.0);
     }
 }

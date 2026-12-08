@@ -13,6 +13,8 @@ import {
 } from '../domain/session.js';
 import { QTY_UI } from '../domain/profiles.js';
 import { collectionCountsAsDone, collectionPresentation } from '../domain/interventionChecklist.js';
+import { uiText } from '../domain/uiSystemText.js';
+import { guideEnFromPt } from '../domain/i18n-guide-en.js';
 
 /** Tipos que o perfil liga por default mas muitas vezes NÃO existem no cômodo.
  *  Em Modo Profissional viram pergunta "Tem X?" em vez de checklist obrigatório. */
@@ -194,23 +196,33 @@ export function renderFreeGuideList(ctx) {
         rows.push(row);
       }
       if (!shown) return '';
+      const loc = session?.settings?.locale;
+      const secTitle =
+        loc === 'en-US'
+          ? sec.section
+            ? guideEnFromPt(sec.section)
+            : 'Others'
+          : sec.section || 'Outros';
       return `<details class="free-guide-section"${openAttr}>
-        <summary>${escapeHtml(sec.section || 'Outros')} <span class="free-guide-section-count">(${doneInSection}/${shown})</span></summary>
+        <summary>${escapeHtml(secTitle)} <span class="free-guide-section-count">(${doneInSection}/${shown})</span></summary>
         <ul class="free-guide-list-items">${rows.join('')}</ul>
       </details>`;
     })
     .join('');
+  const loc = session?.settings?.locale;
   const recommendedHtml = recommended.length
-    ? `<details class="free-guide-section"><summary>Recomendável (${recommended.length})</summary><ul class="free-guide-list-items">${recommended.join('')}</ul></details>`
+    ? `<details class="free-guide-section"><summary>${escapeHtml(uiText('Recomendável', 'Recommended', loc))} (${recommended.length})</summary><ul class="free-guide-list-items">${recommended.join('')}</ul></details>`
     : '';
   const bonusHtml = bonus.length
-    ? `<details class="free-guide-section"><summary>Bônus / extras opcionais (${bonus.length})</summary><ul class="free-guide-list-items">${bonus.join('')}</ul></details>`
+    ? `<details class="free-guide-section"><summary>${escapeHtml(uiText('Bônus / extras opcionais', 'Bonus / optional extras', loc))} (${bonus.length})</summary><ul class="free-guide-list-items">${bonus.join('')}</ul></details>`
     : '';
   const dispensedHtml = dispensed.length
-    ? `<details class="free-guide-section"><summary>Itens dispensados e motivos (${dispensed.length})</summary><ul class="free-guide-list-items">${dispensed.join('')}</ul></details>`
+    ? `<details class="free-guide-section"><summary>${escapeHtml(uiText('Itens dispensados e motivos', 'Dispensed items and reasons', loc))} (${dispensed.length})</summary><ul class="free-guide-list-items">${dispensed.join('')}</ul></details>`
     : '';
 
-  const emptyHtml = empty ? '<p class="help-rule">Nenhuma medida ativa neste escopo.</p>' : '';
+  const emptyHtml = empty
+    ? `<p class="help-rule">${escapeHtml(uiText('Nenhuma medida ativa neste escopo.', 'No active measurements in this scope.', loc))}</p>`
+    : '';
   // Extras ficam todos no seletor "Adicionar medidas opcionais". A antiga
   // bateria de perguntas "Tem X?" transformava o que era uma possibilidade
   // em uma lista de obrigações e ainda crescia a cada perfil.
@@ -290,35 +302,36 @@ export function renderFreeGuideList(ctx) {
 function renderFocusedCountsPanel(ctx) {
   const counts = ctx.focusedProjectCounts;
   if (!counts || typeof ctx.onAdjustProjectCount !== 'function') return '';
+  const loc = ctx.session?.settings?.locale;
   const buttons = [];
   if (counts.supportsElectrical) {
     buttons.push(
-      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="electrical" data-focused-project-delta="1">${counts.electricalCount === 0 ? '+ Ponto elétrico' : '+ Mais 1 ponto elétrico'}</button>`
+      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="electrical" data-focused-project-delta="1">${counts.electricalCount === 0 ? uiText('+ Ponto elétrico', '+ Electrical point', loc) : uiText('+ Mais 1 ponto elétrico', '+ 1 more electrical point', loc)}</button>`
     );
     if (counts.electricalCount > 0) {
       buttons.push(
-        `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="electrical" data-focused-project-delta="-1">− Ponto elétrico (${counts.electricalCount})</button>`
+        `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="electrical" data-focused-project-delta="-1">${uiText('− Ponto elétrico', '− Electrical point', loc)} (${counts.electricalCount})</button>`
       );
     }
   }
   buttons.push(
-    `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="obstacle" data-focused-project-delta="1">+ Obstáculo</button>`
+    `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="obstacle" data-focused-project-delta="1">${uiText('+ Obstáculo', '+ Obstacle', loc)}</button>`
   );
   if (counts.obstacleCount > 0) {
     buttons.push(
-      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="obstacle" data-focused-project-delta="-1">− Obstáculo (${counts.obstacleCount})</button>`
+      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="obstacle" data-focused-project-delta="-1">${uiText('− Obstáculo', '− Obstacle', loc)} (${counts.obstacleCount})</button>`
     );
   }
   buttons.push(
-    `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="opening" data-focused-project-delta="1">+ Porta / janela</button>`
+    `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="opening" data-focused-project-delta="1">${uiText('+ Porta / janela', '+ Door / window', loc)}</button>`
   );
   if (counts.openingCount > 0) {
     buttons.push(
-      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="opening" data-focused-project-delta="-1">− Porta / janela (${counts.openingCount})</button>`
+      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="opening" data-focused-project-delta="-1">${uiText('− Porta / janela', '− Door / window', loc)} (${counts.openingCount})</button>`
     );
   }
   return `<details class="free-guide-add" open>
-    <summary>+ Obstáculos, vãos ou pontos neste projeto</summary>
+    <summary>${uiText('+ Obstáculos, vãos ou pontos neste projeto', '+ Obstacles, openings or points in this project', loc)}</summary>
     <div class="preset-chip-grid" style="margin-top:0.5rem">${buttons.join('')}</div>
   </details>`;
 }
@@ -327,17 +340,19 @@ function renderAddElementPanel(ctx, escapeHtml) {
   if (typeof ctx.listAddable !== 'function') return '';
   const items = ctx.listAddable();
   if (!items.length) return '';
+  const loc = ctx.session?.settings?.locale;
   const rows = items
     .map((item) => {
-      const label = QTY_UI[item.countKey]?.label || item.countKey;
+      const rawLabel = QTY_UI[item.countKey]?.label || item.countKey;
+      const label = loc === 'en-US' ? guideEnFromPt(rawLabel) : rawLabel;
       const opted = hasOptedIntoSurveyKind(ctx.session, item.countKey);
       const status = item.atMax
-        ? `máximo atingido (${item.max})`
+        ? uiText(`máximo atingido (${item.max})`, `max reached (${item.max})`, loc)
         : !opted
-          ? 'Disponível'
+          ? uiText('Disponível', 'Available', loc)
           : item.current === 0
-            ? 'Nenhum ainda'
-            : `${item.current} no escopo`;
+            ? uiText('Nenhum ainda', 'None yet', loc)
+            : uiText(`${item.current} no escopo`, `${item.current} in scope`, loc);
       return `<button type="button" class="free-guide-add-row" data-count-key="${escapeHtml(item.countKey)}" ${item.atMax ? 'disabled' : ''}>
         <span class="free-guide-add-row-label">${escapeHtml(label)}</span>
         <span class="free-guide-add-row-status">${escapeHtml(status)}</span>
@@ -345,7 +360,7 @@ function renderAddElementPanel(ctx, escapeHtml) {
     })
     .join('');
   return `<details class="free-guide-add">
-    <summary>+ Adicionar medidas opcionais</summary>
+    <summary>${uiText('+ Adicionar medidas opcionais', '+ Add optional measurements', loc)}</summary>
     <div class="free-guide-add-grid">${rows}</div>
   </details>`;
 }

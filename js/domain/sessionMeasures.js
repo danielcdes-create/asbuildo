@@ -40,6 +40,7 @@ function nextMeasureStamp(prevUpdatedAt, session = null) {
  * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
  */
 
+import { isFocusedProject } from './surveyProjects.js';
 import { sinkAssemblySummary } from './sinkAssembly.js';
 import { finalizeTriple, floorTenthMm, resolveSpreadToleranceMm } from './consensus.js';
 import { measureEvidenceIssues } from './measureAvailability.js';
@@ -817,6 +818,7 @@ export function recordTripleMeasure(
   // cota as-built depois de média/mediana/outlier; seguro preserva o mínimo observado.
   // Invariante: safeMm ≤ minMm e safeMm ≤ asBuiltMm, sem arredondar o mínimo para cima.
   const [p1, p2, p3] = parsed.mm;
+  const [e1, e2, e3] = Array.isArray(parsed.exactMm) ? parsed.exactMm : [p1, p2, p3];
   const sampleMode = sampleModeForMeasureId(id);
   const result = finalizeTriple(p1, p2, p3, tol, undefined, { sampleMode, allowNegative });
   /** @type {number|null} */
@@ -828,7 +830,9 @@ export function recordTripleMeasure(
     // Arredondamento de exibição não altera o armazenado nem a validação (NT T13).
     canonicalMm = result.asBuiltMm;
     if (safePublished != null) {
-      safePublished = floorTenthMm(Math.min(safePublished, canonicalMm, result.minMm, p1, p2, p3));
+      safePublished = floorTenthMm(
+        Math.min(safePublished, canonicalMm, result.minMm, p1, p2, p3, e1, e2, e3)
+      );
     }
   }
   result.asBuiltMm = canonicalMm;
@@ -1327,10 +1331,12 @@ export function classifyMeasureForChecklist(entry) {
  * @returns {import('./session.js').MissingChecklist}
  */
 export function buildMissingChecklist(session, measureSteps) {
-  const sinkReports = (session.proSequence || [])
-    .filter((it) => it.kind === 'opening')
-    .filter((it) => it.sinkAssembly)
-    .map((it) => ({ opening: it, report: sinkAssemblySummary(session, it) }));
+  const sinkReports = isFocusedProject(session)
+    ? []
+    : (session.proSequence || [])
+        .filter((it) => it.kind === 'opening')
+        .filter((it) => it.sinkAssembly)
+        .map((it) => ({ opening: it, report: sinkAssemblySummary(session, it) }));
   const sinkFields = new Map(
     sinkReports.flatMap(({ report }) => report.fields.map((field) => [field.id, field]))
   );

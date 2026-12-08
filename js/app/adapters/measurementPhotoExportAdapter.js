@@ -7,17 +7,32 @@ import { buildSessionFile } from '../../domain/sessionFile.js';
 import { blobToDataUrl } from './measurementMediaAdapter.js';
 import { isTauriNativeRuntime, tauriExportBlob } from './tauriNativeBridge.js';
 
-export async function buildMeasurementPhotoBackup(session, media) {
+export async function buildMeasurementPhotoBackup(session, media, opts = {}) {
   const assets = [];
+  const missingAssetIds = [];
   let bytes = 0;
   for (const asset of Object.values(session.measurementPhotoAssets || {})) {
     const stored = await media.getAsset(session.id, asset.id);
-    if (!stored) throw new Error('Backup completo indisponível: falta a imagem ' + asset.id);
+    if (!stored) {
+      if (opts.allowPartial === true) {
+        missingAssetIds.push(asset.id);
+        continue;
+      }
+      throw new Error(
+        'Backup completo indisponível: falta a imagem ' +
+          asset.id +
+          '. Sincronize a mídia pendente ou exporte backup sem fotos.'
+      );
+    }
     bytes += stored.blob.size;
     if (bytes > 100 * 1024 * 1024) throw new Error('Backup excede o limite de 100 MiB.');
     assets.push({ sessionId: session.id, ...asset, dataUrl: await blobToDataUrl(stored.blob) });
   }
-  return { ...buildSessionFile(session, { includePhoto: true }), measurementMediaAssets: assets };
+  return {
+    ...buildSessionFile(session, { includePhoto: true }),
+    measurementMediaAssets: assets,
+    ...(missingAssetIds.length ? { missingMeasurementAssetIds: missingAssetIds } : {}),
+  };
 }
 export async function downloadMeasurementBlob(blob, name) {
   if (isTauriNativeRuntime()) {

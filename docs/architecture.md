@@ -1,4 +1,4 @@
-# Arquitetura de Sistema — Asbuildo (`v2.3.1`)
+# Arquitetura de Sistema — Asbuildo (`v2.3.2`)
 
 Documento de referência arquitetural consolidado para engenharia, auditoria de segurança e operações SRE. Complementa [DOCUMENTACAO.md](./DOCUMENTACAO.md) e [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 
@@ -70,7 +70,7 @@ sequenceDiagram
 
     Note over U,C: 1. Síntese Executiva de Diagnóstico Técnico
     U->>C: Clica "Gerar síntese executiva (IA)"
-    C->>C: Anonimiza workName se !hasAiPhotoConsent() + trava aiDiagBusy
+    C->>C: Exige ensureAiPhotoConsent() + anonimiza obra/ambiente/projeto por padrão + trava aiDiagBusy
     C->>S: POST /api/ai/diagnostics (256 KiB máx., Cookie HttpOnly / SyncToken)
     S->>S: Valida Host, Same-Origin, RateLimit e ai_gate
     S->>X: POST /v1/responses (System anti-injection + strict json_schema)
@@ -107,7 +107,7 @@ sequenceDiagram
     participant S as asbuildo-server (MongoStore)
     participant M as MongoDB Atlas (Replica Set)
 
-    A->>S: PUT /api/sync/sessions/:id (expectedServerRevision: R, includePhoto: true)
+    A->>S: PUT /api/sync/sessions/:id (expectedServerRevision: R, clientMutationId, includePhoto: true)
     S->>M: start_transaction(snapshot, majority)
     S->>M: Verifica sessionTombstones (:id) -> 410 se excluída
     S->>M: Lê sessions (:id) + media hashes projetados

@@ -79,6 +79,10 @@ test('3 · Revisar: todas as seções iniciam recolhidas, expandem/recolhem, iso
     );
     await page.addInitScript((entries) => {
       localStorage.setItem('asbuildo_onboarding_done_v1', '1');
+      localStorage.setItem(
+        'asbuildo_ai_photo_consent_v1',
+        JSON.stringify({ granted: true, version: 1, grantedAt: '2026-12-08T00:00:00.000Z' })
+      );
       for (const [k, v] of entries) {
         localStorage.setItem(k, v);
       }

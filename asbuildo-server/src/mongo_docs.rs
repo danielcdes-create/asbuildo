@@ -1,7 +1,10 @@
 use crate::error::AppError;
 use asbuildo_core::{
     measure_ids::resolve_canonical_measure_id,
-    media::{is_safe_image_data_url, sha256_hex},
+    media::{
+        is_photo_id, is_safe_image_data_url, normalize_measurement_asset, raster_dimensions,
+        sha256_hex, validate_measurement_asset_upload,
+    },
     session::{
         count_filled_measures, derive_session_title, dt_rfc3339_millis_z, entry_from_session,
         hydrate_session, is_safe_session_id, lean_mirror_session, now_rfc3339_millis_z,
@@ -452,6 +455,11 @@ pub fn split_session_for_mongo(
         .and_then(Value::as_str)
         .unwrap_or("room")
         .to_string();
+    let room_archived = meta_obj
+        .and_then(|m| m.get("archived"))
+        .and_then(Value::as_bool)
+        .or_else(|| hydrated.get("archived").and_then(Value::as_bool))
+        .unwrap_or(false);
     let sp_count = summary_entry
         .get("surveyProjectCount")
         .and_then(Value::as_i64)
@@ -475,6 +483,7 @@ pub fn split_session_for_mongo(
         "schemaVersion": SESSION_SCHEMA_VERSION as i32,
         "measureCount": measure_count,
         "locationKind": &loc_kind,
+        "archived": room_archived,
         "surveyProjectCount": sp_count,
         "surveyProjects": sp_bson,
         "hasPhoto": has_photo,
@@ -888,6 +897,122 @@ pub fn join_measurement_media_chunks(
     Ok(format!("data:{ct};base64,{}", B64_STD.encode(&out_bytes)))
 }
 
+/// AF-17: Reassembles and validates a measurement asset from MongoDB `media` + `mediaChunks`
+/// without cloning the ~21.3 MiB base64 `dataUrl` or re-decoding base64 back into raw bytes.
+pub fn join_and_verify_measurement_media_asset(
+    session_id: &str,
+    asset_id: &str,
+    row: &Document,
+    mut chunks: Vec<Document>,
+) -> Result<(Value, String), AppError> {
+    if !is_safe_session_id(session_id) || !is_photo_id(asset_id) {
+        return Err(AppError::bad_request("Identidade do asset inválida."));
+    }
+    let asset_raw: Value = row
+        .get("asset")
+        .and_then(|b| bson::from_bson(b.clone()).ok())
+        .ok_or_else(|| AppError::service_unavailable("Metadados de asset ausentes."))?;
+    if asset_raw.get("id").and_then(Value::as_str) != Some(asset_id) {
+        return Err(AppError::bad_request("Identidade do asset inválida."));
+    }
+
+    if row.get_str("storage").ok() != Some("chunks-v1") {
+        let durl = join_measurement_media_chunks(row, chunks)?;
+        let mut check_body = asset_raw.as_object().cloned().unwrap_or_default();
+        check_body.insert("dataUrl".into(), Value::String(durl));
+        let verified =
+            validate_measurement_asset_upload(session_id, asset_id, &Value::Object(check_body))?;
+        let sha = verified.sha256;
+        let mut asset_out = verified.asset;
+        if let Some(aobj) = asset_out.as_object_mut() {
+            aobj.insert("dataUrl".into(), Value::String(verified.data_url));
+        }
+        return Ok((asset_out, sha));
+    }
+
+    let mut asset_out = normalize_measurement_asset(&asset_raw)?;
+    let expected_sha = asset_out["sha256"].as_str().unwrap_or("").to_string();
+    let expected_mime = asset_out["mime"].as_str().unwrap_or("").to_string();
+    let expected_len = asset_out["byteLength"].as_u64().unwrap_or(0) as usize;
+    let expected_w = asset_out["width"].as_u64().unwrap_or(0) as u32;
+    let expected_h = asset_out["height"].as_u64().unwrap_or(0) as u32;
+
+    let expected_count = row
+        .get_i64("chunkCount")
+        .or_else(|_| row.get_i32("chunkCount").map(i64::from))
+        .unwrap_or(0) as usize;
+    let sid = row.get_str("sessionId").unwrap_or("");
+    let aid = row.get_str("assetId").unwrap_or("");
+
+    chunks.sort_by_key(|c| {
+        c.get_i32("seq")
+            .map(i64::from)
+            .or_else(|_| c.get_i64("seq"))
+            .unwrap_or(-1)
+    });
+    if chunks.len() != expected_count {
+        return Err(AppError::service_unavailable(
+            "Imagem incompleta no Atlas. Tente sincronizar novamente.",
+        ));
+    }
+
+    let mut out_bytes = Vec::with_capacity(expected_len);
+    for (idx, c) in chunks.iter().enumerate() {
+        let seq = c
+            .get_i32("seq")
+            .map(i64::from)
+            .or_else(|_| c.get_i64("seq"))
+            .unwrap_or(-1);
+        if seq != idx as i64
+            || c.get_str("sessionId").ok() != Some(sid)
+            || c.get_str("assetId").ok() != Some(aid)
+        {
+            return Err(AppError::service_unavailable(
+                "Imagem incompleta no Atlas. Tente sincronizar novamente.",
+            ));
+        }
+        let Some(Bson::Binary(bin)) = c.get("payload") else {
+            return Err(AppError::service_unavailable(
+                "Chunk binário ausente no Atlas.",
+            ));
+        };
+        out_bytes.extend_from_slice(&bin.bytes);
+    }
+    drop(chunks);
+
+    let row_len = row
+        .get_i64("byteLength")
+        .or_else(|_| row.get_i32("byteLength").map(i64::from))
+        .unwrap_or(0) as usize;
+    let row_sha = row.get_str("sha256").unwrap_or("");
+    let ct = row
+        .get_str("contentType")
+        .unwrap_or("application/octet-stream");
+    if out_bytes.len() != row_len
+        || out_bytes.len() != expected_len
+        || row_sha != expected_sha
+        || ct != expected_mime
+        || sha256_hex(&out_bytes) != expected_sha
+    {
+        return Err(AppError::service_unavailable(
+            "Imagem corrompida no Atlas: hash divergente.",
+        ));
+    }
+    let (w, h) = raster_dimensions(&out_bytes, &expected_mime)?;
+    if w != expected_w || h != expected_h {
+        return Err(AppError::bad_request(
+            "Hash ou metadados do asset divergentes.",
+        ));
+    }
+
+    let durl = format!("data:{expected_mime};base64,{}", B64_STD.encode(&out_bytes));
+    drop(out_bytes);
+    if let Some(aobj) = asset_out.as_object_mut() {
+        aobj.insert("dataUrl".into(), Value::String(durl));
+    }
+    Ok((asset_out, expected_sha))
+}
+
 pub fn snapshot_to_mongo_doc(snap: &Value) -> Option<Document> {
     let obj = snap.as_object()?;
     let id = obj.get("id").and_then(Value::as_str)?.trim();
@@ -1186,6 +1311,7 @@ pub fn collection_validator_json(name: &str) -> Value {
                         "hasPhoto": { "bsonType": "bool" },
                         "guideViewMode": { "enum": ["wizard", "list", "pro"] },
                         "locationKind": { "enum": ["room", "work"] },
+                        "archived": { "bsonType": "bool" },
                         "surveyProjectCount": nonneg_int,
                         "surveyProjects": survey_project_schema,
                         "surveyType": { "enum": ["preliminary", "check", "final", "", null] },

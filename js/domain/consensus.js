@@ -121,8 +121,8 @@ export function hasClearOutlier(sorted, outlierGapMm = DEFAULT_OUTLIER_GAP_MM) {
     typeof outlierGapMm === 'number' && Number.isFinite(outlierGapMm) && outlierGapMm >= 0
       ? outlierGapMm
       : DEFAULT_OUTLIER_GAP_MM;
-  const gapLow = sorted[1] - sorted[0];
-  const gapHigh = sorted[2] - sorted[1];
+  const gapLow = roundMm(sorted[1] - sorted[0]);
+  const gapHigh = roundMm(sorted[2] - sorted[1]);
   // Extremo baixo outlier: gap baixo grande e alto pequeno
   if (gapLow > gap && gapHigh <= gap) return true;
   // Extremo alto outlier

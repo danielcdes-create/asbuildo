@@ -44,6 +44,15 @@ export async function createMongoStore(opts = {}) {
   if (db.databaseName) resolveAsbuildoDbName(db.databaseName);
   const client = db.client || opts.client;
   let topologyVerified = false;
+  /** @type {Map<string, any>} */
+  const mutationCache = new Map();
+  function extractClientMutationId(body) {
+    const raw =
+      body && typeof body === 'object' && typeof body.clientMutationId === 'string'
+        ? body.clientMutationId.trim()
+        : '';
+    return isSafeSessionId(raw) ? raw : '';
+  }
 
   async function ensureTransactionalTopology() {
     if (!client?.startSession || topologyVerified) return;
@@ -170,6 +179,7 @@ export async function createMongoStore(opts = {}) {
                   entry.projectName !== undefined ? entry.projectName : previous.projectName || ''
                 ).trim()
               : '',
+            ...(typeof entry.archived === 'boolean' ? { archived: entry.archived } : {}),
             updatedAt: new Date(),
           },
           $inc: { serverRevision: 1 },
@@ -272,12 +282,19 @@ export async function createMongoStore(opts = {}) {
     ]);
     rawSession = applyDeletedMedia(rawSession, deletedMedia);
     const revision = prev?.serverRevision || 0;
+    const clientMutId = extractClientMutationId(body);
     const conflict = checkExpectedRevision(
       body,
       revision,
       hasMeasurementPhotos(rawSession) || hasMeasurementPhotos(prev?.body)
     );
-    if (conflict) return conflict;
+    if (conflict) {
+      if (clientMutId) {
+        const cached = mutationCache.get(`${rawSession.id}::${clientMutId}`);
+        if (cached && cached.serverRevision === revision) return cached;
+      }
+      return conflict;
+    }
     const incomingAssetEntries = Object.values(rawSession.measurementPhotoAssets || {});
     const incomingAssetIds = incomingAssetEntries.map((a) => a?.id).filter(Boolean);
     const existingAssetsById = new Map();
@@ -307,6 +324,12 @@ export async function createMongoStore(opts = {}) {
       title: incoming.title !== undefined ? incoming.title : prev?.title,
       projectId: incoming.projectId !== undefined ? incoming.projectId : prev?.projectId,
       projectName: incoming.projectName !== undefined ? incoming.projectName : prev?.projectName,
+      archived:
+        typeof incoming.archived === 'boolean'
+          ? incoming.archived
+          : typeof prev?.archived === 'boolean'
+            ? prev.archived
+            : undefined,
     };
     const mergeMedia = putOpts.mediaSyncMode === 'merge';
     const prune = !mergeMedia && shouldPruneStoredMedia(rawSession, putOpts);
@@ -430,17 +453,31 @@ export async function createMongoStore(opts = {}) {
     if (nextProjectId) {
       await rebuildOneProject(nextProjectId, split.sessionDoc.projectName, mongoOpts);
     }
-    return {
+    const result = {
       ok: true,
       id: rawSession.id,
       entry: split.entry,
       serverRevision: revision + 1,
       measurementMediaAvailability: split.sessionDoc.measurementMediaAvailability,
     };
+    if (clientMutId) {
+      const cacheKey = `${rawSession.id}::${clientMutId}`;
+      if (!mutationCache.has(cacheKey)) {
+        if (mutationCache.size >= 512) {
+          const oldest = mutationCache.keys().next().value;
+          if (oldest) mutationCache.delete(oldest);
+        }
+        mutationCache.set(cacheKey, result);
+      }
+    }
+    return result;
   }
 
   async function deleteSession(id, mongoOpts = {}) {
     if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
+    for (const k of [...mutationCache.keys()]) {
+      if (k.startsWith(`${id}::`)) mutationCache.delete(k);
+    }
     await guardNamespace(id, mongoOpts);
     const existingTombstone = await tombstones.findOne({ _id: id }, mongoOpts);
     const existing = await sessions.findOne(
@@ -682,6 +719,25 @@ export async function createMongoStore(opts = {}) {
       referenced?.body?.measurementPhotoAssets?.[assetId]?.sha256 === row.sha256
         ? 'committed'
         : 'staged';
+    try {
+      const cutoff = new Date(Date.now() - 86_400_000);
+      const stale = await media
+        .find(
+          { state: 'staged', addedAt: { $lt: cutoff } },
+          { projection: { _id: 1, sessionId: 1, assetId: 1 }, ...mongoOpts }
+        )
+        .toArray();
+      for (const st of stale.slice(0, 16)) {
+        if (st?._id && st.sessionId && st.assetId) {
+          await media.deleteMany({ _id: st._id, state: 'staged' }, mongoOpts);
+          await db
+            .collection(COLLECTIONS.mediaChunks)
+            .deleteMany({ sessionId: st.sessionId, assetId: st.assetId }, mongoOpts);
+        }
+      }
+    } catch {
+      /* best-effort staged GC */
+    }
     return { ok: true, id: assetId, state, sha256: row.sha256 };
   }
   async function getMeasurementAsset(sessionId, assetId, mongoOpts = {}) {

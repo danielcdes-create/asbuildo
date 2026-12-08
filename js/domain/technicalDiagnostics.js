@@ -861,8 +861,15 @@ export function attachAiDiagnosticsToSession(session, diagnostics, synthesis) {
  * @param {ReturnType<typeof buildTechnicalDiagnostics>} diagnostics
  * @param {import('./session.js').Session} session
  */
-export function buildAiDiagnosticsPromptPayload(diagnostics, session) {
+export function buildAiDiagnosticsPromptPayload(diagnostics, session, opts = {}) {
   const project = activeSurveyProject(session);
+  const includeIdentifiers = opts?.includeIdentifiers === true;
+  const tipologia =
+    project?.kind === 'wall'
+      ? 'parede ou painel'
+      : project?.kind === 'niche'
+        ? 'nicho'
+        : project?.kind || 'ambiente';
   const surveyTypeMap = {
     preliminary: 'levantamento preliminar',
     check: 'conferência em obra',
@@ -875,15 +882,10 @@ export function buildAiDiagnosticsPromptPayload(diagnostics, session) {
   const recon = envs.reconstructedGeometric;
   const cons = envs.conservativeDesign;
   return {
-    obra: session?.workName || 'Avulso',
-    ambiente: session?.roomName || '',
-    intervencao: project?.name || 'Ambiente completo',
-    tipologia:
-      project?.kind === 'wall'
-        ? 'parede ou painel'
-        : project?.kind === 'niche'
-          ? 'nicho'
-          : project?.kind || 'ambiente',
+    obra: includeIdentifiers ? session?.workName || 'Avulso' : 'Obra local',
+    ambiente: includeIdentifiers ? session?.roomName || '' : 'Ambiente avaliado',
+    intervencao: includeIdentifiers ? project?.name || 'Ambiente completo' : tipologia,
+    tipologia,
     tipoVisita: surveyTypeMap[session?.surveyType || ''] || 'levantamento preliminar',
     revisao: session?.surveyRevision ?? 1,
     inputHash: diagnostics.inputHash,

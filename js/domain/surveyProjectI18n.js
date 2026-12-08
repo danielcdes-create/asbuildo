@@ -10,6 +10,8 @@ const en = {
   'já criado': 'already created',
   'Escolher o objetivo não cria nem troca projetos. Toque em Criar projeto para iniciar este novo registro.':
     'Choosing the purpose does not create or switch projects. Tap Create project to start this new record.',
+  'Escolha o objetivo e toque em Criar projeto (ou em Começar medição no primeiro levantamento do cômodo) para iniciar o roteiro específico.':
+    'Choose the purpose and tap Create project (or Start measuring on the first survey of the room) to open its dedicated checklist.',
   'O objetivo é definido ao criar o projeto. Abrir um projeto retoma o mesmo registro e suas medidas.':
     'The purpose is set when creating the project. Opening a project resumes the same record and its measurements.',
   'Abra um projeto iniciado antes de concluí-lo.': 'Open a started project before completing it.',

@@ -20,9 +20,13 @@ describe('guideEnFromPt', () => {
     }
   });
 
-  it('é determinístico (mesma entrada → mesma saída)', () => {
+  it('é determinístico e traduz efetivamente a entrada pt→en', () => {
     const pt = 'Parede 1 — comprimento (Cint / perímetro)';
-    assert.equal(guideEnFromPt(pt), guideEnFromPt(pt));
+    const en1 = guideEnFromPt(pt);
+    const en2 = guideEnFromPt(pt);
+    assert.equal(en1, en2);
+    assert.notEqual(en1, pt);
+    assert.match(en1, /Wall 1/i);
   });
 
   it('string vazia/nula passa direto', () => {

@@ -954,6 +954,12 @@ class AsbuildoAndroidBridge(
     }
 
     @JavascriptInterface
+    fun sweepCameraTempFiles() {
+        if (!isTrustedWebViewOrigin()) return
+        activity.sweepStaleCameraTempFiles(minAgeMs = 0L)
+    }
+
+    @JavascriptInterface
     fun clearPrivateCaches(): String {
         if (!isTrustedWebViewOrigin()) {
             return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()

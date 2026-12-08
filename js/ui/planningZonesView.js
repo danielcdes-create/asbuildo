@@ -8,8 +8,15 @@ import {
   computeZoneFit,
   formatZoneReport,
   humanizeZoneRefId,
+  planningZonesForActiveScope,
   DEFAULT_CLEARANCES,
 } from '../domain/planningZones.js';
+import {
+  activeSurveyProject,
+  isFocusedProject,
+  projectMeasureId,
+} from '../domain/surveyProjects.js';
+import { ownerProjectIdForMeasureId } from '../domain/documentState.js';
 import { systemHtml, systemText, uiText } from '../domain/uiSystemText.js';
 import { infoTipPair } from './infoTips.js';
 
@@ -65,10 +72,17 @@ export function emptyPlanningZoneDraft() {
  */
 function listCollectableMeasures(session, measureSteps) {
   const measures = session?.measures || {};
+  const activeProj = session ? activeSurveyProject(session) : null;
+  const activeProjId = activeProj?.id || 'whole';
+  const focused = isFocusedProject(session);
+  const matchesActiveOwner = (/** @type {string} */ id) =>
+    focused
+      ? ownerProjectIdForMeasureId(id, session) === activeProjId
+      : !String(id).startsWith('target_');
   /** @type {{ id: string, title: string, hasValue: boolean }[]} */
   const out = [];
   for (const step of measureSteps || []) {
-    if (!step?.id) continue;
+    if (!step?.id || !matchesActiveOwner(step.id)) continue;
     const e = measures[step.id];
     const hasValue =
       e && (e.asBuiltMm != null || e.safeMm != null || e.notApplicable || e.status === 'absent');
@@ -79,8 +93,9 @@ function listCollectableMeasures(session, measureSteps) {
         : step.title || step.id;
     out.push({ id: step.id, title, hasValue: true });
   }
-  // Também inclui medidas no corpo que não estão no catálogo filtrado (legado)
+  // Também inclui medidas no corpo do mesmo escopo que não estão no catálogo filtrado (legado)
   for (const [id, e] of Object.entries(measures)) {
+    if (!matchesActiveOwner(id)) continue;
     if (out.some((o) => o.id === id)) continue;
     if (!e || typeof e !== 'object') continue;
     if (e.asBuiltMm == null && e.safeMm == null && !e.notApplicable && e.status !== 'absent') {
@@ -126,7 +141,7 @@ export function renderPlanningZonesPanel(panel, ctx) {
   const html = systemHtml(session.settings?.locale);
   const tr = (text) => systemText(text, session.settings?.locale);
 
-  const zones = Array.isArray(session.planningZones) ? session.planningZones : [];
+  const zones = planningZonesForActiveScope(session, session.planningZones);
   const zonesCountEl = panel.ownerDocument?.getElementById?.('planning-zones-count');
   if (zonesCountEl) zonesCountEl.textContent = `(${zones.length})`;
   const collectable = listCollectableMeasures(session, measureSteps);
@@ -575,9 +590,32 @@ function kindLabel(kind) {
  */
 function buildRefOptions(session, type) {
   const measures = session?.measures || {};
+  const focused = isFocusedProject(session);
+  const activeProj = session ? activeSurveyProject(session) : null;
   /** @type {{ value: string, label: string }[]} */
   const out = [];
-  for (let n = 1; n <= 3; n++) {
+  if (focused && activeProj) {
+    if (type === 'plumb') {
+      const pid = projectMeasureId(activeProj, 'plumb');
+      const dx = measures[pid];
+      if (dx?.asBuiltMm != null) {
+        out.push({ value: pid, label: `Desvio de prumo (${activeProj.name || 'projeto'})` });
+      }
+    }
+    return out;
+  }
+  if (type === 'plumb') {
+    for (const it of Array.isArray(session?.proSequence) ? session.proSequence : []) {
+      if (it?.kind !== 'wall' || !Number.isFinite(it.order)) continue;
+      const n = it.order;
+      const dx = measures[`pro_wall_${n}_plumb_delta_x`];
+      const H = measures[`pro_wall_${n}_plumb_height`];
+      if (dx?.asBuiltMm != null || H?.asBuiltMm != null) {
+        out.push({ value: `pro_wall_${n}_plumb_delta_x`, label: `Parede ${n} — prumo` });
+      }
+    }
+  }
+  for (let n = 1; n <= 4; n++) {
     if (type === 'plumb') {
       const dx = measures[`wall_plumb_${n}_delta_x`];
       const H = measures[`wall_plumb_${n}_height`];

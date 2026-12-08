@@ -148,29 +148,41 @@ export function quantizeConservativeMm(mm, role, precisionMm = 1) {
 export function normalizeDecimalString(raw, locale = 'pt-BR', unit = 'mm') {
   let s = String(raw).trim();
   if (!s) return '';
-  // Only full groups of three may be separated by spaces. Never turn “1 2” into 12.
+  // Only full groups of three (never leading 0) may be separated by spaces. Never turn “1 2” into 12 or “0 500” into 500.
   if (/\s/.test(s)) {
-    if (!/^[+-]?\d{1,3}(?:[\s]\d{3})+(?:[.,]\d+)?$/.test(s)) return 'NaN';
+    if (!/^[+-]?[1-9]\d{0,2}(?:[\s]\d{3})+(?:[.,]\d+)?$/.test(s)) return 'NaN';
     s = s.replace(/\s/g, '');
   }
   if (locale === 'en-US') {
-    if (s.includes(',') && !/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return 'NaN';
-    // remove milhares com vírgula: 1,234.56
-    s = s.replace(/,/g, '');
+    if (s.includes(',') && s.includes('.')) {
+      if (!/^[+-]?[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(s)) return 'NaN';
+      return s.replace(/,/g, '');
+    }
+    if (s.includes(',')) {
+      // Em m/cm, vírgula única sem ponto vem de teclado decimal pt-BR ("2,650" m = 2,65 m, nunca 2650 m).
+      if ((unit === 'm' || unit === 'cm') && /^[+-]?\d+,\d+$/.test(s)) {
+        return s.replace(',', '.');
+      }
+      if (unit === 'mm' && /^[+-]?[1-9]\d{0,2}(,\d{3})+$/.test(s)) {
+        return s.replace(/,/g, '');
+      }
+      return 'NaN';
+    }
     return s;
   }
-  // pt-BR: se tem vírgula e ponto, ponto = milhar, vírgula = decimal
+  // pt-BR: se tem vírgula e ponto, ponto = milhar (sem zero à esquerda), vírgula = decimal
   if (s.includes(',') && s.includes('.')) {
-    if (!/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s)) return 'NaN';
+    if (!/^[+-]?[1-9]\d{0,2}(\.\d{3})+,\d+$/.test(s)) return 'NaN';
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (s.includes(',')) {
+    if (!/^[+-]?\d+,\d+$/.test(s)) return 'NaN';
     s = s.replace(',', '.');
-  } else if (unit === 'mm' && /^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) {
+  } else if (unit === 'mm' && /^[+-]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) {
     // milhar sem vírgula decimal: 2.650 → 2650; -1.250 → -1250; 1.234.567 → 1234567
-    // (em pt-BR o decimal é vírgula; grupos de 3 após ponto = milhar, não 2.65)
+    // "0.500" / "-0.500" têm zero à esquerda e permanecem decimais (0,5 mm / -0,5 mm).
     s = s.replace(/\./g, '');
   }
-  // ponto com 1–2 dígitos (ex. 2.65) permanece decimal — comum em digitação mista
+  // ponto com 1–2 dígitos ou zero à esquerda (ex. 2.65, 0.500) permanece decimal
   return s;
 }
 
@@ -185,6 +197,7 @@ export function normalizeDecimalString(raw, locale = 'pt-BR', unit = 'mm') {
  *   valueInUnit: number,
  *   unit: LinearUnit,
  *   mm: number,
+ *   exactMm?: number,
  *   unitFromInput: boolean,
  *   unitMismatch: boolean,
  *   warning: string|null,
@@ -235,13 +248,15 @@ export function parseUserLinear(input, opts = {}) {
         warning: null,
       };
     }
-    const mm = canonicalInputMm(toMm(input, defaultUnit));
+    const exactMm = toMm(input, defaultUnit);
+    const mm = canonicalInputMm(exactMm);
     if (!Number.isFinite(mm) || Math.abs(mm) > MAX_SAFE_LINEAR_MM) return invalidLength();
     return {
       ok: true,
       valueInUnit: input,
       unit: defaultUnit,
       mm,
+      exactMm,
       unitFromInput: false,
       unitMismatch: false,
       warning: null,
@@ -312,14 +327,25 @@ export function parseUserLinear(input, opts = {}) {
     // Projeto sempre define a unidade — valor nu é interpretado na unidade padrão (nunca “sem unidade”).
     warning = null;
   }
+  if (
+    !warning &&
+    locale === 'pt-BR' &&
+    unit === 'mm' &&
+    /^[+-]?[1-9]\d{0,2}\.\d{3}$/.test(match[1].trim())
+  ) {
+    warning =
+      'Ponto interpretado como separador de milhar em mm (ex.: 1.500 → 1500 mm). Para fração de milímetro, use vírgula.';
+  }
 
-  const mm = canonicalInputMm(toMm(n, unit));
+  const exactMm = toMm(n, unit);
+  const mm = canonicalInputMm(exactMm);
   if (!Number.isFinite(mm) || Math.abs(mm) > MAX_SAFE_LINEAR_MM) return invalidLength();
   return {
     ok: true,
     valueInUnit: n,
     unit,
     mm,
+    exactMm,
     unitFromInput,
     unitMismatch,
     warning,
@@ -506,7 +532,7 @@ export function unitLegend(settings) {
  * @param {unknown} b
  * @param {unknown} c
  * @param {{ defaultUnit?: LinearUnit, unit?: LinearUnit, locale?: AppLocale, allowNegative?: boolean }} [settingsLike]
- * @returns {{ ok: true, mm: [number, number, number], warnings: string[] } | { ok: false, reason: string, mm: null, warnings: string[] }}
+ * @returns {{ ok: true, mm: [number, number, number], exactMm: [number, number, number], warnings: string[] } | { ok: false, reason: string, mm: null, warnings: string[] }}
  */
 export function parseTripleToMm(a, b, c, settingsLike = {}) {
   const opts = {
@@ -536,6 +562,7 @@ export function parseTripleToMm(a, b, c, settingsLike = {}) {
   return {
     ok: true,
     mm: [ra.mm, rb.mm, rc.mm],
+    exactMm: [ra.exactMm ?? ra.mm, rb.exactMm ?? rb.mm, rc.exactMm ?? rc.mm],
     warnings: [...new Set(warnings)],
   };
 }

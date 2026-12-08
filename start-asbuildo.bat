@@ -13,7 +13,7 @@ set "RUST_BIN=%~dp0target\release\asbuildo-server.exe"
 set "NATIVE_EXE_ART=%~dp0artifacts\asbuildo-windows-x64.exe"
 set "NATIVE_EXE_TAURI=%~dp0src-tauri\target\release\asbuildo.exe"
 
-title Asbuildo v2.3.1 (Aplicativo Nativo Windows / Rust)
+title Asbuildo v2.3.2 (Aplicativo Nativo Windows / Rust)
 color 07
 
 if "%~1"=="" (
@@ -29,7 +29,7 @@ if "%~1"=="" (
 
 echo.
 echo  ==============================================================
-echo   Asbuildo v2.3.1 — Servidor / Relay Auxiliar em Rust
+echo   Asbuildo v2.3.2 — Servidor / Relay Auxiliar em Rust
 echo  ==============================================================
 echo.
 

@@ -101,6 +101,15 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   const journalPath = path.join(root, 'session-commit-journal.json');
   const snapshotTombstonesDir = path.join(root, 'snapshot-tombstones');
   let queue = Promise.resolve();
+  /** @type {Map<string, any>} */
+  const mutationCache = new Map();
+  function extractClientMutationId(body) {
+    const raw =
+      body && typeof body === 'object' && typeof body.clientMutationId === 'string'
+        ? body.clientMutationId.trim()
+        : '';
+    return isSafeSessionId(raw) ? raw : '';
+  }
 
   async function writeJournal(journal) {
     await atomicWriteText(journalPath, JSON.stringify(journal));
@@ -281,6 +290,23 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     }
   }
 
+  function normalizeLibraryProjectsList(rawProjects) {
+    if (!Array.isArray(rawProjects)) return [];
+    const out = [];
+    for (const p of rawProjects) {
+      if (!p || typeof p !== 'object') continue;
+      const id = typeof p.id === 'string' ? p.id.trim() : '';
+      if (!id) continue;
+      const name = typeof p.name === 'string' && p.name.trim() ? p.name.trim() : id;
+      out.push({
+        id,
+        name,
+        ...(typeof p.archived === 'boolean' ? { archived: p.archived } : {}),
+      });
+    }
+    return out;
+  }
+
   async function readLibrary() {
     await ensureLayout();
     try {
@@ -288,7 +314,12 @@ export function createSyncStore(rootDir, storeOpts = {}) {
       if (!raw || typeof raw !== 'object' || !Array.isArray(raw.entries))
         throw new Error('Estrutura de índice inválida.');
       const entries = raw.entries.filter((e) => e && e.id);
-      return { activeId: raw?.activeId || null, entries };
+      const projects = normalizeLibraryProjectsList(raw.projects);
+      return {
+        activeId: raw?.activeId || null,
+        entries,
+        ...(projects.length > 0 ? { projects } : {}),
+      };
     } catch (cause) {
       throw Object.assign(
         new Error(
@@ -301,9 +332,11 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   }
 
   async function writeLibraryInternal(library) {
+    const projects = normalizeLibraryProjectsList(library?.projects);
     const payload = {
       activeId: library?.activeId || null,
       entries: Array.isArray(library?.entries) ? library.entries : [],
+      ...(projects.length > 0 ? { projects } : {}),
     };
     await atomicWriteText(libraryPath, JSON.stringify(payload, null, 2));
     return payload;
@@ -431,12 +464,19 @@ export function createSyncStore(rootDir, storeOpts = {}) {
           error: 'Não foi possível ler a versão gravada no PC. Nenhum dado foi sobrescrito.',
         };
     }
+    const clientMutId = extractClientMutationId(body);
     const conflict = checkExpectedRevision(
       body,
       revision,
       hasMeasurementPhotos(rawSession) || hasMeasurementPhotos(previous)
     );
-    if (conflict) return conflict;
+    if (conflict) {
+      if (clientMutId) {
+        const cached = mutationCache.get(`${parsedSession.id}::${clientMutId}`);
+        if (cached && cached.serverRevision === revision) return cached;
+      }
+      return conflict;
+    }
     rawSession = applyDeletedMedia(rawSession, previous?.mediaTombstones);
     const merge = opts.mediaSyncMode === 'merge';
     const prune = !merge && shouldPruneStoredMedia(rawSession, opts);
@@ -481,6 +521,12 @@ export function createSyncStore(rootDir, storeOpts = {}) {
       title: String(meta.title || prev?.title || base.title).trim() || base.title,
       projectId: meta.projectId !== undefined ? meta.projectId : prev?.projectId,
       projectName: meta.projectName !== undefined ? meta.projectName : prev?.projectName,
+      archived:
+        typeof meta.archived === 'boolean'
+          ? meta.archived
+          : typeof prev?.archived === 'boolean'
+            ? prev.archived
+            : Boolean(base.archived),
       serverRevision: nextRev,
     };
     const entries = [entry, ...library.entries.filter((e) => e.id !== session.id)];
@@ -501,17 +547,31 @@ export function createSyncStore(rootDir, storeOpts = {}) {
         }
       }
     }
-    return {
+    const result = {
       ok: true,
       id: session.id,
       entry,
       serverRevision: nextRev,
       measurementMediaAvailability: envelope.measurementMediaAvailability,
     };
+    if (clientMutId) {
+      const cacheKey = `${session.id}::${clientMutId}`;
+      if (!mutationCache.has(cacheKey)) {
+        if (mutationCache.size >= 512) {
+          const oldest = mutationCache.keys().next().value;
+          if (oldest) mutationCache.delete(oldest);
+        }
+        mutationCache.set(cacheKey, result);
+      }
+    }
+    return result;
   }
 
   async function deleteSession(id) {
     if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
+    for (const k of [...mutationCache.keys()]) {
+      if (k.startsWith(`${id}::`)) mutationCache.delete(k);
+    }
     await ensureLayout();
     if (await isSessionDeleted(id)) return { ok: true, id };
     await writeJournal({
@@ -537,6 +597,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     await storeOpts.onDeleteSession?.(id);
     const library = await readLibrary();
     await writeLibraryInternal({
+      ...library,
       activeId: library.activeId === id ? null : library.activeId,
       entries: library.entries.filter((e) => e.id !== id),
     });
@@ -662,12 +723,34 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   async function deleteSnapshot(id) {
     if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
     await ensureLayout();
-    if (!(await isSnapshotDeleted(id)))
+    if (!(await isSnapshotDeleted(id))) {
       await fs.writeFile(
         path.join(snapshotTombstonesDir, id + '.json'),
         JSON.stringify({ id, version: 1, deletedAt: new Date().toISOString() }),
         { flag: 'wx' }
       );
+      try {
+        const names = (await fs.readdir(snapshotTombstonesDir)).filter((n) => n.endsWith('.json'));
+        if (names.length > 128) {
+          const rows = await Promise.all(
+            names.map(async (n) => {
+              const p = path.join(snapshotTombstonesDir, n);
+              const parsed = await fs
+                .readFile(p, 'utf8')
+                .then((s) => JSON.parse(s))
+                .catch(() => null);
+              return { p, n, ts: Date.parse(parsed?.deletedAt || '') || 0 };
+            })
+          );
+          rows.sort((a, b) => b.ts - a.ts);
+          for (const stale of rows.slice(128)) {
+            if (stale.n !== `${id}.json`) await fs.unlink(stale.p).catch(() => {});
+          }
+        }
+      } catch {
+        /* best-effort tombstone cap */
+      }
+    }
     try {
       await fs.unlink(snapshotPath(id));
     } catch {

@@ -4,6 +4,21 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.3.2] - 2026-12-08
+
+### Security
+- **Consentimento/anonimização IA, assinatura OTA RSA-4096 incondicional, rotação de sessão 8h e isolamento Tailscale (`AF-04`, `AF-18`..`AF-21`):**
+  - Exigência estrita de consentimento explícito (`ensureAiPhotoConsent()`) antes de enviar diagnósticos para xAI e anonimização por padrão de `obra`, `ambiente` e `intervencao` em `buildAiDiagnosticsPromptPayload`.
+  - Verificação incondicional de `manifest_signature` RSA-4096 para `windows-exe` e `android-apk` em `src-tauri/src/http_bridge.rs` e para qualquer manifesto assinado pela chave oficial em `asbuildo-server/src/routes/ota.rs`, staging atômico `.part` no OTA Windows, regeneração automática de `artifacts/checksums.txt` e verificação SHA-256 de `lazyIntegrity` no `sw.js`.
+  - Expiração efetiva de 8 h (`SESSION_TOKEN_ROTATION_SECS = 28_800`) em `SessionTokenRing`, discriminador por usuário/IP Tailscale no rate-limit `sync_unauth`, evicção prioritária de buckets não bloqueados em `RateLimiter`, bloqueio `403` de `Tailscale-Funnel-Request` em `/api/health` e estáticos no `dev-server.mjs`, `HOST=127.0.0.1` no `Dockerfile` documentado e varredura proativa de arquivos temporários de câmera no Android (`sweepCameraTempFiles`).
+
+### Fixed
+- **Isolamento multi-projeto, metrologia/corte de precisão, sync idempotente 3-vias, RAM `384m`, BLE D9 Pro e UX/A11y WCAG (`AF-01`..`AF-03`, `AF-05`..`AF-17`, `AF-22`..`AF-26`):**
+  - Transferência e exclusão atômicas de projetos (`transferSurveyProjectBetweenRooms` / `deleteSurveyProject`) com remapeamento de `ownerStepId`, preservação de assets compartilhados com fotos mantidas e isolamento de `photoDimensions`, `photoOverlays`, `planningZones` e estado documental (`scopeSessionToProjectForExport`).
+  - Lista de corte sem duplo desconto de folga, desconto de `2 × thicknessMm` em `base_tampo`, fundo de `6 mm` sem fita de borda, altura útil governada pelo menor `minMm` (`height`/`lining_height`/`stone_underside`), sub-milímetros `0.500`/`-0.500` preservados em `parseUserLinear`, congelamento completo de `frozenSnapshot`, cabeçalho de aptidão/restrições em todas as exportações de fabricação (`Lista de corte`, `Instalação`, `CAD TXT`, `DXF R12`), BOM UTF-8 no CSV, barra de escala gráfica nas plantas SVG e carimbo explícito de imagens IA/sem escala em overlays exportados.
+  - Idempotência de `PUT /api/sync/sessions/:id` via `clientMutationId`, `restoredAt` vencendo tombstones remotos na reconciliação 3-vias, espelhamento de `asbuildo*` em `NativeLocalStore`, enxugamento de `frozenSnapshot`/`documentRevisions` em `leanMirrorSession`, persistência 1:1 de `projects[].archived` em MongoDB/Disco, eliminação de pico duplicado de `21,3 MiB` em `join_and_verify_measurement_media_asset` e projeção `{ dataUrl: 0 }` em `--audit-mongo`.
+  - Retry de `DEVICE_STATUS` + alerta de unidade `DP 8 != 118` + filtro anti-bounce de 280 ms / guarda de 350 ms na trena BLE; auto-criação do projeto focado ao tocar `Começar medição`, preservação completa de rascunhos não salvos, `@media print` limpo, contraste WCAG AA/1.4.11 (`--control-border`, `.entity-open-pill`, `.survey-project-status[data-status='completed']`), 100% dos alvos interativos `>= 44 px` e nova suíte `test/audit-v232-remediations.test.js`.
+
 ## [2.3.1] - 2026-12-08
 
 ### Security

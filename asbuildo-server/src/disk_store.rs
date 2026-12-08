@@ -15,17 +15,32 @@ use asbuildo_core::{
 };
 use chrono::Utc;
 use serde_json::{json, Map, Value};
+use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::sync::Mutex;
 use uuid::Uuid;
+
+const MUTATION_IDEMPOTENCY_CACHE_CAP: usize = 512;
+
+fn extract_client_mutation_id(body: &Value) -> Option<String> {
+    body.get("clientMutationId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| is_safe_session_id(s))
+        .map(str::to_string)
+}
+
+type MutationCacheEntry = ((String, String), Value);
+type MutationCache = Arc<StdMutex<VecDeque<MutationCacheEntry>>>;
 
 #[derive(Clone)]
 pub struct DiskStore {
     root: PathBuf,
     lock: Arc<Mutex<()>>,
+    mutation_cache: MutationCache,
 }
 
 impl DiskStore {
@@ -33,6 +48,7 @@ impl DiskStore {
         Self {
             root: root.into(),
             lock: Arc::new(Mutex::new(())),
+            mutation_cache: Arc::new(StdMutex::new(VecDeque::new())),
         }
     }
 
@@ -311,7 +327,45 @@ impl DiskStore {
             .cloned()
             .collect();
         let active_id = raw.get("activeId").cloned().unwrap_or(Value::Null);
-        Ok(json!({ "activeId": active_id, "entries": entries }))
+        let projects = Self::normalize_library_projects_list(raw.get("projects"));
+        let mut out = json!({ "activeId": active_id, "entries": entries });
+        if !projects.is_empty() {
+            if let Some(obj) = out.as_object_mut() {
+                obj.insert("projects".into(), Value::Array(projects));
+            }
+        }
+        Ok(out)
+    }
+
+    fn normalize_library_projects_list(raw_projects: Option<&Value>) -> Vec<Value> {
+        let Some(arr) = raw_projects.and_then(Value::as_array) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for p in arr {
+            let Some(id) = p
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let name = p
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(id);
+            let mut item = json!({ "id": id, "name": name });
+            if let Some(arch) = p.get("archived").and_then(Value::as_bool) {
+                if let Some(obj) = item.as_object_mut() {
+                    obj.insert("archived".into(), json!(arch));
+                }
+            }
+            out.push(item);
+        }
+        out
     }
 
     async fn write_library_unlocked(&self, library: &Value) -> Result<Value, AppError> {
@@ -321,7 +375,13 @@ impl DiskStore {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let payload = json!({ "activeId": active, "entries": entries });
+        let projects = Self::normalize_library_projects_list(library.get("projects"));
+        let mut payload = json!({ "activeId": active, "entries": entries });
+        if !projects.is_empty() {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("projects".into(), Value::Array(projects));
+            }
+        }
         Self::atomic_write_text(
             &self.library_path(),
             &serde_json::to_string_pretty(&payload).unwrap(),
@@ -561,6 +621,16 @@ impl DiskStore {
         }
 
         if let Some(conflict) = check_expected_revision(body, revision) {
+            if let Some(mut_id) = extract_client_mutation_id(body) {
+                if let Ok(cache) = self.mutation_cache.lock() {
+                    let key = (sid.clone(), mut_id);
+                    if let Some((_, cached)) = cache.iter().find(|(k, _)| k == &key) {
+                        if cached.get("serverRevision").and_then(Value::as_u64) == Some(revision) {
+                            return Ok(cached.clone());
+                        }
+                    }
+                }
+            }
             return Err(AppError::from_store_value(&conflict));
         }
 
@@ -684,6 +754,18 @@ impl DiskStore {
                     eobj.insert("projectName".into(), prev_pname.clone());
                 }
             }
+            if let Some(arch) = meta
+                .and_then(|m| m.get("archived"))
+                .and_then(Value::as_bool)
+                .or_else(|| {
+                    prev_entry
+                        .as_ref()
+                        .and_then(|p| p.get("archived"))
+                        .and_then(Value::as_bool)
+                })
+            {
+                eobj.insert("archived".into(), json!(arch));
+            }
             eobj.insert("serverRevision".into(), json!(next_rev));
         }
 
@@ -698,6 +780,7 @@ impl DiskStore {
         let next_lib = json!({
             "activeId": library.get("activeId").cloned().unwrap_or(Value::Null),
             "entries": entries,
+            "projects": library.get("projects").cloned().unwrap_or(Value::Null),
         });
         self.write_library_unlocked(&next_lib).await?;
         tokio::fs::remove_file(self.journal_path()).await?;
@@ -721,13 +804,25 @@ impl DiskStore {
             }
         }
 
-        Ok(json!({
+        let result = json!({
             "ok": true,
             "id": sid,
             "entry": entry,
             "serverRevision": next_rev,
             "measurementMediaAvailability": availability,
-        }))
+        });
+        if let Some(mut_id) = extract_client_mutation_id(body) {
+            if let Ok(mut cache) = self.mutation_cache.lock() {
+                let key = (sid, mut_id);
+                if !cache.iter().any(|(k, _)| k == &key) {
+                    if cache.len() >= MUTATION_IDEMPOTENCY_CACHE_CAP {
+                        cache.pop_front();
+                    }
+                    cache.push_back((key, result.clone()));
+                }
+            }
+        }
+        Ok(result)
     }
 
     pub async fn delete_session(&self, session_id: &str) -> Result<Value, AppError> {
@@ -737,6 +832,9 @@ impl DiskStore {
 
         if !is_safe_session_id(session_id) {
             return Err(AppError::bad_request("ID inválido."));
+        }
+        if let Ok(mut cache) = self.mutation_cache.lock() {
+            cache.retain(|((sid, _), _)| sid != session_id);
         }
         if self.is_session_deleted_unlocked(session_id).await? {
             return Ok(json!({ "ok": true, "id": session_id }));
@@ -788,8 +886,12 @@ impl DiskStore {
                     .collect()
             })
             .unwrap_or_default();
-        self.write_library_unlocked(&json!({ "activeId": active_id, "entries": entries }))
-            .await?;
+        self.write_library_unlocked(&json!({
+            "activeId": active_id,
+            "entries": entries,
+            "projects": library.get("projects").cloned().unwrap_or(Value::Null),
+        }))
+        .await?;
         tokio::fs::remove_file(self.journal_path()).await?;
 
         Ok(json!({ "ok": true, "id": session_id }))
@@ -924,6 +1026,31 @@ impl DiskStore {
                 "deletedAt": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             });
             Self::atomic_write_text(&tp, &tomb.to_string()).await?;
+            // AF-22: Cap disk snapshot tombstones at 128 (parity with MongoStore MAX_DELETED_SNAPSHOT_TOMBSTONES)
+            if let Ok(mut rd) = tokio::fs::read_dir(self.snapshot_tombstones_dir()).await {
+                let mut tombs: Vec<(i64, PathBuf)> = Vec::new();
+                while let Ok(Some(entry)) = rd.next_entry().await {
+                    let p = entry.path();
+                    if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                        continue;
+                    }
+                    let ts = tokio::fs::read_to_string(&p)
+                        .await
+                        .ok()
+                        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                        .map(|v| parse_rfc3339_or_now(v.get("deletedAt")).timestamp_millis())
+                        .unwrap_or(0);
+                    tombs.push((ts, p));
+                }
+                if tombs.len() > 128 {
+                    tombs.sort_by(|a, b| b.0.cmp(&a.0));
+                    for (_, stale_path) in tombs.into_iter().skip(128) {
+                        if stale_path != tp {
+                            let _ = tokio::fs::remove_file(stale_path).await;
+                        }
+                    }
+                }
+            }
         }
         let sp = self.snapshot_path(snap_id)?;
         if tokio::fs::remove_file(&sp).await.is_err() {
@@ -1102,20 +1229,21 @@ impl DiskStore {
         if self.is_session_deleted_unlocked(session_id).await? {
             return Err(AppError::from_store_value(&deleted_session_result()));
         }
-        let row = self.read_stored_asset_row(session_id, asset_id).await?;
+        let mut row = self.read_stored_asset_row(session_id, asset_id).await?;
         let mut combined = row
-            .get("asset")
-            .and_then(Value::as_object)
-            .cloned()
+            .as_object_mut()
+            .and_then(|o| o.remove("asset"))
+            .and_then(|v| match v {
+                Value::Object(m) => Some(m),
+                _ => None,
+            })
             .ok_or_else(|| AppError::service_unavailable("Asset corrompido."))?;
-        if let Some(durl) = row.get("dataUrl") {
-            combined.insert("dataUrl".into(), durl.clone());
+        if let Some(durl) = row.as_object_mut().and_then(|o| o.remove("dataUrl")) {
+            combined.insert("dataUrl".into(), durl);
         }
-        let verified = validate_measurement_asset_upload(
-            session_id,
-            asset_id,
-            &Value::Object(combined.clone()),
-        )?;
+        let check_val = Value::Object(combined);
+        let verified = validate_measurement_asset_upload(session_id, asset_id, &check_val)?;
+        drop(check_val);
 
         let mut is_committed = false;
         if let Ok(sp) = self.session_path(session_id) {

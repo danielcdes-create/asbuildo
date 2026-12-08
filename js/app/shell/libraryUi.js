@@ -15,6 +15,7 @@ import {
   duplicateSurveyProject,
   isRealSurveyProject,
   listSurveyProjects,
+  projectDocStateToSessionPatch,
   reopenSurveyProject,
   PROJECT_KINDS,
   restoreSurveyProject,
@@ -548,6 +549,24 @@ export function createLibraryUi(api, opts = {}) {
   }
 
   /**
+   * Projeta o estado documental e o projeto ativo para exportação isolada sem vazar
+   * revisão/aprovação de irmãos nem reviver projetos arquivados.
+   * @param {any} sess
+   * @param {any} proj
+   */
+  function scopeSessionToProjectForExport(sess, proj) {
+    if (!proj) return sess;
+    if (!proj.archived) {
+      return selectSurveyProject(sess, proj.id);
+    }
+    return {
+      ...sess,
+      ...projectDocStateToSessionPatch(proj),
+      activeProjectId: proj.id,
+    };
+  }
+
+  /**
    * Exportar dados de um cômodo (todos os projetos de coleta daquele cômodo).
    * @param {string} entryId
    */
@@ -563,7 +582,7 @@ export function createLibraryUi(api, opts = {}) {
     const sections = [];
     if (projects.length > 0) {
       for (const proj of projects) {
-        const scoped = { ...sess, activeProjectId: proj.id };
+        const scoped = scopeSessionToProjectForExport(sess, proj);
         const rep = exportHumanReport(scoped, measureStepsForSession(scoped));
         sections.push(`### Projeto: ${proj.name}\n\n${rep}`);
       }
@@ -699,6 +718,15 @@ export function createLibraryUi(api, opts = {}) {
     }
     if (api.prepareLeaveMeasure?.().blocked) return;
     intakeDraft.persistIntakeDraftNow();
+    const libBeforeWorkDel = store.getState().library || ctx.storage.loadLibrary();
+    for (const entry of libBeforeWorkDel.entries || []) {
+      if (entry.projectId !== projectId) continue;
+      const roomSess =
+        getSession()?.id === entry.id ? getSession() : ctx.storage.loadSessionById(entry.id);
+      if (roomSess) {
+        pushSessionSnapshot(roomSess, { reason: 'before_delete_work' });
+      }
+    }
     const res = await library.deleteProjectCascade(projectId);
     if (!res?.ok) {
       showLibraryMsg('error', res?.error || t('library.msg.saveFailed', loc));
@@ -730,12 +758,23 @@ export function createLibraryUi(api, opts = {}) {
     /** @type {string[]} */
     const parts = [];
     for (const e of entries) {
-      const sess = ctx.storage.loadSessionById(e.id);
+      const sess = getSession()?.id === e.id ? getSession() : ctx.storage.loadSessionById(e.id);
       if (!sess) continue;
-      const report = exportHumanReport(sess, measureStepsForSession(sess));
-      parts.push(
-        `### ${e.title || e.id}\n${t('report.session', loc) || 'Sessão'}: ${sess.id}\n\n${report}`
-      );
+      const roomProjects = listSurveyProjects(sess, { includeArchived: false });
+      if (roomProjects.length > 0) {
+        const subSections = roomProjects.map((proj) => {
+          const scoped = scopeSessionToProjectForExport(sess, proj);
+          return `#### Projeto: ${proj.name}\n\n${exportHumanReport(scoped, measureStepsForSession(scoped))}`;
+        });
+        parts.push(
+          `### ${e.title || e.id}\n${t('report.session', loc) || 'Sessão'}: ${sess.id}\n\n${subSections.join('\n\n----------\n\n')}`
+        );
+      } else {
+        const report = exportHumanReport(sess, measureStepsForSession(sess));
+        parts.push(
+          `### ${e.title || e.id}\n${t('report.session', loc) || 'Sessão'}: ${sess.id}\n\n${report}`
+        );
+      }
     }
     if (!parts.length) {
       showLibraryMsg('error', t('library.msg.projectExportEmpty', loc));
@@ -956,7 +995,7 @@ export function createLibraryUi(api, opts = {}) {
       (r) => r.id === projectId
     );
     if (!proj) return;
-    const scoped = { ...sess, activeProjectId: projectId };
+    const scoped = scopeSessionToProjectForExport(sess, proj);
     const report = exportHumanReport(scoped, measureStepsForSession(scoped));
     const env = formatHierarchyReportEnvelope('survey', {
       title: proj.name,
@@ -994,6 +1033,7 @@ export function createLibraryUi(api, opts = {}) {
     if (!(await confirmDialog(delSpec.message, delSpec.options))) {
       return;
     }
+    pushSessionSnapshot(session, { reason: 'before_delete_survey_project' });
     writeRoomProject(sessionId, (s) => deleteSurveyProject(s, projectId));
     markSyncPendingIfConfigured();
     api.updateAppChrome?.();
@@ -2006,6 +2046,15 @@ export function createLibraryUi(api, opts = {}) {
   }
 
   function onStorageSync(ev) {
+    const beforeSessionId = getSession()?.id || null;
+    const beforeMeasureId =
+      store.getState().guideListSubview === 'form'
+        ? $('guide-step-view')?.dataset?.measureId || null
+        : null;
+    const domDrafts =
+      beforeMeasureId && typeof api.captureUnsavedDomDrafts === 'function'
+        ? api.captureUnsavedDomDrafts()
+        : null;
     const activeEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ (
       typeof document !== 'undefined' ? document.activeElement : null
     );
@@ -2037,7 +2086,16 @@ export function createLibraryUi(api, opts = {}) {
       else if (r.session.stage === 'intake') api.renderIntake();
       else if (r.session.stage === 'guided_measure') {
         api.renderGuideStep();
-        if (isEditingMeasureField && typeof savedActiveVal === 'string') {
+        const afterMeasureId = $('guide-step-view')?.dataset?.measureId || null;
+        if (
+          domDrafts &&
+          r.session.id === beforeSessionId &&
+          beforeMeasureId &&
+          afterMeasureId === beforeMeasureId &&
+          typeof api.restoreUnsavedDomDrafts === 'function'
+        ) {
+          api.restoreUnsavedDomDrafts(domDrafts);
+        } else if (isEditingMeasureField && typeof savedActiveVal === 'string') {
           const restoredEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ ($(activeId));
           const currentMeasureId =
             restoredEl?.dataset?.measureId || $('guide-step-view')?.dataset?.measureId || null;

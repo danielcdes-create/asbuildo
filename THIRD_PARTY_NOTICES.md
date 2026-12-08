@@ -32,3 +32,22 @@ O Asbuildo consome `heic-to` exclusivamente como módulo JavaScript ESM dinâmic
 - **Finalidade:** Tipografia de interface e numerais tabulares offline-first do sistema visual *Asbuildo — Breeze* (`css/styles.css`).
 - **Licença:** SIL Open Font License 1.1 (`OFL-1.1`, sem Nome de Fonte Reservado restritivo à distribuição web/app).
 - **Texto integral da licença:** `assets/fonts/Figtree.LICENSE` (repositório upstream: https://github.com/erikdkennedy/figtree / https://github.com/google/fonts/tree/main/ofl/figtree).
+
+---
+
+## 3. Dependências Open-Source dos Binários Rust (`asbuildo-server`, `asbuildo-core` e `asbuildo-tauri`)
+
+Os binários nativos do servidor Linux/Windows (`Cargo.toml` / `Cargo.lock`) e dos aplicativos Tauri v2 Windows `.exe` e Android `.apk` (`src-tauri/Cargo.toml` / `src-tauri/Cargo.lock`) utilizam crates de código aberto sob licenças permissivas compatíveis:
+
+| Crate / Ecossistema | Finalidade | Licença |
+|---|---|---|
+| `tauri`, `tauri-build` (`v2`) | Runtime multiplataforma WebView/IPC desktop e Android | `Apache-2.0 OR MIT` |
+| `axum`, `tower`, `tower-http`, `hyper`, `tokio` | Servidor HTTP assíncrono, middlewares e runtime I/O | `MIT` |
+| `mongodb`, `bson` | Driver oficial MongoDB com transações ACID (`ClientSession`) | `Apache-2.0` |
+| `reqwest`, `rustls` | Cliente HTTPS com pilha TLS pura em Rust | `MIT OR Apache-2.0` |
+| `rsa`, `sha2`, `hmac`, `aes`, `ecb`, `md-5` (RustCrypto) | Assinatura/verificação OTA `RSA-4096 SHA-256` e protocolo BLE Tuya AES-128 | `MIT OR Apache-2.0` |
+| `serde`, `serde_json`, `base64`, `chrono`, `uuid`, `tracing` | Serialização JSON/Base64, carimbos RFC 3339, UUIDv4 e telemetria estruturada | `MIT OR Apache-2.0` |
+| `rfd` e `windows` (`0.58`, Microsoft) | Diálogos nativos de arquivo e pilha BLE GATT WinRT no Windows | `MIT OR Apache-2.0` |
+| AndroidX (`core-ktx`, `appcompat`, `webkit`) | Integração Android (`FileProvider`, `WindowInsetsControllerCompat`, GATT/OTA) | `Apache-2.0` |
+
+As versões exatas e checksums SHA-256 de todas as dependências transitivas estão registrados em `Cargo.lock`, `src-tauri/Cargo.lock` e `package-lock.json`.

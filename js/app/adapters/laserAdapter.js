@@ -357,7 +357,12 @@ export function createTuyaBleLink(opts) {
       try {
         await request(TuyaBleCode.DEVICE_STATUS, new Uint8Array(0), 5000);
       } catch {
-        // O D9 Pro às vezes só empurra RECEIVE_DP; o handshake já tem session_key.
+        // Reconsulta única caso o primeiro pedido pós-PAIR atrase; o D9 Pro às vezes só empurra RECEIVE_DP.
+        try {
+          await request(TuyaBleCode.DEVICE_STATUS, new Uint8Array(0), 2500);
+        } catch {
+          /* handshake já tem session_key */
+        }
       }
       handshakeComplete = true;
     },
@@ -395,6 +400,7 @@ export function createLaserAdapter(deps = {}) {
   const deviceState = () => ({
     requestedLaserState: null,
     ...(conn?.link.getDeviceState() || { observedLaserState: 'unknown', unitRaw: null }),
+    lastUnitError: conn?.lastUnitError ?? null,
     connectionEpoch: conn?.epoch ?? null,
     requiresReconnect: conn?.requiresReconnect ?? false,
     acquisitionPhase: active?.phase ?? 'idle',
@@ -437,7 +443,18 @@ export function createLaserAdapter(deps = {}) {
       ...points,
       ...(frame.unitRaw === null ? [] : [{ id: 8, value: frame.unitRaw }]),
     ]);
-    if (!reading.ok) return null;
+    if (!reading.ok) {
+      const hasDistance = points.some((p) => p.id === 9 && Number(p.value) > 0);
+      if (hasDistance && frame.unitRaw != null && frame.unitRaw !== 118) {
+        current.lastUnitError = reading.reason;
+        publishState();
+      }
+      return null;
+    }
+    if (current.lastUnitError) {
+      current.lastUnitError = null;
+      publishState();
+    }
     return {
       ...reading,
       eventId: current.epoch + ':' + frame.seq + ':' + frame.code,

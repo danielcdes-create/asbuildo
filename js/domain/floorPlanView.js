@@ -233,7 +233,23 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   </foreignObject>`
     : '';
 
-  return `<svg data-drawing-theme="${theme}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
+  const planHeading = layout.approximate ? 'Planta aproximada' : 'Planta à escala';
+  const scaleMmCandidate = [2000, 1000, 500, 200].find(
+    (mm) => shiftedT.scale > 0 && mm * shiftedT.scale >= 44 && mm * shiftedT.scale <= W * 0.42
+  );
+  const scaleBarSvg =
+    !layout.approximate && scaleMmCandidate
+      ? (() => {
+          const barW = (scaleMmCandidate * shiftedT.scale).toFixed(1);
+          const bx = W - 18 - Number(barW);
+          const by = H - footerH - 12;
+          const barLabel =
+            scaleMmCandidate >= 1000 ? `${scaleMmCandidate / 1000} m` : `${scaleMmCandidate} mm`;
+          return `<g class="fp-scale-bar" aria-label="Escala gráfica ${barLabel}"><line x1="${bx.toFixed(1)}" y1="${by}" x2="${(W - 18).toFixed(1)}" y2="${by}" stroke="${pal.muted}" stroke-width="2"/><line x1="${bx.toFixed(1)}" y1="${by - 3}" x2="${bx.toFixed(1)}" y2="${by + 3}" stroke="${pal.muted}" stroke-width="1.5"/><line x1="${(W - 18).toFixed(1)}" y1="${by - 3}" x2="${(W - 18).toFixed(1)}" y2="${by + 3}" stroke="${pal.muted}" stroke-width="1.5"/><text x="${(bx + Number(barW) / 2).toFixed(1)}" y="${by - 5}" text-anchor="middle" fill="${pal.muted}" font-size="9.5" font-family="Segoe UI,system-ui,sans-serif">${barLabel}</text></g>`;
+        })()
+      : '';
+
+  return `<svg data-drawing-theme="${theme}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${planHeading}: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
   <style>
     [data-drawing-theme="${theme}"] .fp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${theme}"] .fp-room { fill: ${drawingColor('floor', theme)}18; stroke: ${drawingColor('wall', theme)}; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
@@ -244,13 +260,14 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
     [data-drawing-theme="${theme}"] .fp-open-lab { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 3px; fill: ${pal.text}; font: 600 10px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
-  <text class="fp-title" x="${W / 2}" y="16" text-anchor="middle">Planta à escala · ${shapeLabel}</text>
+  <text class="fp-title" x="${W / 2}" y="16" text-anchor="middle">${planHeading} · ${shapeLabel}</text>
   <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.muted}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · piso · X → · Z ↑ · Y = altura</text>
   ${roomMark}
   ${surfaceContextLabels('plan', [center], theme)}
   ${labels.join('\n  ')}
   ${openingMarks(layout, opts.positioned || [], shiftedT, theme).join('\n  ')}
   ${planOriginSvg(toSvg(planViewOrigin(layout.points), shiftedT), pal.muted)}
+  ${scaleBarSvg}
   ${footer}
 </svg>`;
 }

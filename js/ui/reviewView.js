@@ -212,11 +212,9 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
             )
           )
         : new Set();
-    sinkReport.innerHTML = sinkAssembliesReportHtml(
-      session,
-      opts.escapeHtml,
-      (mm) => String(mm) + ' mm'
-    );
+    sinkReport.innerHTML = isFocusedProject(session)
+      ? ''
+      : sinkAssembliesReportHtml(session, opts.escapeHtml, (mm) => String(mm) + ' mm');
     if (openSinkKeys.size > 0 && typeof sinkReport.querySelectorAll === 'function') {
       sinkReport.querySelectorAll('details[data-review-section]').forEach((el) => {
         if (openSinkKeys.has(el.getAttribute('data-review-section'))) {
@@ -237,9 +235,9 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
   const emptyCollection = !Object.values(session.measures || {}).some(
     (entry) => entry?.asBuiltMm != null || entry?.notApplicable || entry?.status === 'absent'
   );
-  const sinkIncomplete = sinkAssemblyReports(session).filter(
-    ({ report }) => !report.complete
-  ).length;
+  const sinkIncomplete = isFocusedProject(session)
+    ? 0
+    : sinkAssemblyReports(session).filter(({ report }) => !report.complete).length;
   const pendingCount = t(
     pend.length === 1 ? 'review.pendingCountOne' : 'review.pendingCount',
     locale,

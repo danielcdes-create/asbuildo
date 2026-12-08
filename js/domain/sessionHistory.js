@@ -118,6 +118,9 @@ export function describeSnapshotReason(reason) {
   const map = {
     before_new_environment: 'Antes de abrir um novo ambiente',
     before_restore: 'Antes de restaurar um snapshot (desfazer)',
+    before_delete_survey_project: 'Antes de excluir projeto de coleta',
+    before_delete_room: 'Antes de excluir cômodo',
+    before_delete_work: 'Antes de excluir obra',
     manual: 'Snapshot manual',
     before_clear: 'Antes de limpar dados',
     survey_revision: 'Versão do levantamento',
@@ -277,7 +280,8 @@ export function restoreSessionSnapshot(snapshotId, store) {
   const hit = items.find((s) => s.id === snapshotId);
   if (!hit?.session) return null;
   try {
-    return hydrateSession(hit.session);
+    const hydrated = hydrateSession(hit.session);
+    return { ...hydrated, restoredAt: new Date().toISOString() };
   } catch {
     return null;
   }

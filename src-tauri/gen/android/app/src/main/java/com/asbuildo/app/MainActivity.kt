@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.WindowManager
@@ -72,6 +73,24 @@ class MainActivity : TauriActivity() {
     applyImmersiveFullscreen()
     applySavedNativeTheme()
     wireWindowInsets()
+    sweepStaleCameraTempFiles(minAgeMs = 0L)
+  }
+
+  fun sweepStaleCameraTempFiles(minAgeMs: Long = 300_000L) {
+    runCatching {
+      val extPics = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: return
+      if (!extPics.exists()) return
+      val cutoff = System.currentTimeMillis() - minAgeMs.coerceAtLeast(0L)
+      extPics.listFiles()?.forEach { child ->
+        if (
+          child.isFile &&
+            child.name.startsWith("JPEG_") &&
+            (minAgeMs <= 0L || child.lastModified() <= cutoff)
+        ) {
+          runCatching { child.delete() }
+        }
+      }
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -361,6 +380,7 @@ class MainActivity : TauriActivity() {
       applyImmersiveFullscreen()
     }
     ViewCompat.requestApplyInsets(window.decorView)
+    sweepStaleCameraTempFiles(minAgeMs = 300_000L)
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {

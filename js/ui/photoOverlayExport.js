@@ -1,7 +1,7 @@
 // @ts-check
 import { adjustPhotoCanvas, correctLensPoint } from './photoAdjustments.js';
 /** Render overlays into an export only. The stored photograph remains immutable. */
-export function composePhotoOverlayCanvas(source, overlay) {
+export function composePhotoOverlayCanvas(source, overlay, opts = {}) {
   const base = document.createElement('canvas');
   base.width = source.width;
   base.height = source.height;
@@ -11,8 +11,12 @@ export function composePhotoOverlayCanvas(source, overlay) {
   if (!overlay) return base;
   if (Object.keys(overlay.conflicts || {}).length)
     throw new Error('Resolva os conflitos de anotação antes de exportar.');
+  const isCalibrated = Boolean(opts.calibrated ?? overlay.calibration);
+  const isAiImage = Boolean(opts.isAi || String(overlay.id || '').startsWith('clar_'));
+  let hasActiveAnnotations = false;
   for (const a of Object.values(overlay.annotations)) {
     if (a.deleted) continue;
+    hasActiveAnnotations = true;
     const points = a.points
         .map((p) => correctLensPoint(p, overlay.lens, overlay.width, overlay.height))
         .map((p) => ({ x: p.u * base.width, y: p.v * base.height })),
@@ -39,13 +43,17 @@ export function composePhotoOverlayCanvas(source, overlay) {
       }
     }
     ctx.stroke();
-    if (a.text) {
+    const labelText =
+      a.kind === 'dimension' && !isCalibrated && !a.measureId
+        ? `${a.text ? `${a.text} · ` : ''}cota anotada (sem calibração)`
+        : a.text;
+    if (labelText) {
       ctx.font = `bold ${base.width / 40}px sans-serif`;
       ctx.strokeStyle = '#111';
       ctx.lineWidth = base.width / 500;
       ctx.fillStyle = '#fff';
-      ctx.strokeText(a.text, p.x + base.width / 70, p.y - base.width / 70);
-      ctx.fillText(a.text, p.x + base.width / 70, p.y - base.width / 70);
+      ctx.strokeText(labelText, p.x + base.width / 70, p.y - base.width / 70);
+      ctx.fillText(labelText, p.x + base.width / 70, p.y - base.width / 70);
     }
   }
   const { crop: c, rotation: r, flip } = overlay.view,
@@ -60,9 +68,26 @@ export function composePhotoOverlayCanvas(source, overlay) {
   target.rotate((r * Math.PI) / 2);
   target.scale(flip ? -1 : 1, 1);
   target.drawImage(base, c.u * base.width, c.v * base.height, w, h, -w / 2, -h / 2, w, h);
+  if (opts.stampNotice || (isAiImage && hasActiveAnnotations)) {
+    target.setTransform(1, 0, 0, 1, 0, 0);
+    const stamp = isAiImage
+      ? 'Croqui IA / Imagem sem escala'
+      : isCalibrated
+        ? 'Registro visual anotado · medidas físicas na tabela'
+        : 'Imagem sem escala';
+    const fontPx = Math.max(12, Math.round(Math.max(out.width, out.height) * 0.016));
+    target.font = `600 ${fontPx}px sans-serif`;
+    const padX = Math.max(6, Math.round(fontPx * 0.5));
+    const boxH = Math.round(fontPx * 1.55);
+    const textW = Math.ceil(target.measureText(stamp).width);
+    target.fillStyle = 'rgba(17, 24, 39, 0.78)';
+    target.fillRect(8, Math.max(0, out.height - boxH - 8), textW + padX * 2, boxH);
+    target.fillStyle = '#fef08a';
+    target.fillText(stamp, 8 + padX, Math.max(fontPx, out.height - 8 - Math.round(fontPx * 0.35)));
+  }
   return out;
 }
-export async function exportPhotoOverlay(src, overlay) {
+export async function exportPhotoOverlay(src, overlay, opts = {}) {
   const image = new Image();
   image.src = src;
   await image.decode();
@@ -72,7 +97,7 @@ export async function exportPhotoOverlay(src, overlay) {
   const srcCtx = source.getContext('2d');
   if (!srcCtx) throw new Error('Canvas 2D indisponível.');
   srcCtx.drawImage(image, 0, 0);
-  const canvas = composePhotoOverlayCanvas(source, overlay);
+  const canvas = composePhotoOverlayCanvas(source, overlay, opts);
   return new Promise((resolve, reject) =>
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error('Falha ao exportar foto.'))),

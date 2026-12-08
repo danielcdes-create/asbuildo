@@ -289,6 +289,23 @@ export async function tauriWipeAllLocalData() {
   }
 }
 
+/** @type {Map<string, string>} */
+const nativeKvMemoryCache = new Map();
+
+function reportNativeStorageFailure(err) {
+  const msg = err instanceof Error ? err.message : String(err || 'Falha de escrita nativa.');
+  nativeKvRecoverableError = msg;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(
+        new window.CustomEvent('asbuildo:native-storage-error', { detail: { error: msg } })
+      );
+    } catch {
+      /* environment without CustomEvent constructor */
+    }
+  }
+}
+
 /** @internal Usado apenas em testes unitários para reexecutar o bootstrap nativo. */
 export function resetTauriBridgeStateForTests() {
   storageBootstrapped = false;
@@ -296,6 +313,7 @@ export function resetTauriBridgeStateForTests() {
   nativeKvRecoverableError = null;
   nativeWipeEpoch = 0;
   nativeHasSyncToken = false;
+  nativeKvMemoryCache.clear();
   androidEventListeners.clear();
   androidGlobalBridgeInstalled = false;
 }
@@ -343,56 +361,99 @@ export async function bootstrapTauriNativeRuntime() {
   }
 
   const hasWebStorage = typeof window !== 'undefined' && typeof localStorage !== 'undefined';
-  const proto = hasWebStorage ? Object.getPrototypeOf(localStorage) : null;
-  const origSet = proto?.__asbuildoOrigSetItem || (proto ? proto.setItem : null);
+  const rawProto = hasWebStorage ? Object.getPrototypeOf(localStorage) : null;
+  const targetObj =
+    rawProto && rawProto !== Object.prototype && typeof rawProto.setItem === 'function'
+      ? rawProto
+      : hasWebStorage && typeof localStorage?.setItem === 'function'
+        ? localStorage
+        : null;
+  const origSet = targetObj?.__asbuildoOrigSetItem || (targetObj ? targetObj.setItem : null);
 
-  if (proto && !proto.__asbuildoTauriPatched) {
-    const rawSet = proto.setItem;
-    const rawRemove = proto.removeItem;
-    const rawClear = proto.clear;
+  if (targetObj && !targetObj.__asbuildoTauriPatched) {
+    const rawGet = targetObj.getItem;
+    const rawSet = targetObj.setItem;
+    const rawRemove = targetObj.removeItem;
+    const rawClear = targetObj.clear;
 
-    Object.defineProperty(proto, '__asbuildoTauriPatched', {
+    Object.defineProperty(targetObj, '__asbuildoTauriPatched', {
       value: true,
       enumerable: false,
+      configurable: true,
     });
-    Object.defineProperty(proto, '__asbuildoOrigSetItem', {
+    Object.defineProperty(targetObj, '__asbuildoOrigSetItem', {
       value: rawSet,
       enumerable: false,
+      configurable: true,
     });
 
-    proto.setItem = function patchedSetItem(key, value) {
+    if (typeof rawGet === 'function') {
+      targetObj.getItem = function patchedGetItem(key) {
+        const strKey = String(key);
+        if (this === window.localStorage && strKey.startsWith('asbuildo')) {
+          if (nativeKvMemoryCache.has(strKey)) {
+            return nativeKvMemoryCache.get(strKey) ?? null;
+          }
+        }
+        return rawGet.call(this, strKey);
+      };
+    }
+
+    targetObj.setItem = function patchedSetItem(key, value) {
       const strKey = String(key);
       const strVal = String(value);
-      rawSet.call(this, strKey, strVal);
       if (this === window.localStorage && strKey.startsWith('asbuildo')) {
+        nativeKvMemoryCache.set(strKey, strVal);
+        // Best-effort espelhamento no WebView localStorage (~5 MiB); fonte de verdade é o cache em memória + NativeLocalStore em disco.
+        try {
+          rawSet.call(this, strKey, strVal);
+        } catch {
+          /* WebView 5 MiB quota exceeded; Rust NativeLocalStore persists unbounded on disk */
+        }
         const epoch = nativeWipeEpoch;
         void enqueueNativeStorageMutation(
           () => tauriInvoke('asbuildo_storage_set', { key: strKey, value: strVal }),
           epoch
-        ).catch(() => {});
+        ).catch(reportNativeStorageFailure);
+        return;
       }
+      rawSet.call(this, strKey, strVal);
     };
 
-    proto.removeItem = function patchedRemoveItem(key) {
+    targetObj.removeItem = function patchedRemoveItem(key) {
       const strKey = String(key);
-      rawRemove.call(this, strKey);
+      if (this === window.localStorage && strKey.startsWith('asbuildo')) {
+        nativeKvMemoryCache.delete(strKey);
+      }
+      try {
+        rawRemove.call(this, strKey);
+      } catch {
+        /* ignore */
+      }
       if (this === window.localStorage && strKey.startsWith('asbuildo')) {
         const epoch = nativeWipeEpoch;
         void enqueueNativeStorageMutation(
           () => tauriInvoke('asbuildo_storage_remove', { key: strKey }),
           epoch
-        ).catch(() => {});
+        ).catch(reportNativeStorageFailure);
       }
     };
 
-    proto.clear = function patchedClear() {
-      rawClear.call(this);
+    targetObj.clear = function patchedClear() {
+      if (this === window.localStorage) {
+        nativeKvMemoryCache.clear();
+      }
+      try {
+        rawClear.call(this);
+      } catch {
+        /* ignore */
+      }
       if (this === window.localStorage) {
         const epoch = nativeWipeEpoch;
         void enqueueNativeStorageMutation(async () => {
           await tauriInvoke('asbuildo_storage_clear');
           nativeKvRecoverableError = null;
-        }, epoch).catch(() => {});
+        }, epoch).catch(reportNativeStorageFailure);
       }
     };
   }
@@ -403,8 +464,13 @@ export async function bootstrapTauriNativeRuntime() {
     if (persisted && typeof persisted === 'object' && hasWebStorage) {
       for (const [k, v] of Object.entries(persisted)) {
         if (typeof v === 'string') {
-          if (origSet) origSet.call(localStorage, k, v);
-          else localStorage.setItem(k, v);
+          if (k.startsWith('asbuildo')) nativeKvMemoryCache.set(k, v);
+          try {
+            if (origSet) origSet.call(localStorage, k, v);
+            else localStorage.setItem(k, v);
+          } catch {
+            /* WebView quota exceeded on large session; nativeKvMemoryCache holds authoritative value */
+          }
         }
       }
       /** @type {Record<string, string>} */

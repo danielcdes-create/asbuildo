@@ -1749,7 +1749,12 @@ pub fn count_filled_measures(measures: Option<&Value>) -> usize {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
                 || obj.get("status").and_then(Value::as_str) == Some("absent");
-            has_val || absent
+            let unmeasured = obj.get("status").and_then(Value::as_str) == Some("unmeasured");
+            let has_point_fn = obj
+                .get("pointFunction")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
+            has_val || absent || unmeasured || has_point_fn
         })
         .count()
 }
@@ -1794,6 +1799,9 @@ pub fn entry_from_session(session: &Value) -> Value {
                 .filter(|s| !s.is_empty())
             {
                 row.insert("ceiling".into(), json!(c));
+            }
+            if let Some(mf) = p.get("movedFrom").filter(|v| v.is_object()) {
+                row.insert("movedFrom".into(), mf.clone());
             }
             Value::Object(row)
         })
@@ -1866,31 +1874,104 @@ pub fn entry_from_session(session: &Value) -> Value {
 }
 
 pub fn effective_safe_mm(entry: &Map<String, Value>, id: &str) -> Option<f64> {
-    let as_built = entry.get("asBuiltMm").and_then(Value::as_f64)?;
-    if is_signed_measure_id(id) {
-        return Some(round_tenth_mm(
-            entry
-                .get("safeMm")
-                .and_then(Value::as_f64)
-                .unwrap_or(as_built),
-        ));
+    if entry.get("notApplicable").and_then(Value::as_bool) == Some(true)
+        || entry.get("measureLater").and_then(Value::as_bool) == Some(true)
+    {
+        return None;
     }
-    if is_obstacle_extent_measure_id(id) {
-        let max_mm = entry
-            .get("maxMm")
-            .and_then(Value::as_f64)
-            .unwrap_or(as_built);
-        return Some(round_tenth_mm(max_mm.max(as_built)));
+    if let Some(status) = entry.get("status").and_then(Value::as_str) {
+        if matches!(status, "absent" | "unmeasured" | "later") {
+            return None;
+        }
     }
-    let min_mm = entry
-        .get("minMm")
+    if entry
+        .get("evidenceIssues")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| !arr.is_empty())
+    {
+        return None;
+    }
+    let field = id.split("::").last().unwrap_or(id);
+    if field == "electrical_function"
+        || (field.ends_with("_function") && field.contains("electrical_"))
+    {
+        return None;
+    }
+    let r1 = entry
+        .get("reading1")
         .and_then(Value::as_f64)
-        .unwrap_or(as_built);
-    let safe_mm = entry
+        .filter(|v| v.is_finite());
+    let r2 = entry
+        .get("reading2")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite());
+    let r3 = entry
+        .get("reading3")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite());
+    let has_all_three = r1.is_some() && r2.is_some() && r3.is_some();
+    let is_recollect = entry.get("needsRecollect").and_then(Value::as_bool) == Some(true)
+        || entry.get("status").and_then(Value::as_str) == Some("recollect");
+    if is_recollect && !has_all_three {
+        return None;
+    }
+    let safe_raw = entry
         .get("safeMm")
         .and_then(Value::as_f64)
-        .unwrap_or(min_mm);
-    Some(floor_tenth_mm(safe_mm.min(min_mm).min(as_built)))
+        .filter(|v| v.is_finite());
+    let as_built_opt = entry
+        .get("asBuiltMm")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite());
+    let fallback_ref = as_built_opt.or(safe_raw).or(r1)?;
+    if is_geometric_deviation_measure_id(id) {
+        let mut max_mag = fallback_ref.abs();
+        for key in [
+            "reading1",
+            "reading2",
+            "reading3",
+            "minMm",
+            "maxMm",
+            "safeMm",
+            "asBuiltMm",
+        ] {
+            if let Some(v) = entry.get(key).and_then(Value::as_f64) {
+                if v.is_finite() && v.abs() > max_mag {
+                    max_mag = v.abs();
+                }
+            }
+        }
+        return Some(round_tenth_mm(max_mag));
+    }
+    if is_signed_position_measure_id(id) {
+        return Some(round_tenth_mm(safe_raw.unwrap_or(fallback_ref)));
+    }
+    let is_ext_appliance = (field.starts_with("washer_") || field.starts_with("stove_"))
+        && matches!(
+            field.rsplit('_').next().unwrap_or(""),
+            "width" | "depth" | "height"
+        )
+        && entry.get("face").and_then(Value::as_str) == Some("ext");
+    if is_ext_appliance || is_obstacle_extent_measure_id(id) {
+        let mut max_obs = fallback_ref;
+        for key in ["maxMm", "reading1", "reading2", "reading3", "asBuiltMm"] {
+            if let Some(v) = entry.get(key).and_then(Value::as_f64) {
+                if v.is_finite() && v > max_obs {
+                    max_obs = v;
+                }
+            }
+        }
+        return Some(round_tenth_mm(max_obs));
+    }
+    let mut min_obs = safe_raw.unwrap_or(fallback_ref);
+    for key in ["minMm", "asBuiltMm", "reading1", "reading2", "reading3"] {
+        if let Some(v) = entry.get(key).and_then(Value::as_f64) {
+            if v.is_finite() && v < min_obs {
+                min_obs = v;
+            }
+        }
+    }
+    Some(floor_tenth_mm(min_obs))
 }
 
 fn floor_tenth_mm(v: f64) -> f64 {
@@ -1902,9 +1983,9 @@ fn floor_tenth_mm(v: f64) -> f64 {
     }
 }
 
-fn is_signed_measure_id(id: &str) -> bool {
+fn is_geometric_deviation_measure_id(id: &str) -> bool {
     let field = id.split("::").last().unwrap_or(id);
-    if field == "plumb"
+    field == "plumb"
         || field.ends_with("_plumb")
         || field.ends_with("_delta_x")
         || field.ends_with("_plumb_delta")
@@ -1912,17 +1993,51 @@ fn is_signed_measure_id(id: &str) -> bool {
         || field == "surface_regularity"
         || field == "support_level"
         || id.starts_with("level_")
-    {
-        return true;
-    }
-    if id.contains("_sink_") && (id.ends_with("_x") || id.ends_with("_z")) {
-        return true;
-    }
-    false
+        || id.contains("ceiling_slope")
+}
+
+fn is_signed_position_measure_id(id: &str) -> bool {
+    id.contains("_sink_") && (id.ends_with("_x") || id.ends_with("_z"))
+}
+
+fn is_signed_measure_id(id: &str) -> bool {
+    is_geometric_deviation_measure_id(id) || is_signed_position_measure_id(id)
 }
 
 fn is_obstacle_extent_measure_id(id: &str) -> bool {
+    if id.contains("_underside") || id.contains("_inner_") || id.contains("_cutout_") {
+        return false;
+    }
     let field = id.split("::").last().unwrap_or(id);
+    if field.starts_with("threshold_")
+        && matches!(field.rsplit('_').next().unwrap_or(""), "height" | "depth")
+    {
+        return true;
+    }
+    if field.starts_with("table_")
+        && matches!(
+            field.rsplit('_').next().unwrap_or(""),
+            "width" | "height" | "depth" | "length"
+        )
+    {
+        return true;
+    }
+    if field.starts_with("rug_") && field.ends_with("_thickness") {
+        return true;
+    }
+    if field.starts_with("opening_") && field.ends_with("_projection") {
+        return true;
+    }
+    if (field.starts_with("outlet_") || field.starts_with("switch_")) && field.contains("_plate_") {
+        return true;
+    }
+    if id.starts_with("pro_sink_") && (id.ends_with("_body_height") || id.ends_with("_body_depth"))
+    {
+        return true;
+    }
+    if id.starts_with("pro_ceiling_panel_") && id.ends_with("_drop") {
+        return true;
+    }
     if field.starts_with("baseboard_")
         || field.contains("_baseboard_")
         || field.starts_with("obstacle_")
@@ -2045,6 +2160,23 @@ pub fn lean_mirror_session(session: &Value) -> Value {
     obj.insert("widePhotoDataUrl".into(), Value::Null);
     obj.insert("widePhotos".into(), json!([]));
     obj.insert("clarifiedPhotos".into(), json!([]));
+    // AF-14: Strip heavy nested frozen snapshots and revision histories from lean local/snapshot mirrors
+    obj.insert("frozenSnapshot".into(), Value::Null);
+    obj.insert("previousFrozenRevision".into(), Value::Null);
+    obj.insert("documentRevisions".into(), json!([]));
+    if let Some(projects) = obj.get_mut("surveyProjects").and_then(Value::as_array_mut) {
+        for proj in projects.iter_mut() {
+            if let Some(doc_state) = proj
+                .as_object_mut()
+                .and_then(|p| p.get_mut("docRevisionState"))
+                .and_then(Value::as_object_mut)
+            {
+                doc_state.insert("frozenSnapshot".into(), Value::Null);
+                doc_state.insert("previousFrozenRevision".into(), Value::Null);
+                doc_state.insert("documentRevisions".into(), json!([]));
+            }
+        }
+    }
     if let Some(measures) = obj.get_mut("measures").and_then(Value::as_object_mut) {
         for mval in measures.values_mut() {
             if let Some(mobj) = mval.as_object_mut() {
@@ -2485,5 +2617,43 @@ mod tests {
             Some(518.0)
         );
         assert_eq!(rm["wall_1_length"]["safeMm"], json!(1000.2));
+
+        // AF-14 & AF-25: lean_mirror_session strips frozenSnapshot/documentRevisions;
+        // count_filled_measures includes unmeasured + pointFunction; entry_from_session keeps movedFrom
+        let v232_raw = json!({
+            "id": "room_v232_parity",
+            "roomName": "Cozinha",
+            "frozenSnapshot": { "measures": { "wall_1_length": { "asBuiltMm": 1000.0 } } },
+            "previousFrozenRevision": { "id": "rev_1" },
+            "documentRevisions": [{ "id": "rev_1" }],
+            "surveyProjects": [{
+                "id": "proj_sink",
+                "name": "Armário pia",
+                "kind": "sink",
+                "status": "in_progress",
+                "movedFrom": {
+                    "sourceSessionId": "room_old",
+                    "sourceRoomName": "Lavanderia",
+                    "movedAt": "2026-12-08T10:00:00.000Z"
+                }
+            }],
+            "measures": {
+                "m_ok": { "asBuiltMm": 900.0, "status": "ok" },
+                "m_unmeasured": { "status": "unmeasured", "unmeasuredReason": "Armário fixo" },
+                "m_point_fn": { "status": "ok", "pointFunction": "tomada_220v" },
+                "m_later": { "status": "later", "measureLater": true }
+            }
+        });
+        assert_eq!(count_filled_measures(v232_raw.get("measures")), 3);
+        let lean_v232 = lean_mirror_session(&v232_raw);
+        assert_eq!(lean_v232["frozenSnapshot"], Value::Null);
+        assert_eq!(lean_v232["previousFrozenRevision"], Value::Null);
+        assert_eq!(lean_v232["documentRevisions"], json!([]));
+        let entry_v232 = entry_from_session(&v232_raw);
+        assert_eq!(entry_v232["measureCount"], json!(3));
+        assert_eq!(
+            entry_v232["surveyProjects"][0]["movedFrom"]["sourceRoomName"],
+            json!("Lavanderia")
+        );
     }
 }

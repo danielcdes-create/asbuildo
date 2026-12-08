@@ -11,6 +11,7 @@ import {
   DEFAULT_TOLERANCE_MM,
   computeSampleStdDev,
   computeTripleStats,
+  resolveSpreadToleranceMm,
   roundMm,
 } from './consensus.js';
 import { computeDesignDelta } from './designCompare.js';
@@ -185,8 +186,13 @@ export function geometricRoleForMeasureId(measureId) {
   ) {
     return 'clearance';
   }
-  // Posicionamento 3D explícito prevalece antes de prefixos de obstáculo (ex.: ceiling_drop_position_x).
-  if (/_position_[xyz]$/.test(id)) {
+  // Posicionamento 3D explícito e offsets ao longo da parede prevalecem antes de prefixos de obstáculo.
+  if (
+    /_position_[xyz]$/.test(id) ||
+    /(?:door|window)_\d+_to_corner$/.test(id) ||
+    /^rug_\d+_to_wall$/.test(id) ||
+    /^pro_.*_(?:offset|end_offset)$/.test(id)
+  ) {
     return 'position';
   }
   // Ocupação que o teste genérico de vão classificaria pelo mínimo.
@@ -194,6 +200,9 @@ export function geometricRoleForMeasureId(measureId) {
     /ac_unit_.*_(?:width|depth|height)$/.test(id) ||
     /shaft_.*_(?:width|depth|height)$/.test(id) ||
     /threshold_.*_(?:height|depth)$/.test(id) ||
+    /^table_\d+_(?:width|depth|height|length)$/.test(id) ||
+    /^rug_\d+_thickness$/.test(id) ||
+    /^pro_pillar_\d+_(?:width|depth|height)$/.test(id) ||
     /baseboard_(?:\d+_)?height$/.test(id) ||
     /cornice_.*_(?:drop|projection)$/.test(id) ||
     /(?:^|::|_)opening_\d+_projection$/.test(id)
@@ -215,6 +224,7 @@ export function geometricRoleForMeasureId(measureId) {
   if (
     /pro_ceiling_panel_\d+_(?:length|width|height)$/.test(id) ||
     /(?:^|::|_)stone_underside(?:_\d+)?$/.test(id) ||
+    /pro_sink_\d+_stone_.*_underside$/.test(id) ||
     /basin_.*_(?:inner|cutout)_/.test(id) ||
     /^ceiling_(?:center|corner|wall_mid|height)/.test(id)
   )
@@ -406,19 +416,17 @@ export function effectiveSafeMm(entry, measureId) {
   ) {
     return null;
   }
-  if (
-    (entry.needsRecollect || entry.status === 'recollect') &&
-    ![entry.reading1, entry.reading2, entry.reading3].every(
-      (v) => typeof v === 'number' && Number.isFinite(v)
-    )
-  ) {
+  const hasAllThreeReadings = [entry.reading1, entry.reading2, entry.reading3].every(
+    (v) => typeof v === 'number' && Number.isFinite(v)
+  );
+  if ((entry.needsRecollect || entry.status === 'recollect') && !hasAllThreeReadings) {
     return null;
   }
   const id = String(measureId || entry.id || '');
   const role =
     entry.geometricRole && GEOMETRIC_ROLES.includes(entry.geometricRole)
       ? entry.geometricRole
-      : /washer_\d+_(?:width|depth|height)$/.test(id) && entry.face === 'ext'
+      : /(?:washer|stove)_\d+_(?:width|depth|height)$/.test(id) && entry.face === 'ext'
         ? 'obstacle_extent'
         : geometricRoleForMeasureId(id);
   if (role === 'qualitative') return null;
@@ -1293,7 +1301,19 @@ export function reportedQuantities(session) {
 
     const parsed = parseCountableStep(id);
     if (parsed && confirmedEntities[parsed.kind]) {
-      addEntity(parsed.kind, `room:${parsed.kind}:${parsed.index}`, true);
+      addEntity(parsed.kind, `room:${parsed.kind}:${parsed.instance}`, true);
+      continue;
+    }
+
+    const proMatch =
+      /^pro_(wall|door|window|curtain|outlet|switch|sink|counter|baseboard)_(\d+)_/.exec(id);
+    if (proMatch && confirmedEntities[proMatch[1]]) {
+      addEntity(proMatch[1], `pro:${proMatch[1]}:${proMatch[2]}`, true);
+      continue;
+    }
+    const proPlumbMatch = /^pro_wall_(\d+)_plumb_/.exec(id);
+    if (proPlumbMatch) {
+      addEntity('wall_plumb', `pro:wall_plumb:${proPlumbMatch[1]}`, true);
       continue;
     }
 
@@ -1357,7 +1377,7 @@ export function reportedQuantities(session) {
             : kind === 'counter'
               ? Boolean(scope.modules?.counter)
               : kind === 'curtain'
-                ? Boolean(scope.modules?.curtain)
+                ? Boolean(scope.modules?.curtains || scope.modules?.curtain)
                 : kind === 'baseboard'
                   ? Boolean(scope.modules?.baseboard)
                   : kind === 'wall_plumb'
@@ -2328,7 +2348,10 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     Boolean(entry?.acquisitionCriterion?.instrument)
   ) {
     const repeatEval = evaluateRepeatRule(entry, {
-      criterionMm: session?.toleranceMm ?? LEGACY_REPEAT_CRITERION_MM,
+      criterionMm: resolveSpreadToleranceMm(
+        session?.toleranceMm ?? LEGACY_REPEAT_CRITERION_MM,
+        entry?.instrument
+      ),
     });
     metrologicalStatus = repeatEval.status === 'pass' ? 'acceptable' : 'inconsistent';
   } else {
@@ -2497,7 +2520,9 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     consolidatedCode = 'ok';
     if (metrologicalStatus === 'inconsistent') {
       consolidatedLabelPtBr = 'Coletada com ressalva';
-      technicalEvalLabelPtBr = 'Spread aceito com restrição metrológica';
+      technicalEvalLabelPtBr = rawEntry?.spreadAccepted
+        ? 'Spread aceito com restrição metrológica'
+        : 'Dispersão acima do critério do instrumento';
       tone = 'warn';
     } else if (conformityStatus === 'out_of_reference') {
       consolidatedLabelPtBr = 'Coletada · Fora da ref.';

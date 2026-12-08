@@ -54,18 +54,35 @@ import {
   evaluateIntervention,
   isAlwaysOptionalRefinementId,
 } from './interventionChecklist.js';
-import { stepsFromProSequence, walkProSequence } from './proSequence.js';
+import { isProPositionalCatalogId, stepsFromProSequence, walkProSequence } from './proSequence.js';
+import { stepsFromSpatialLayout } from './spatialLayout.js';
 import { GUIDE_STEPS } from './guide.js';
 import { isStepActive, normalizeSurveyScope } from './profiles.js';
 
 function defaultMeasureStepsForReadiness(session) {
   const projSteps = projectSteps(session);
   if (projSteps) return projSteps.filter((s) => !s.kind || s.kind === 'measure');
-  if (Array.isArray(session?.proSequence) && session.proSequence.length > 0) {
-    return stepsFromProSequence(session).filter((s) => !s.kind || s.kind === 'measure');
-  }
   const scope = normalizeSurveyScope(session?.surveyScope);
-  return GUIDE_STEPS.filter((s) => s.kind === 'measure' && isStepActive(s.id, scope));
+  const guideActive = GUIDE_STEPS.filter((s) => s.kind === 'measure' && isStepActive(s.id, scope));
+  const hasProWall =
+    Array.isArray(session?.proSequence) && session.proSequence.some((it) => it?.kind === 'wall');
+  const kept = guideActive.filter((s) => !isProPositionalCatalogId(s.id));
+  const recordedLegacy = hasProWall
+    ? []
+    : guideActive.filter((s) => isProPositionalCatalogId(s.id) && session?.measures?.[s.id]);
+  const proSteps = [
+    ...stepsFromProSequence(session || {}),
+    ...stepsFromSpatialLayout(session || {}),
+  ].filter((s) => !s.kind || s.kind === 'measure');
+  const seen = new Set();
+  const out = [];
+  for (const st of [...kept, ...recordedLegacy, ...proSteps]) {
+    if (st?.id && !seen.has(st.id)) {
+      seen.add(st.id);
+      out.push(st);
+    }
+  }
+  return out;
 }
 
 function finiteNum(v) {
@@ -776,10 +793,17 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
   }
 
   const widths = reduceDetailedAxis(session, project, WIDTH_STATIONS);
-  const heights =
-    reduceDetailedAxis(session, project, HEIGHT_STATIONS) ??
-    reduceDetailedAxis(session, project, LINING_HEIGHT_STATIONS) ??
-    reduceDetailedAxis(session, project, STONE_UNDERSIDE_STATIONS);
+  const heightCandidates = [
+    reduceDetailedAxis(session, project, HEIGHT_STATIONS),
+    reduceDetailedAxis(session, project, LINING_HEIGHT_STATIONS),
+    reduceDetailedAxis(session, project, STONE_UNDERSIDE_STATIONS),
+  ].filter(
+    (ax) => ax != null && typeof ax.minObservedMm === 'number' && Number.isFinite(ax.minObservedMm)
+  );
+  let heights = null;
+  for (const ax of heightCandidates) {
+    if (!heights || ax.minObservedMm < heights.minObservedMm) heights = ax;
+  }
 
   const widthTrendPtBr = !widths
     ? 'Larguras não medidas.'
@@ -890,10 +914,18 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
       widths && heights
         ? roundMm(Math.sqrt(widths.minObservedMm ** 2 + heights.minObservedMm ** 2))
         : null;
+    const pointsConfirmed = Boolean(
+      session?.measures?.[dAId]?.pointsConfirmed && session?.measures?.[dBId]?.pointsConfirmed
+    );
+    const planeConfirmed = Boolean(
+      (session?.measures?.[dAId]?.planeConfirmed && session?.measures?.[dBId]?.planeConfirmed) ||
+      (session?.measures?.[dAId]?.planeKind && session?.measures?.[dBId]?.planeKind)
+    );
     const outOfSquare =
       diff > 5 ||
       widthVar > 5 ||
       heightVar > 5 ||
+      Math.abs(d1Mm - d2Mm) > OPENING_DIAGONAL_SPREAD_MM ||
       (hypRef != null &&
         Math.max(Math.abs(d1Mm - hypRef), Math.abs(d2Mm - hypRef)) > OPENING_DIAGONAL_SPREAD_MM);
     diagonals = {
@@ -905,8 +937,10 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
       differenceMm: diff,
       referenceHypotenuseMm: hypRef,
       plausibilityStatus: diagPlausibility?.status || 'pass',
-      provesRectangle: false,
-      uniqueGeometryReconstructable: false,
+      pointsConfirmed,
+      planeConfirmed,
+      provesRectangle: Boolean(!outOfSquare && pointsConfirmed && planeConfirmed),
+      uniqueGeometryReconstructable: Boolean(!outOfSquare && pointsConfirmed && planeConfirmed),
       outOfSquareIndication: outOfSquare,
       notePtBr:
         diff <= 5 && (widthVar > 5 || heightVar > 5)
@@ -1549,6 +1583,14 @@ export function evaluateGeometricEnvelopes(session, projectOverride = null, desi
   }
   if (!corr.diagonals?.measured) {
     missingReconstruction.push('Diagonais / esquadro fino do contorno não verificados (opcional)');
+  } else if (corr.diagonals.outOfSquareIndication) {
+    missingReconstruction.push(
+      'Diagonais indicam distorção angular/trapézio — requer coordenadas dos vértices para reconstrução única'
+    );
+  } else if (!corr.diagonals.pointsConfirmed || !corr.diagonals.planeConfirmed) {
+    missingReconstruction.push(
+      'Pontos e plano das diagonais não confirmados (diagonais iguais isoladas não provam retângulo)'
+    );
   }
 
   const geometryDetermined = missingReconstruction.length === 0;
@@ -2214,24 +2256,50 @@ export function approveSessionForFabrication(session, meta) {
   const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
   const frozenId = session?.frozenRevisionId || `frozen_${session?.id || 'sess'}_${rev}`;
   const contentSignature = computeFabricationContentSignature(session);
+  const approvalRecord = {
+    approvedAt: now,
+    responsible,
+    surveyRevision: rev,
+    projectId: activeProjId,
+    justification,
+    contentSignature,
+    ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
+  };
+  const evSnapshot = evaluateSession(session || {});
+  const frozenSnapshot =
+    session?.frozenSnapshot && typeof session.frozenSnapshot === 'object'
+      ? {
+          ...session.frozenSnapshot,
+          revisionId: frozenId,
+          surveyRevision: rev,
+          fabricationApproval: approvalRecord,
+          contentSignature,
+        }
+      : {
+          revisionId: frozenId,
+          surveyRevision: rev,
+          approvedAt: now,
+          projectId: activeProjId,
+          contentSignature,
+          fabricationApproval: approvalRecord,
+          evaluation: {
+            revisionId: frozenId,
+            process: evSnapshot.process,
+            pendencies: evSnapshot.pendencies,
+            quantities: evSnapshot.quantities,
+          },
+        };
   let candidate = {
     ...session,
     documentStatus: 'frozen',
     frozenRevisionId: frozenId,
     frozenIssuedAt: session?.frozenIssuedAt || now,
+    frozenSnapshot,
     evaluationRevisionId: frozenId,
     technicalReviewStatus: 'approved_for_declared_purpose',
     technicalReviewPurpose: 'fabrication',
     technicalReviewResponsible: responsible,
-    fabricationApproval: {
-      approvedAt: now,
-      responsible,
-      surveyRevision: rev,
-      projectId: activeProjId,
-      justification,
-      contentSignature,
-      ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
-    },
+    fabricationApproval: approvalRecord,
   };
   if (Array.isArray(candidate.surveyProjects) && candidate.surveyProjects.length > 0) {
     candidate = updateSurveyProject(candidate, {

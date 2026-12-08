@@ -16,7 +16,7 @@ import { invalidateFrozenDocument } from './documentState.js';
  * @property {string} id
  * @property {string|null} projectId
  * @property {'niche'|'wall'} subject
- * @property {number[]} distancesMm
+ * @property {Array<number|null>} distancesMm
  * @property {number} minMm
  * @property {number} maxMm
  * @property {number} peakToPeakMm
@@ -157,10 +157,18 @@ export function reduceStations(places, read) {
  */
 export function synthesizeProjectAxes(session, project) {
   const read = (field) => projectStationAsBuilt(session, project, field);
-  const height =
-    reduceStations(HEIGHT_STATIONS, read) ??
-    reduceStations(LINING_HEIGHT_STATIONS, read) ??
-    reduceStations(STONE_UNDERSIDE_STATIONS, read);
+  const verticalCandidates = /** @type {NonNullable<StationReduction>[]} */ (
+    [
+      reduceStations(HEIGHT_STATIONS, read),
+      reduceStations(LINING_HEIGHT_STATIONS, read),
+      reduceStations(STONE_UNDERSIDE_STATIONS, read),
+    ].filter((ax) => ax != null && typeof ax.minMm === 'number' && Number.isFinite(ax.minMm))
+  );
+  /** @type {StationReduction} */
+  let height = null;
+  for (const ax of verticalCandidates) {
+    if (!height || ax.minMm < height.minMm) height = ax;
+  }
   return {
     width: reduceStations(WIDTH_STATIONS, read),
     height,
@@ -491,14 +499,25 @@ export function formatSoffitCornerLines(session) {
 export function flatnessFromDistances(distancesMm) {
   /** @type {number[]} */
   const values = [];
-  for (const n of distancesMm || []) {
-    if (typeof n === 'number' && Number.isFinite(n)) values.push(n);
+  /** @type {Array<number|null>} */
+  const slots = [];
+  const raw = Array.isArray(distancesMm) ? distancesMm.slice(0, 9) : [];
+  for (const n of raw) {
+    if (typeof n === 'number' && Number.isFinite(n)) {
+      values.push(n);
+      slots.push(n);
+    } else {
+      slots.push(null);
+    }
+  }
+  while (slots.length > 0 && slots[slots.length - 1] === null) {
+    slots.pop();
   }
   if (!values.length) return null;
   const minMm = Math.min(...values);
   const maxMm = Math.max(...values);
   return {
-    distancesMm: values,
+    distancesMm: slots,
     minMm,
     maxMm,
     peakToPeakMm: roundMm(maxMm - minMm),

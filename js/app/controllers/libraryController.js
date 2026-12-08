@@ -436,6 +436,13 @@ export function createLibraryController(store, deps) {
   }
 
   function deleteLibraryEntry(id) {
+    const curSess =
+      store.getState().session?.id === id
+        ? store.getState().session
+        : deps.storage.loadSessionById?.(id);
+    if (curSess) {
+      deps.storage.pushSessionSnapshot?.(curSess, { reason: 'before_delete_room' });
+    }
     const r = deps.storage.deleteSessionFromLibrary(id);
     if (!r.ok) return r;
     store.setState({ library: r.library });
@@ -1200,11 +1207,15 @@ export function createLibraryController(store, deps) {
           baseline = globalThis.structuredClone(ensured);
           store.setState({ session: ensured, library: saved.library });
         }
-        await deps.network.acceptSyncBase?.(
-          session.id,
-          saved.session || body.reconciledSession,
-          body.serverRevision
-        );
+        try {
+          await deps.network.acceptSyncBase?.(
+            session.id,
+            saved.session || body.reconciledSession,
+            body.serverRevision
+          );
+        } catch {
+          /* IndexedDB transient failure must not fail committed server PUT */
+        }
         rememberSyncedSession(session.id, saved.session || body.reconciledSession);
       } else {
         rememberSyncedSession(session.id, session);
@@ -1528,12 +1539,31 @@ export function createLibraryController(store, deps) {
           : deps.storage.loadSessionById(id);
       if (!session?.id) continue;
       const localEntry = (lib.entries || []).find((e) => e.id === session.id);
+      const pendingMediaDel = loadDeletedMedia(session.id, tokenStore);
+      if (id !== activeId && pendingMediaDel.length === 0) {
+        const netBase = await deps.network?.getSyncBase?.(session.id).catch(() => null);
+        if (
+          netBase &&
+          Number.isSafeInteger(netBase.serverRevision) &&
+          netBase.serverRevision > 0 &&
+          !(await hasDivergentLocalEdits(session))
+        ) {
+          const baseTitle = netBase.session?.roomName || netBase.session?.basicDescription || '';
+          const baseProjId = netBase.session?.workId || '';
+          const metaUnchanged =
+            (!localEntry?.title || localEntry.title === baseTitle) &&
+            (localEntry?.projectId || '') === baseProjId;
+          if (metaUnchanged) {
+            continue;
+          }
+        }
+      }
       const envelope = buildSessionFile(session, {
         includePhoto,
         keepPhotoMeta: !includePhoto,
       });
       envelope.mediaSyncMode = 'merge';
-      envelope.deletedMedia = loadDeletedMedia(session.id, tokenStore);
+      envelope.deletedMedia = pendingMediaDel;
       envelope.libraryMeta = {
         title: localEntry?.title,
         projectId: localEntry?.projectId || '',
@@ -1607,11 +1637,15 @@ export function createLibraryController(store, deps) {
             baseline = globalThis.structuredClone(ensured);
             store.setState({ session: ensured, library: saved.library });
           }
-          await deps.network.acceptSyncBase?.(
-            session.id,
-            saved.session || body.reconciledSession,
-            body.serverRevision
-          );
+          try {
+            await deps.network.acceptSyncBase?.(
+              session.id,
+              saved.session || body.reconciledSession,
+              body.serverRevision
+            );
+          } catch {
+            /* IndexedDB transient failure must not fail committed server PUT */
+          }
           rememberSyncedSession(session.id, saved.session || body.reconciledSession);
         } else {
           rememberSyncedSession(session.id, session);
@@ -2006,9 +2040,21 @@ export function createLibraryController(store, deps) {
 
     if (transfer.transferredAssetIds?.length && deps.storage.copySessionAssets) {
       try {
-        await deps.storage.copySessionAssets(sourceSession, targetSession.id);
-      } catch {
-        /* best effort copy; metadata remains valid */
+        await deps.storage.copySessionAssets(
+          {
+            id: sourceSession.id,
+            measurementPhotoAssets: transfer.transferredAssets || {},
+          },
+          targetSession.id
+        );
+      } catch (cause) {
+        return {
+          ok: false,
+          error:
+            cause instanceof Error
+              ? cause.message
+              : 'Falha ao transferir as fotos do projeto para o cômodo de destino.',
+        };
       }
     }
 

@@ -359,11 +359,50 @@ function writeScratch(report, mode) {
   }
 }
 
+/**
+ * Resume informativamente as camadas `js/domain`, `js/ui` e `js/app` em um
+ * relatório `--scope=all` do c8 (linhas de diretório tipo ` js/ui | 42.1 | ...`).
+ * @param {string} report
+ * @returns {Record<string, { statements: number, branches: number, functions: number, lines: number }>}
+ */
+export function summarizeLayerCoverage(report) {
+  /** @type {Record<string, { statements: number, branches: number, functions: number, lines: number }>} */
+  const out = {};
+  const dirRe =
+    /^\s*(js\/(?:domain|ui|app)(?:\/[\w.-]+)?)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|/gm;
+  let m;
+  while ((m = dirRe.exec(report))) {
+    out[m[1]] = {
+      statements: Number(m[2]),
+      branches: Number(m[3]),
+      functions: Number(m[4]),
+      lines: Number(m[5]),
+    };
+  }
+  return out;
+}
+
+function countJsFilesRecursive(dir) {
+  if (!existsSync(dir)) return 0;
+  let count = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) count += countJsFilesRecursive(full);
+    else if (entry.name.endsWith('.js')) count += 1;
+  }
+  return count;
+}
+
 function main() {
   const domainDir = join(root, 'js', 'domain');
+  const uiDir = join(root, 'js', 'ui');
+  const appDir = join(root, 'js', 'app');
   const testDir = join(root, 'test');
   console.log(
     `[coverage-gate] domain modules: ${readdirSync(domainDir).filter((f) => f.endsWith('.js')).length}`
+  );
+  console.log(
+    `[coverage-gate] ui/app modules (informational; E2E via Playwright, V8 via --scope=all): ui=${countJsFilesRecursive(uiDir)} app=${countJsFilesRecursive(appDir)}`
   );
   console.log(`[coverage-gate] test files: ${collectTestFiles(testDir).length}`);
 
@@ -397,7 +436,18 @@ function main() {
     thresholds,
     ...(testFiles?.length ? { testFiles } : {}),
   });
-  if (result.report) console.log(result.report);
+  if (result.report) {
+    console.log(result.report);
+    const layers = summarizeLayerCoverage(result.report);
+    const layerKeys = Object.keys(layers);
+    if (layerKeys.length > 0) {
+      console.log(
+        `[coverage-gate] layer summary: ${layerKeys
+          .map((k) => `${k}(lines=${layers[k].lines}%,branches=${layers[k].branches}%)`)
+          .join(' | ')}`
+      );
+    }
+  }
 
   if (!result.ok) {
     console.error(`[coverage-gate] FAIL (${result.reason})`);

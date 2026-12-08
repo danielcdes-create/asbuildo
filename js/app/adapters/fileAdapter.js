@@ -58,10 +58,17 @@ export function createFileAdapter(deps = {}) {
           const body = JSON.parse(serializeLibraryBackup(sessions, opts)),
             media = getDefaultMeasurementMediaAdapter();
           body.measurementMediaAssets = [];
+          const missingIds = [];
           for (const session of sessions) {
-            const envelope = await buildMeasurementPhotoBackup(session, media);
+            const envelope = await buildMeasurementPhotoBackup(session, media, {
+              allowPartial: opts.allowPartial === true,
+            });
             body.measurementMediaAssets.push(...envelope.measurementMediaAssets);
+            if (Array.isArray(envelope.missingMeasurementAssetIds)) {
+              missingIds.push(...envelope.missingMeasurementAssetIds);
+            }
           }
+          if (missingIds.length) body.missingMeasurementAssetIds = missingIds;
           const blob = new Blob([JSON.stringify(body)], { type: 'application/json' });
           if (blob.size > MAX_SESSION_IMPORT_BYTES)
             throw new Error('Backup acima do limite de importação de 150 MiB.');
@@ -96,11 +103,13 @@ export function createFileAdapter(deps = {}) {
 
     /**
      * @param {import('../../domain/session.js').Session} session
-     * @param {{ includePhoto?: boolean }} [opts]
+     * @param {{ includePhoto?: boolean, allowPartial?: boolean }} [opts]
      */
     downloadSessionFile(session, opts = {}) {
       if (opts.includePhoto && Object.keys(session.measurementPhotoAssets || {}).length)
-        return buildMeasurementPhotoBackup(session, getDefaultMeasurementMediaAdapter())
+        return buildMeasurementPhotoBackup(session, getDefaultMeasurementMediaAdapter(), {
+          allowPartial: opts.allowPartial === true,
+        })
           .then((body) =>
             downloadMeasurementBlob(
               new Blob([JSON.stringify(body)], { type: 'application/json' }),

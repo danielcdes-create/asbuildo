@@ -146,7 +146,16 @@ export function countFilledMeasures(measures) {
     if (!m) return false;
     // “medir depois” não conta como preenchido
     if (m.measureLater || m.status === 'later') return false;
-    return m.asBuiltMm != null || m.notApplicable || m.status === 'absent';
+    const hasPointFn =
+      typeof (/** @type {any} */ (m).pointFunction) === 'string' &&
+      /** @type {any} */ (m).pointFunction.trim().length > 0;
+    return (
+      m.asBuiltMm != null ||
+      m.notApplicable ||
+      m.status === 'absent' ||
+      m.status === 'unmeasured' ||
+      hasPointFn
+    );
   }).length;
 }
 
@@ -634,12 +643,30 @@ export function leanMirrorSession(session) {
           })
         )
       : session.measureConflicts;
+  const leanProjects = Array.isArray(session.surveyProjects)
+    ? session.surveyProjects.map((p) => {
+        if (!p || typeof p !== 'object' || !p.docRevisionState) return p;
+        return {
+          ...p,
+          docRevisionState: {
+            ...p.docRevisionState,
+            frozenSnapshot: null,
+            previousFrozenRevision: null,
+            documentRevisions: [],
+          },
+        };
+      })
+    : session.surveyProjects;
   return {
     ...session,
     widePhotoDataUrl: null,
     widePhotos: [],
     clarifiedPhotos: [],
+    frozenSnapshot: null,
+    previousFrozenRevision: null,
+    documentRevisions: [],
     measures: leanMeasures,
+    ...(Array.isArray(leanProjects) ? { surveyProjects: leanProjects } : {}),
     ...(leanConflicts !== undefined ? { measureConflicts: leanConflicts } : {}),
   };
 }

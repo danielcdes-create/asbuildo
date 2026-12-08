@@ -62,6 +62,10 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 
     await page.addInitScript((entries) => {
+      localStorage.setItem(
+        'asbuildo_ai_photo_consent_v1',
+        JSON.stringify({ granted: true, version: 1, grantedAt: '2026-12-08T00:00:00.000Z' })
+      );
       for (const [k, v] of entries) {
         localStorage.setItem(k, v);
       }

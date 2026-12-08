@@ -418,6 +418,11 @@ export function createNetworkAdapter(deps = {}) {
             ),
           opts.token
         );
+      const clientMutationId =
+        typeof body?.clientMutationId === 'string' && body.clientMutationId
+          ? body.clientMutationId
+          : 'cmut_' + globalThis.crypto.randomUUID().replaceAll('-', '');
+      body = { ...body, clientMutationId };
       let response = await send(body);
       /** @type {any} */
       let reconciledSession = null;
@@ -480,11 +485,45 @@ export function createNetworkAdapter(deps = {}) {
                 includePhoto: false,
                 keepPhotoMeta: true,
               }).session;
+          const reconciledMeta = (() => {
+            const curMeta =
+              body.libraryMeta && typeof body.libraryMeta === 'object' ? body.libraryMeta : {};
+            const baseSess = accepted?.session || null;
+            const remEntry =
+              received.entry && typeof received.entry === 'object' ? received.entry : {};
+            const remSess = received.session || {};
+            const baseWorkId = String(baseSess?.workId || '');
+            const localWorkId = String(curMeta.projectId ?? fullLocalSession.workId ?? '');
+            const remoteWorkId = String(remEntry.projectId ?? remSess.workId ?? '');
+            const finalWorkId =
+              localWorkId === baseWorkId && remoteWorkId !== baseWorkId
+                ? remoteWorkId
+                : localWorkId;
+            const finalWorkName =
+              finalWorkId === remoteWorkId && remoteWorkId !== localWorkId
+                ? String(remEntry.projectName ?? remSess.workName ?? '')
+                : String(curMeta.projectName ?? reconciledSession.workName ?? '');
+            const baseTitle = String(baseSess?.roomName || baseSess?.basicDescription || '');
+            const localTitle = String(curMeta.title || '');
+            const remoteTitle = String(remEntry.title || remSess.roomName || '');
+            const finalTitle =
+              (!localTitle || localTitle === baseTitle) && remoteTitle
+                ? remoteTitle
+                : localTitle || reconciledSession.roomName;
+            return {
+              ...curMeta,
+              ...(finalTitle ? { title: finalTitle } : {}),
+              projectId: finalWorkId,
+              projectName: finalWorkName,
+            };
+          })();
           body = {
             ...body,
+            libraryMeta: reconciledMeta,
             session: wireSession,
             expectedServerRevision: received.serverRevision,
             mediaSyncMode: body.mediaSyncMode || 'merge',
+            clientMutationId: 'cmut_' + globalThis.crypto.randomUUID().replaceAll('-', ''),
           };
           response = await send(body);
         }

@@ -155,6 +155,16 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'exe-info.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'asbuildo-windows-x64.manifest.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
 
+    $checksumLines = New-Object System.Collections.Generic.List[string]
+    foreach ($artifactName in @('asbuildo-arm64.apk', 'asbuildo-windows-x64.exe', 'apk-info.json', 'exe-info.json', 'asbuildo-arm64.manifest.json', 'asbuildo-windows-x64.manifest.json', 'asbuildo-vps-latest.tar.gz')) {
+        $artifactPath = Join-Path $artifactsDir $artifactName
+        if (Test-Path -LiteralPath $artifactPath -PathType Leaf) {
+            $digest = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $checksumLines.Add("$digest  $artifactName")
+        }
+    }
+    [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'checksums.txt'), (($checksumLines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+
     Write-Host "[asbuildo-win] EXE nativo assinado pronto: $finalExe ($exeSize bytes, SHA-256: $exeSha256, Signer: $certSha256)" -ForegroundColor Green
 } finally {
     if ($null -ne $otaCert) { $otaCert.Dispose() }

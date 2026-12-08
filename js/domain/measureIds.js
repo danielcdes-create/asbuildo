@@ -202,6 +202,19 @@ export function migrateMeasureIdsDetailed(measures) {
       notes,
       attachments,
     };
+    if (!(
+      typeof (/** @type {any} */ (winner).designMm) === 'number' &&
+      Number.isFinite(/** @type {any} */ (winner).designMm)
+    )) {
+      const donor = entriesInPriority.find(
+        (e) =>
+          typeof (/** @type {any} */ (e)?.designMm) === 'number' &&
+          Number.isFinite(/** @type {any} */ (e).designMm)
+      );
+      if (donor) {
+        /** @type {any} */ (winner).designMm = /** @type {any} */ (donor).designMm;
+      }
+    }
     migrated[canonicalId] = winner;
     if (
       candidates.length > 1 ||

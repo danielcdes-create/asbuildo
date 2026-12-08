@@ -333,6 +333,7 @@ export function invalidateStoredProjectDocState(ds, reason = 'shared_survey_stat
     Boolean(ds.fabricationApproval) ||
     (ds.technicalReviewStatus && ds.technicalReviewStatus !== 'not_done');
   if (!isFrozenOrReviewed) return ds;
+  const now = new Date().toISOString();
   if (!ds.frozenRevisionId) {
     return {
       ...ds,
@@ -340,12 +341,14 @@ export function invalidateStoredProjectDocState(ds, reason = 'shared_survey_stat
       technicalReviewStatus: 'not_done',
       fabricationApproval: null,
       evaluationRevisionId: null,
+      lastInvalidation: { reason, at: now },
     };
   }
   const prev = {
     id: ds.frozenRevisionId,
     surveyRevision: Number(ds.surveyRevision) || 1,
     issuedAt: ds.frozenIssuedAt || ds.fabricationApproval?.approvedAt || null,
+    reopenedAt: now,
     reason,
     fabricationApproval: ds.fabricationApproval || null,
     snapshot: ds.frozenSnapshot || null,
@@ -362,6 +365,7 @@ export function invalidateStoredProjectDocState(ds, reason = 'shared_survey_stat
     technicalReviewStatus: 'not_done',
     fabricationApproval: null,
     evaluationRevisionId: null,
+    lastInvalidation: { reason, at: now },
   };
 }
 
@@ -461,6 +465,7 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum', opt
   }
 
   let next = session;
+  const now = new Date().toISOString();
   if (!session?.frozenRevisionId) {
     if (
       (session?.technicalReviewStatus && session.technicalReviewStatus !== 'not_done') ||
@@ -473,13 +478,17 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum', opt
         documentStatus: 'draft',
         fabricationApproval: null,
         evaluationRevisionId: null,
+        lastInvalidation: { reason: kind, at: now },
       });
     }
   } else {
     const prev = {
       id: session.frozenRevisionId,
       surveyRevision: session.surveyRevision,
-      issuedAt: session.frozenIssuedAt || null,
+      issuedAt: session.frozenIssuedAt || session.fabricationApproval?.approvedAt || null,
+      reopenedAt: now,
+      reason: kind,
+      fabricationApproval: session.fabricationApproval || null,
       snapshot: session.frozenSnapshot || null,
     };
     next = syncActiveProjectDocState({
@@ -497,7 +506,7 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum', opt
       technicalReviewStatus: 'not_done',
       fabricationApproval: null,
       evaluationRevisionId: null,
-      lastInvalidation: { reason: kind, at: new Date().toISOString() },
+      lastInvalidation: { reason: kind, at: now },
     });
   }
 
@@ -709,6 +718,8 @@ export function computeFabricationContentSignature(session, projectOverride = nu
         plannedDepthMm: projRec.plannedDepthMm ?? null,
         panelStandoffMm: projRec.panelStandoffMm ?? null,
         coatingThicknessMm: projRec.coatingThicknessMm ?? null,
+        installationVerified: Boolean(projRec.installationVerified),
+        notes: typeof projRec.notes === 'string' ? projRec.notes.trim() : '',
         intervention: projRec.intervention ?? null,
       }
     : null;

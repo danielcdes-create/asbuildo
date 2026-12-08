@@ -783,20 +783,20 @@ export function sinkAssemblyMeasureRole(id) {
     geometricRole:
       field.role === 'position'
         ? 'position'
-        : [
-              'width',
-              'height',
-              'depth',
-              'thickness',
-              'arm_horizontal',
-              'arm_vertical',
-              'section_width',
-              'section_thickness',
-            ].includes(field.key)
-          ? found.type.kind === 'access'
-            ? 'clearance'
-            : 'obstacle_extent'
-          : 'other',
+        : /(?:^|_)(?:underside|inner|cutout)(?:_|$)/.test(field.key) || found.type.kind === 'access'
+          ? 'clearance'
+          : [
+                'width',
+                'height',
+                'depth',
+                'thickness',
+                'arm_horizontal',
+                'arm_vertical',
+                'section_width',
+                'section_thickness',
+              ].includes(field.key)
+            ? 'obstacle_extent'
+            : 'other',
     label: field.label,
     axis: field.axis,
     fromNPA: field.fromNPA,

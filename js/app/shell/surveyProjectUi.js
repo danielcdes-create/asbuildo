@@ -37,19 +37,28 @@ export function createSurveyProjectUi(api) {
   const tr = (text) => surveyProjectText(text, getSession().settings?.locale);
   let contextSetupExpandedForId = null;
 
+  function hasRecordedPointEvidence(rec) {
+    if (!rec || typeof rec !== 'object') return false;
+    if (rec.measureLater || rec.status === 'later') return false;
+    return Boolean(
+      rec.asBuiltMm != null ||
+      rec.notApplicable === true ||
+      rec.status === 'absent' ||
+      rec.status === 'unmeasured' ||
+      (typeof rec.pointFunction === 'string' && rec.pointFunction.trim().length > 0) ||
+      [rec.reading1, rec.reading2, rec.reading3].some(
+        (v) => typeof v === 'number' && Number.isFinite(v)
+      )
+    );
+  }
+
   function formatPointMetrics(session, project) {
     const focused = projectSteps(session, project);
     const activeSteps = focused || stepsForSession({ ...session, activeProjectId: 'whole' });
     const plannedCount = activeSteps.length;
-    const collectedCount = activeSteps.filter((st) => {
-      const rec = session.measures?.[st.id];
-      return Boolean(
-        rec &&
-        (rec.asBuiltMm != null ||
-          rec.status === 'na' ||
-          (Array.isArray(rec.readingsMm) && rec.readingsMm.length > 0))
-      );
-    }).length;
+    const collectedCount = activeSteps.filter((st) =>
+      hasRecordedPointEvidence(session.measures?.[st.id])
+    ).length;
     const pendingCount = Math.max(0, plannedCount - collectedCount);
     return `${plannedCount} ${tr('pontos previstos')} · ${collectedCount} ${tr('pontos coletados')} · ${pendingCount} ${tr('pendentes')}`;
   }
@@ -167,6 +176,7 @@ export function createSurveyProjectUi(api) {
 
     renderScopeContextSummary(session, p, hasProject, projects, live);
 
+    delete host.dataset.goalTouched;
     host.innerHTML = renderSurveyProjectPanelHtml({
       session,
       project: p,
@@ -243,6 +253,7 @@ export function createSurveyProjectUi(api) {
     host.querySelectorAll('.breeze-goal-card[data-goal-kind]').forEach((card) => {
       card.addEventListener('click', () => {
         if (/** @type {HTMLButtonElement} */ (card).disabled) return;
+        host.dataset.goalTouched = '1';
         const nextKind = card.getAttribute('data-goal-kind') || '';
         const sel = /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'));
         if (sel && nextKind) {
@@ -252,6 +263,7 @@ export function createSurveyProjectUi(api) {
       });
     });
     $('survey-project-kind')?.addEventListener('change', () => {
+      host.dataset.goalTouched = '1';
       const name = /** @type {HTMLInputElement|null} */ ($('survey-project-new-name'));
       const kind = /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'))?.value || '';
       createProjectDraft.kind = kind;
@@ -306,11 +318,34 @@ export function createSurveyProjectUi(api) {
         try {
           const session = getSession();
           const id = btn.getAttribute('data-project-id');
-          const change =
-            projectLifecycleStatus(session, id) === 'completed'
-              ? reopenSurveyProject
-              : completeSurveyProject;
-          if (commit(change(session, id))) api.renderIntake();
+          const wasCompleted = projectLifecycleStatus(session, id) === 'completed';
+          const change = wasCompleted ? reopenSurveyProject : completeSurveyProject;
+          const next = change(session, id);
+          if (commit(next)) {
+            api.renderIntake();
+            if (!wasCompleted && $('survey-project-message')) {
+              const scoped = id === next.activeProjectId ? next : selectSurveyProject(next, id);
+              const openMandatory = (projectSteps(scoped) || []).filter((st) => {
+                if (st.kind && st.kind !== 'measure') return false;
+                if (st.required === false || st.dispensed) return false;
+                const e = scoped.measures?.[st.id];
+                return !(
+                  e &&
+                  ((e.status === 'ok' && !e.needsRecollect) ||
+                    e.notApplicable ||
+                    e.status === 'absent')
+                );
+              }).length;
+              $('survey-project-message').textContent =
+                openMandatory > 0
+                  ? tr(
+                      `Coleta marcada como concluída com ${openMandatory} item(ns) obrigatório(s) em aberto. Atenção: conclusão de campo não equivale à aprovação técnica para fabricação.`
+                    )
+                  : tr(
+                      'Coleta de campo marcada como concluída. Para liberar corte/produção, conclua a revisão técnica na aba Revisar.'
+                    );
+            }
+          }
         } catch (error) {
           $('survey-project-message').textContent = tr(
             error instanceof Error ? error.message : String(error)
@@ -371,15 +406,9 @@ export function createSurveyProjectUi(api) {
       const afterIds = new Set(afterSteps.map((s) => s.id));
       const addedSteps = afterSteps.filter((s) => !beforeSteps.some((b) => b.id === s.id));
       const removedSteps = beforeSteps.filter((s) => !afterIds.has(s.id));
-      const measuredRemoved = removedSteps.filter((s) => {
-        const rec = originSession.measures?.[s.id];
-        return Boolean(
-          rec &&
-          (rec.asBuiltMm != null ||
-            rec.status === 'na' ||
-            (Array.isArray(rec.readingsMm) && rec.readingsMm.length > 0))
-        );
-      });
+      const measuredRemoved = removedSteps.filter((s) =>
+        hasRecordedPointEvidence(originSession.measures?.[s.id])
+      );
 
       if (measuredRemoved.length > 0) {
         const sample = measuredRemoved

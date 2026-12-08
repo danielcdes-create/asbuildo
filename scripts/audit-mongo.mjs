@@ -193,11 +193,24 @@ export async function auditMongo(db) {
     rows[name] =
       name === 'mediaChunks'
         ? await collection.find({}, { projection: { payload: 0 } }).toArray()
-        : await collection.find({}).toArray();
+        : name === 'media'
+          ? await collection.find({}, { projection: { dataUrl: 0 } }).toArray()
+          : await collection.find({}).toArray();
   }
+  const mediaCol = db.collection('media');
   const mediaChunksCol = db.collection('mediaChunks');
   const fetchAssetChunks = async (sessionId, assetId) =>
     mediaChunksCol.find({ sessionId, assetId }).toArray();
+  const fetchInlineDataUrl = async (row) => {
+    if (!isRecord(row) || row.storage === 'chunks-v1') return '';
+    if (row.dataUrl !== undefined) return row.dataUrl;
+    const docs = await mediaCol
+      .find({ _id: row._id }, { projection: { _id: 1, dataUrl: 1 } })
+      .limit(1)
+      .toArray();
+    const hit = docs.find((d) => isRecord(d) && d._id === row._id);
+    return hit?.dataUrl;
+  };
   const sessions = new Map(rows.sessions.filter(isRecord).map((row) => [row._id, row]));
   const media = new Map(rows.media.filter(isRecord).map((row) => [row._id, row]));
   const referenced = new Set();
@@ -221,7 +234,7 @@ export async function auditMongo(db) {
           const dataUrl =
             row.storage === 'chunks-v1'
               ? joinMeasurementMedia(row, await fetchAssetChunks(row.sessionId, row.assetId))
-              : row.dataUrl;
+              : await fetchInlineDataUrl(row);
           bytesHash = createHash('sha256')
             .update(
               Buffer.from(
@@ -274,7 +287,15 @@ export async function auditMongo(db) {
         expected: split.sessionDoc.measureCount,
         actual: session.measureCount,
       });
-    const ownMedia = [...media.values()].filter((row) => row.sessionId === session._id);
+    const rawOwnMedia = [...media.values()].filter((row) => row.sessionId === session._id);
+    const ownMedia = await Promise.all(
+      rawOwnMedia.map(async (row) =>
+        row.storage === 'chunks-v1' || row.dataUrl !== undefined
+          ? row
+          : { ...row, dataUrl: await fetchInlineDataUrl(row) }
+      )
+    );
+    const ownMediaById = new Map(ownMedia.map((row) => [row._id, row]));
     let joined = null;
     try {
       joined = joinSessionFromMongo(session, ownMedia);
@@ -291,7 +312,7 @@ export async function auditMongo(db) {
     for (const descriptor of mediaDescriptors(split.sessionDoc.body)) {
       const alternatives = mediaReferenceIds(session._id, descriptor);
       const hit = alternatives
-        .map((id) => media.get(id))
+        .map((id) => ownMediaById.get(id) || media.get(id))
         .find(
           (row) =>
             row?.sessionId === session._id &&
@@ -335,20 +356,23 @@ export async function auditMongo(db) {
       } catch {
         report.findings.push({ kind: 'invalid_media_bytes', id: row._id });
       }
-    } else if (!isSafeImageDataUrl(row.dataUrl))
-      report.findings.push({ kind: 'invalid_media_bytes', id: row._id });
-    else {
-      const bytes = Buffer.from(
-        row.dataUrl.slice(row.dataUrl.indexOf(',') + 1),
-        'base64'
-      ).byteLength;
-      if (bytes !== row.byteLength)
-        report.findings.push({
-          kind: 'media_size_mismatch',
-          id: row._id,
-          expected: bytes,
-          actual: row.byteLength,
-        });
+    } else {
+      const inlineDataUrl = await fetchInlineDataUrl(row);
+      if (!isSafeImageDataUrl(inlineDataUrl))
+        report.findings.push({ kind: 'invalid_media_bytes', id: row._id });
+      else {
+        const bytes = Buffer.from(
+          inlineDataUrl.slice(inlineDataUrl.indexOf(',') + 1),
+          'base64'
+        ).byteLength;
+        if (bytes !== row.byteLength)
+          report.findings.push({
+            kind: 'media_size_mismatch',
+            id: row._id,
+            expected: bytes,
+            actual: row.byteLength,
+          });
+      }
     }
   }
   for (const chunk of (rows.mediaChunks || []).filter(isRecord)) {
@@ -366,19 +390,25 @@ export async function auditMongo(db) {
   const projects = new Map(rows.projects.filter(isRecord).map((row) => [row._id, row]));
   for (const project of projects.values()) {
     const expected = [...sessions.values()].filter((session) => session.projectId === project._id);
+    const expectedCapped = Math.min(expected.length, 2000);
     const actual = Array.isArray(project.rooms) ? project.rooms.filter(isRecord) : [];
     if (!Array.isArray(project.rooms) || actual.length !== project.rooms.length)
       report.findings.push({ kind: 'malformed_project_rooms', id: project._id });
-    if (project.roomCount !== expected.length)
+    if (
+      project.roomCount !== expectedCapped ||
+      (project.totalRoomCount !== undefined && project.totalRoomCount !== expected.length)
+    )
       report.findings.push({
         kind: 'project_count_mismatch',
         id: project._id,
-        expected: expected.length,
-        actual: project.roomCount,
+        expected: project.roomCount !== expectedCapped ? expectedCapped : expected.length,
+        actual: project.roomCount !== expectedCapped ? project.roomCount : project.totalRoomCount,
       });
     if (
       actual.length !== new Set(actual.map((row) => row.sessionId)).size ||
-      expected.some((row) => !actual.some((room) => room.sessionId === row._id)) ||
+      (expected.length <= 2000 &&
+        expected.some((row) => !actual.some((room) => room.sessionId === row._id))) ||
+      (expected.length > 2000 && actual.length !== 2000) ||
       actual.some((row) => !expected.some((room) => room._id === row.sessionId))
     )
       report.findings.push({ kind: 'project_membership_mismatch', id: project._id });

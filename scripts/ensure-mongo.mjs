@@ -206,6 +206,7 @@ export const VALIDATORS = {
         hasPhoto: { bsonType: 'bool' },
         guideViewMode: { enum: ['wizard', 'list', 'pro'] },
         locationKind: { enum: ['room', 'work'] },
+        archived: { bsonType: 'bool' },
         surveyProjectCount: { ...nonnegativeInteger },
         surveyProjects: surveyProjectSchema,
         surveyType: { enum: ['preliminary', 'check', 'final', '', null] },
