@@ -23,3 +23,12 @@ O Asbuildo consome `heic-to` exclusivamente como módulo JavaScript ESM dinâmic
 
 1. **No servidor web / PWA / código-fonte:** substitua `assets/vendor/heic-to.js` pela sua build compatível de `heic-to` (mantendo as exportações ESM `isHeic` e `heicTo`) e regenere o manifesto do Service Worker com `npm run pwa:build`.
 2. **Em pacotes Tauri (`.exe` Windows / `.apk` Android):** os ativos de frontend em `dist-tauri/assets/vendor/heic-to.js` são empacotados sem ofuscação de interface; para reempacotar com uma versão modificada de `heic-to.js`, substitua `assets/vendor/heic-to.js` e execute `node scripts/stage-tauri-dist.mjs` seguido do build Tauri correspondente (`cargo tauri build` / `cargo tauri android build`).
+
+---
+
+## 2. Fonte Tipográfica `Figtree` — SIL Open Font License 1.1 (`OFL-1.1`)
+
+- **Componente:** `Figtree` Variable Font (`wght 400..800`, `assets/fonts/figtree-latin.woff2` e `assets/fonts/figtree-latin-ext.woff2`), projetada por Erik Kennedy.
+- **Finalidade:** Tipografia de interface e numerais tabulares offline-first do sistema visual *Asbuildo — Breeze* (`css/styles.css`).
+- **Licença:** SIL Open Font License 1.1 (`OFL-1.1`, sem Nome de Fonte Reservado restritivo à distribuição web/app).
+- **Texto integral da licença:** `assets/fonts/Figtree.LICENSE` (repositório upstream: https://github.com/erikdkennedy/figtree / https://github.com/google/fonts/tree/main/ofl/figtree).

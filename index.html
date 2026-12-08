@@ -31,7 +31,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.2.7</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.3.0</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -64,7 +64,12 @@
           data-i18n-attr="aria-label"
           aria-label="Alternar tema (Escuro, Claro ou Sistema)"
         >
-          ☾
+          <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              fill="currentColor"
+              d="M12.1 3a9 9 0 1 0 8.9 10.4 7.2 7.2 0 0 1-8.9-8.9c0-.5.04-1 .1-1.5Z"
+            />
+          </svg>
         </button>
         <button
           type="button"
@@ -74,7 +79,12 @@
           data-i18n-attr="aria-label"
           aria-label="Abrir ajustes"
         >
-          ⚙
+          <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              fill="currentColor"
+              d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.04 7.04 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"
+            />
+          </svg>
         </button>
         <button
           type="button"
@@ -84,7 +94,12 @@
           data-i18n-attr="aria-label"
           aria-label="Ajuda"
         >
-          ?
+          <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              fill="currentColor"
+              d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 16h-2v-2h2v2Zm2.07-7.75-.9.92C13.45 11.9 13 12.5 13 14h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41a2 2 0 0 0-4 0H8a4 4 0 0 1 8 0c0 .88-.36 1.68-.93 2.25Z"
+            />
+          </svg>
         </button>
       </div>
       <div
@@ -690,12 +705,23 @@
           <button
             type="button"
             id="btn-photo-camera"
-            class="scope-camera-btn"
-            data-i18n="scope.photo.camera"
+            class="scope-camera-btn btn-with-icon"
           >
-            Tirar foto
+            <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                fill="currentColor"
+                d="M9.4 4h5.2l1.4 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l1.4-2ZM12 17a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0-2a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z"
+              />
+            </svg>
+            <span data-i18n="scope.photo.camera">Tirar foto</span>
           </button>
-          <button type="button" class="secondary" id="btn-photo-gallery">
+          <button type="button" class="secondary btn-with-icon" id="btn-photo-gallery">
+            <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                fill="currentColor"
+                d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Zm2 11 3.5-4.5 2.5 3 3.5-4.5L18 16H6Z"
+              />
+            </svg>
             <span data-system-text="Escolher da galeria">Escolher da galeria</span>
           </button>
           <span id="wide-photo-count" class="wide-photo-count" aria-live="polite">0 / 5</span>
@@ -1559,7 +1585,9 @@
             <details class="laser-remote-capabilities">
               <summary>Medir com a D9 Pro pelo app</summary>
               <div class="label-with-info">
-                <label for="laser-reference">Referência conferida no visor da trena</label>
+                <label for="laser-reference" id="laser-ref-label"
+                  >Referência conferida no visor da trena</label
+                >
                 <button
                   type="button"
                   class="info-tip-btn"
@@ -1580,12 +1608,46 @@
                   aquisição. O app não oferece desligamento físico do laser.
                 </p>
               </div>
-              <select id="laser-reference">
+              <div
+                id="laser-ref-pills"
+                class="laser-ref-pills"
+                role="group"
+                aria-labelledby="laser-ref-label"
+              >
+                <button
+                  type="button"
+                  class="secondary laser-ref-pill"
+                  data-laser-ref="rear"
+                  aria-pressed="false"
+                >
+                  <span data-system-text="Traseira">Traseira</span>
+                </button>
+                <button
+                  type="button"
+                  class="secondary laser-ref-pill"
+                  data-laser-ref="front"
+                  aria-pressed="false"
+                >
+                  <span data-system-text="Dianteira">Dianteira</span>
+                </button>
+                <button
+                  type="button"
+                  class="secondary laser-ref-pill"
+                  data-laser-ref="tripod"
+                  aria-pressed="false"
+                >
+                  <span data-system-text="Tripé">Tripé</span>
+                </button>
+              </div>
+              <select id="laser-reference" class="sr-only" tabindex="-1">
                 <option value="unknown">Selecione a referência</option>
                 <option value="rear">Traseira</option>
                 <option value="front">Dianteira</option>
                 <option value="tripod">Tripé</option>
               </select>
+              <div class="laser-cycle-track" aria-hidden="true">
+                <span class="laser-cycle-fill"></span>
+              </div>
               <p id="laser-remote-status" class="help-rule" role="status">
                 Conecte a trena pelo botão 📡 Trena.
               </p>
@@ -3134,9 +3196,16 @@
                     placeholder="Nome do cliente/responsável"
                   />
                 </fieldset>
-                <button type="button" id="btn-download-report-pdf" style="margin-top: 0.75rem">
-                  Baixar relatório ilustrado (PDF)
-                </button>
+                <div class="report-pdf-actions" style="margin-top: 0.75rem">
+                  <button type="button" class="secondary" id="btn-preview-report-pdf">
+                    <span data-system-text="Visualizar relatório (A4)"
+                      >Visualizar relatório (A4)</span
+                    >
+                  </button>
+                  <button type="button" id="btn-download-report-pdf">
+                    Baixar relatório ilustrado (PDF)
+                  </button>
+                </div>
                 <div
                   id="report-pdf-msg"
                   class="alert hidden"
@@ -3287,7 +3356,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.2.7</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.3.0</p>
 
         <section
           id="settings-native-ota"
@@ -3485,7 +3554,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.2.7</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.3.0</p>
         </section>
 
         <h3 data-i18n="settings.measurement" style="margin-top: 1.25rem">Padrões de medição</h3>
@@ -4303,6 +4372,7 @@
               >Antes de começar, 4 preferências rápidas</span
             >
           </h3>
+          <span class="breeze-pill-badge" aria-hidden="true">30s</span>
           <button
             type="button"
             class="info-tip-btn"
@@ -4319,29 +4389,35 @@
           Isso ajusta como você digita e vê os números. Pode mudar depois em ⚙ Ajustes a qualquer
           momento.
         </div>
-        <label for="onboarding-unit">Unidade de trabalho (exibição e entrada)</label>
-        <select id="onboarding-unit">
-          <option value="mm" selected>Milímetros (mm) — preferencial precisão / CAD</option>
-          <option value="cm">Centímetros (cm) — campo residencial</option>
-          <option value="m">Metros (m) — vãos grandes</option>
-        </select>
+        <div class="onboarding-pref-grid">
+          <div class="onboarding-pref-card onboarding-pref-card--wide">
+            <label for="onboarding-unit">Unidade de trabalho (exibição e entrada)</label>
+            <select id="onboarding-unit">
+              <option value="mm" selected>Milímetros (mm) — preferencial precisão / CAD</option>
+              <option value="cm">Centímetros (cm) — campo residencial</option>
+              <option value="m">Metros (m) — vãos grandes</option>
+            </select>
+          </div>
 
-        <label for="onboarding-tolerance" style="margin-top: 0.75rem"
-          ><span data-i18n="settings.toleranceLabel"
-            >Diferença máxima entre as 3 leituras (mm)</span
-          ></label
-        >
-        <input id="onboarding-tolerance" type="number" min="0" step="0.5" value="5" />
+          <div class="onboarding-pref-card">
+            <label for="onboarding-tolerance"
+              ><span data-i18n="settings.toleranceLabel"
+                >Diferença máxima entre as 3 leituras (mm)</span
+              ></label
+            >
+            <input id="onboarding-tolerance" type="number" min="0" step="0.5" value="5" />
+          </div>
 
-        <label for="onboarding-material-thickness" style="margin-top: 0.75rem"
-          >Espessura de chapa (lista de corte, mm)</label
-        >
-        <input id="onboarding-material-thickness" type="number" min="0" step="0.1" value="18" />
+          <div class="onboarding-pref-card">
+            <label for="onboarding-material-thickness">Espessura de chapa (lista de corte, mm)</label>
+            <input id="onboarding-material-thickness" type="number" min="0" step="0.1" value="18" />
+          </div>
 
-        <label for="onboarding-edge-band" style="margin-top: 0.75rem"
-          >Espessura da fita de borda (mm)</label
-        >
-        <input id="onboarding-edge-band" type="number" min="0" step="0.1" value="0.4" />
+          <div class="onboarding-pref-card onboarding-pref-card--wide">
+            <label for="onboarding-edge-band">Espessura da fita de borda (mm)</label>
+            <input id="onboarding-edge-band" type="number" min="0" step="0.1" value="0.4" />
+          </div>
+        </div>
 
         <div class="app-dialog-actions">
           <!-- Saída obrigatória: sem ela o diálogo prendia o usuário (único
@@ -4352,7 +4428,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.2.7</footer>
+    <footer class="app-footer">Asbuildo v2.3.0</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

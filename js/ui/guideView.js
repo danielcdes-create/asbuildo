@@ -1166,15 +1166,26 @@ export function renderLiveMeasurePreview($, opts) {
     sampleMode,
     allowNegative: opts.allowNegative,
   });
-  // limpa destaque de outlier
-  ['r1', 'r2', 'r3'].forEach((id) => {
-    $(id)?.classList.remove('reading-suspect');
+  // limpa destaque de outlier e marca próximo slot vazio alvo do laser/voz
+  const rawVals = [opts.r1, opts.r2, opts.r3];
+  const nextEmptyIdx = rawVals.findIndex((v) => !String(v ?? '').trim());
+  ['r1', 'r2', 'r3'].forEach((id, idx) => {
+    const el = $(id);
+    if (!el) return;
+    el.classList?.remove?.('reading-suspect');
+    if (idx === nextEmptyIdx) el.setAttribute?.('data-next-slot', 'true');
+    else el.removeAttribute?.('data-next-slot');
   });
   if (prev.filledCount < 2) {
     wrap.classList.add('hidden');
+    if (wrap.dataset) delete wrap.dataset.previewState;
     return;
   }
   wrap.classList.remove('hidden');
+  if (wrap.dataset) {
+    wrap.dataset.previewState =
+      prev.needsRecollect || prev.withinTolerance === false ? 'warn' : 'ok';
+  }
   const tol = prev.toleranceMm;
   if (prev.spreadMm != null) {
     const ok = prev.withinTolerance === true;

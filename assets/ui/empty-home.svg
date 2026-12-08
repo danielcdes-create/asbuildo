@@ -1,39 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 160" fill="none" role="img" aria-hidden="true">
   <defs>
     <linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#243044"/>
+      <stop offset="0%" stop-color="#222e40"/>
       <stop offset="100%" stop-color="#1a2332"/>
     </linearGradient>
     <linearGradient id="g-accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#3d9cf0"/>
-      <stop offset="100%" stop-color="#2a6fad"/>
+      <stop offset="0%" stop-color="#6ab1f3"/>
+      <stop offset="100%" stop-color="#1f6feb"/>
     </linearGradient>
   </defs>
-  <!-- floor grid (as-built vibe) -->
   <rect width="280" height="160" rx="16" fill="url(#g-sky)"/>
-  <g stroke="#2d3a4f" stroke-width="1" opacity="0.7">
-    <path d="M20 120 H260"/>
-    <path d="M40 120 V148"/>
-    <path d="M80 120 V148"/>
-    <path d="M120 120 V148"/>
-    <path d="M160 120 V148"/>
-    <path d="M200 120 V148"/>
-    <path d="M240 120 V148"/>
+  <g stroke="#2d3b52" stroke-width="1" opacity="0.8">
+    <path d="M20 122 H260"/>
+    <path d="M40 122 V148"/>
+    <path d="M80 122 V148"/>
+    <path d="M120 122 V148"/>
+    <path d="M160 122 V148"/>
+    <path d="M200 122 V148"/>
+    <path d="M240 122 V148"/>
     <path d="M20 136 H260" stroke-dasharray="3 4"/>
   </g>
-  <!-- house mass -->
-  <path d="M70 108 L140 48 L210 108 Z" fill="#1a2332" stroke="#3d9cf0" stroke-width="2"/>
-  <rect x="88" y="78" width="104" height="42" rx="3" fill="#243044" stroke="#3d9cf0" stroke-width="1.5"/>
-  <!-- rooms as nested plan -->
-  <rect x="98" y="86" width="36" height="26" rx="2" fill="#1a2332" stroke="#8b9cb3" stroke-width="1"/>
-  <rect x="140" y="86" width="42" height="26" rx="2" fill="#1a2332" stroke="#8b9cb3" stroke-width="1"/>
-  <path d="M134 86 V112" stroke="#3d9cf0" stroke-width="1.5"/>
-  <!-- door gap -->
-  <path d="M118 112 V100" stroke="#3ecf8e" stroke-width="2"/>
-  <!-- laser / measure tick -->
-  <circle cx="210" cy="70" r="4" fill="url(#g-accent)"/>
-  <path d="M210 70 L240 55" stroke="#3d9cf0" stroke-width="1.5" stroke-linecap="round"/>
-  <path d="M236 52 L244 54 L238 60" fill="#3d9cf0"/>
-  <!-- soft accent glow -->
-  <circle cx="140" cy="95" r="48" fill="#3d9cf0" opacity="0.06"/>
+  <rect x="74" y="42" width="132" height="74" rx="10" fill="#1a2332" stroke="#1f6feb" stroke-width="1.8"/>
+  <rect x="86" y="54" width="48" height="50" rx="4" fill="#222e40" stroke="#6ab1f3" stroke-width="1.2"/>
+  <rect x="142" y="54" width="52" height="50" rx="4" fill="#222e40" stroke="#4bcfb6" stroke-width="1.2"/>
+  <path d="M104 104 V92" stroke="#3ecf8e" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="140" cy="79" r="12" fill="#132b4d" stroke="#1f6feb" stroke-width="1.6"/>
+  <path d="M135.5 79 H144.5 M140 74.5 V83.5" stroke="#f5f6f8" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="218" cy="64" r="4" fill="url(#g-accent)"/>
+  <path d="M218 64 L244 50" stroke="#1f6feb" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3 3"/>
+  <circle cx="140" cy="84" r="54" fill="#1f6feb" opacity="0.06"/>
 </svg>

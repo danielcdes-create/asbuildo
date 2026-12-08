@@ -127,11 +127,24 @@ export function focusedProWallHtml(ctx) {
   };
   const groupHasPendency = (fields) => fields.some((step) => pendencyClass(step));
   const datumChipHtml = `<button type="button" class="pro-chip-edit${datumState.datumRegistered ? '' : ' measure-recommended'}" data-collection-tier="recommended" data-focused-wall-measure="setup_datum"><span>${escapeHtml(copy('Referência geométrica (datum de origem)', 'Geometric reference (spatial datum)'))}</span><strong>${escapeHtml(datumState.datumRegistered ? 'OK' : copy('Recomendável', 'Recommended'))}</strong></button>`;
+  const groupTierBadgeHtml = (fields) => {
+    const hasReq = fields.some((step) => step.required && !step.dispensed);
+    if (hasReq) {
+      return `<span class="breeze-tier-pill" data-tier="required">${escapeHtml(copy('Obrigatória', 'Required'))}</span> `;
+    }
+    const allBonus =
+      fields.length > 0 &&
+      fields.every((step) => step.collectionTier === 'bonus' || step.collectionTier === 'optional');
+    if (allBonus) {
+      return `<span class="breeze-tier-pill" data-tier="bonus">${escapeHtml(copy('Bônus', 'Bonus'))}</span> `;
+    }
+    return `<span class="breeze-tier-pill" data-tier="recommended">${escapeHtml(copy('Recomendável', 'Recommended'))}</span> `;
+  };
   const renderStandardGroup = (label, matches, open, extraHtml = '') => {
     const fields = steps.filter((step) => matches(field(step)));
     if (!fields.length) return '';
     const pendClass = groupHasPendency(fields) ? ' has-pendency' : '';
-    return `<details class="free-guide-section context-help${pendClass}" data-focused-wall-group="${escapeHtml(label)}"${open ? ' open' : ''}><summary>${escapeHtml(label)} <span class="free-guide-section-count">(${escapeHtml(groupCounterText(fields))})</span></summary><div class="pro-measure-fields">${fields.map(rowHtml).join('')}${extraHtml}</div></details>`;
+    return `<details class="free-guide-section context-help${pendClass}" data-focused-wall-group="${escapeHtml(label)}"${open ? ' open' : ''}><summary>${groupTierBadgeHtml(fields)}${escapeHtml(label)} <span class="free-guide-section-count">(${escapeHtml(groupCounterText(fields))})</span></summary><div class="pro-measure-fields">${fields.map(rowHtml).join('')}${extraHtml}</div></details>`;
   };
   const elecFields = steps.filter((step) => /^electrical_/.test(field(step)));
   const elecLabel = copy(
@@ -143,7 +156,7 @@ export function focusedProWallHtml(ctx) {
     : copy('0 pontos', '0 points');
   const elecPendClass = groupHasPendency(elecFields) ? ' has-pendency' : '';
   const elecControls = `<div class="preset-chip-grid"><button type="button" class="secondary preset-chip-btn" data-focused-wall-count="electrical" data-focused-wall-delta="1">${elecCount === 0 ? copy('+ Ponto elétrico', '+ Electrical point') : copy('+ Mais 1 ponto elétrico', '+ Add electrical point')}</button>${elecCount > 0 ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="electrical" data-focused-wall-delta="-1">${copy('− Remover último', '− Remove last')} (${elecCount})</button>` : ''}</div>`;
-  const elecGroupHtml = `<details class="free-guide-section context-help${elecPendClass}" data-focused-wall-group="electrical"><summary>${escapeHtml(elecLabel)} <span class="free-guide-section-count">(${escapeHtml(elecCounter)})</span></summary>${elecControls}${elecFields.length ? `<div class="pro-measure-fields">${elecFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Se houver tomada, antena/TV, rede ou passa-cabos nesta parede, adicione 1 ou mais pontos para coletar X (esquerda → centro) e Y (chão → centro).', 'If there are outlets, TV/coax, data or cable pass-throughs on this wall, add 1 or more points to record X (left → center) and Y (floor → center).')}</p>`}</details>`;
+  const elecGroupHtml = `<details class="free-guide-section context-help${elecPendClass}" data-focused-wall-group="electrical"><summary>${groupTierBadgeHtml(elecFields)}${escapeHtml(elecLabel)} <span class="free-guide-section-count">(${escapeHtml(elecCounter)})</span></summary>${elecControls}${elecFields.length ? `<div class="pro-measure-fields">${elecFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Se houver tomada, antena/TV, rede ou passa-cabos nesta parede, adicione 1 ou mais pontos para coletar X (esquerda → centro) e Y (chão → centro).', 'If there are outlets, TV/coax, data or cable pass-throughs on this wall, add 1 or more points to record X (left → center) and Y (floor → center).')}</p>`}</details>`;
 
   const obsFields = steps.filter((step) => /^(opening|obstacle)_/.test(field(step)));
   const obsLabel = copy('Portas, janelas e obstáculos', 'Doors, windows and obstacles');
@@ -152,7 +165,7 @@ export function focusedProWallHtml(ctx) {
     : copy('0 cadastrados', '0 added');
   const obsPendClass = groupHasPendency(obsFields) ? ' has-pendency' : '';
   const obsControls = `<div class="preset-chip-grid"><button type="button" class="secondary preset-chip-btn" data-focused-wall-count="obstacle" data-focused-wall-delta="1">${copy('+ Obstáculo', '+ Obstacle')}</button>${project.obstacleCount > 0 ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="obstacle" data-focused-wall-delta="-1">${copy('− Obstáculo', '− Obstacle')} (${project.obstacleCount})</button>` : ''}<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="opening" data-focused-wall-delta="1">${copy('+ Porta / janela', '+ Door / window')}</button>${project.openingCount > 0 ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="opening" data-focused-wall-delta="-1">${copy('− Porta / janela', '− Door / window')} (${project.openingCount})</button>` : ''}</div>`;
-  const obsGroupHtml = `<details class="free-guide-section context-help${obsPendClass}" data-focused-wall-group="obstacles"><summary>${escapeHtml(obsLabel)} <span class="free-guide-section-count">(${escapeHtml(obsCounter)})</span></summary>${obsControls}${obsFields.length ? `<div class="pro-measure-fields">${obsFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Use + Obstáculo para split/AC, pilar, viga, caixa de passagem, tubulação ou arandela (coleta X, Y, largura, altura da peça e avanço Z).', 'Use + Obstacle for AC units, columns, beams, junction boxes, pipes or sconces (records X, Y, width, height and projection Z).')}</p>`}</details>`;
+  const obsGroupHtml = `<details class="free-guide-section context-help${obsPendClass}" data-focused-wall-group="obstacles"><summary>${groupTierBadgeHtml(obsFields)}${escapeHtml(obsLabel)} <span class="free-guide-section-count">(${escapeHtml(obsCounter)})</span></summary>${obsControls}${obsFields.length ? `<div class="pro-measure-fields">${obsFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Use + Obstáculo para split/AC, pilar, viga, caixa de passagem, tubulação ou arandela (coleta X, Y, largura, altura da peça e avanço Z).', 'Use + Obstacle for AC units, columns, beams, junction boxes, pipes or sconces (records X, Y, width, height and projection Z).')}</p>`}</details>`;
 
   const groups = [
     renderStandardGroup(

@@ -1494,6 +1494,20 @@ export function createGuideHandlers(api) {
           refreshRemoteLaserUi();
         });
     }
+    const pillsHost = $('laser-ref-pills');
+    if (pillsHost && !watchedRemoteInputs.has(pillsHost)) {
+      watchedRemoteInputs.add(pillsHost);
+      pillsHost.querySelectorAll?.('[data-laser-ref]')?.forEach((pill) => {
+        pill.addEventListener?.('click', () => {
+          const val = pill.getAttribute('data-laser-ref') || 'unknown';
+          const sel = /** @type {HTMLSelectElement|null} */ ($('laser-reference'));
+          if (sel) {
+            sel.value = sel.value === val ? 'unknown' : val;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        });
+      });
+    }
   }
   if (typeof document !== 'undefined')
     document.addEventListener('visibilitychange', () => {
@@ -1513,6 +1527,19 @@ export function createGuideHandlers(api) {
     const verified = laser?.getCapabilities?.().triggerSingleMeasure === 'verified';
     const busy = remoteAcquisition.isBusy();
     const connected = laser?.isConnected?.();
+    const curRef = /** @type {HTMLSelectElement|null} */ ($('laser-reference'))?.value || 'unknown';
+    $('laser-ref-pills')
+      ?.querySelectorAll?.('[data-laser-ref]')
+      ?.forEach((pill) => {
+        const active = pill.getAttribute('data-laser-ref') === curRef;
+        pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+        pill.classList.toggle('is-active', active);
+      });
+    const remotePanel = button.closest?.('.laser-remote-capabilities');
+    if (remotePanel && 'dataset' in remotePanel) {
+      /** @type {HTMLElement} */ (remotePanel).dataset.busy = busy ? 'true' : 'false';
+      /** @type {HTMLElement} */ (remotePanel).dataset.connected = connected ? 'true' : 'false';
+    }
     const reason = !connected
       ? 'Conecte a trena pelo botão 📡 Trena.'
       : device.requiresReconnect

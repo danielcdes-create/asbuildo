@@ -694,7 +694,14 @@ export function renderReviewStage(ctx) {
         })();
       if (directWallMatch) wallKeys.add(directWallMatch);
 
+      const setCellMeta = (cell, col, key) => {
+        if (cell?.dataset) {
+          cell.dataset.col = col;
+          cell.dataset.label = t(key, s.locale);
+        }
+      };
       const td0 = document.createElement('td');
+      setCellMeta(td0, 'point', 'table.review.pointLabel');
       const faceTag = e?.face === 'int' ? ' [Int]' : e?.face === 'ext' ? ' [Ext]' : '';
       if (
         typeof ctx.openGuideAtStepId === 'function' &&
@@ -713,6 +720,7 @@ export function renderReviewStage(ctx) {
         td0.textContent = title + faceTag;
       }
       const tdDesign = document.createElement('td');
+      setCellMeta(tdDesign, 'design', 'table.review.design');
       if (ctx.saveDesignMeasure && !notApplicable && rm.geometricRole !== 'qualitative') {
         const input = document.createElement('input');
         input.type = 'text';
@@ -745,19 +753,26 @@ export function renderReviewStage(ctx) {
         tdDesign.textContent = design;
       }
       const td1 = document.createElement('td');
+      setCellMeta(td1, 'asBuilt', 'table.review.asBuilt');
       td1.textContent = asBuilt;
       const tdDelta = document.createElement('td');
+      setCellMeta(tdDelta, 'delta', 'table.review.delta');
       tdDelta.textContent = deltaTxt;
       if (delta.exceedsTolerance) {
         tdDelta.style.color = 'var(--warn, #b45309)';
         tdDelta.style.fontWeight = '600';
+        if (tdDelta.dataset) tdDelta.dataset.deltaState = 'warn';
+      } else if (delta.designMm != null && tdDelta.dataset) {
+        tdDelta.dataset.deltaState = 'ok';
       }
       const tdReadings = document.createElement('td');
+      setCellMeta(tdReadings, 'readings', 'table.review.readings');
       tdReadings.textContent =
         e && e.reading1 != null && e.reading2 != null && e.reading3 != null
           ? `${fmt(e.reading1)} · ${fmt(e.reading2)} · ${fmt(e.reading3)}`
           : '—';
       const tdSpread = document.createElement('td');
+      setCellMeta(tdSpread, 'spread', 'table.review.spread');
       tdSpread.textContent =
         e?.spreadMm != null
           ? `${fmt(e.spreadMm)}${e.spreadAccepted ? uiText(' (aceito)', ' (accepted)', s.locale) : ''}`
@@ -767,6 +782,7 @@ export function renderReviewStage(ctx) {
         tdSpread.style.fontWeight = '600';
       }
       const td2 = document.createElement('td');
+      setCellMeta(td2, 'safe', 'table.review.safe');
       td2.textContent = safe;
       if (e?.asBuiltMm != null && rm.explanation && typeof td2.appendChild === 'function') {
         const expDetails = document.createElement('details');
@@ -776,10 +792,13 @@ export function renderReviewStage(ctx) {
         td2.appendChild(expDetails);
       }
       const td3 = document.createElement('td');
+      setCellMeta(td3, 'stats', 'table.review.stats');
       td3.textContent = stats;
       const tdInstrument = document.createElement('td');
+      setCellMeta(tdInstrument, 'instrument', 'table.review.instrument');
       tdInstrument.textContent = instrumentLabel(e?.instrument, s.locale) || '—';
       const td4 = document.createElement('td');
+      setCellMeta(td4, 'status', 'table.review.status');
       td4.textContent = status;
       if (td4.dataset) td4.dataset.statusKind = statusKind;
       if (tr.dataset) {

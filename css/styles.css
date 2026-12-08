@@ -1,3 +1,26 @@
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('../assets/fonts/figtree-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('../assets/fonts/figtree-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   color-scheme: dark;
   --pro-scroll-offset: 0px;
@@ -5,19 +28,23 @@
   --panel: var(--surface);
   --drawing-dark: #e8eef6;
   --drawing-sun: #17212b;
+  /* Asbuildo — Breeze (Dark Mode) */
   --bg: #0f1419;
   --surface: #1a2332;
-  --surface2: #243044;
-  /* Alias de --surface para os color-mix() de fundo "tintado" (banner
-     multi-aba/PWA, cards de destaque) — estava referenciada em 5 lugares
-     mas nunca definida (achado médio #6 da auditoria 2026-07-25). */
+  --surface2: #222e40;
   --card: var(--surface);
-  --border: #2d3a4f;
-  --text: #e8eef6;
-  --muted: #8b9cb3;
+  --border: #2d3b52;
+  --border-w: 1px;
+  --text: #f5f6f8;
+  --muted: #a9abaf;
   --accent: #4aa3f5;
   --accent-fill: #1f6feb;
-  --accent-dim: #1b56b5;
+  --accent-dim: #1958bd;
+  --primary-soft: #132b4d;
+  --secondary: #6ab1f3;
+  --tertiary: #4bcfb6;
+  --inverse: #f5f6f8;
+  --on-inverse: #0f1419;
   --btn-primary-fg: #ffffff;
   --ok: #3ecf8e;
   --warn: #f0b429;
@@ -32,9 +59,17 @@
   --state-warn: var(--warn);
   --state-na: #8494ab;
   --state-danger: var(--danger);
+  --radius-sm: 8px;
   --radius: 12px;
-  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --field-bar-h: 4.25rem;
+  --radius-md: 14px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 9999px;
+  --touch: 48px;
+  --ease-state: 100ms ease-out;
+  --ease-surface: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --font: 'Figtree', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --field-bar-h: 4.35rem;
   --native-safe-top: 0px;
   --native-safe-bottom: 0px;
   --native-safe-left: 0px;
@@ -161,10 +196,23 @@ main#app-main > section.card:not(.hidden):not([hidden]) {
 }
 
 .app-topbar-brand {
-  font-size: 1.05rem;
+  font-size: 1.08rem;
+  letter-spacing: -0.015em;
   margin: 0;
   font-weight: 700;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.app-topbar-brand::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  flex-shrink: 0;
 }
 
 .app-topbar-brand-btn {
@@ -305,7 +353,15 @@ main#app-main > section.card:not(.hidden):not([hidden]) {
 }
 
 .app-topbar-save {
-  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 600;
   color: var(--ok);
   white-space: nowrap;
 }
@@ -325,12 +381,15 @@ main#app-main > section.card:not(.hidden):not([hidden]) {
   flex: 0 0 auto;
 }
 
-/* Abas Escopo/Medir/Revisar (§2 da UX spec) — navegação real, precisa
-   caber e ser tocável no topo mesmo em telas estreitas (uso em campo). */
+/* Abas Escopo/Medir/Revisar — Breeze Segmented Pill Tab Bar */
 .app-topbar-stages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.22rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
   width: 100%;
   order: 3;
 }
@@ -342,37 +401,78 @@ main#app-main > section.card:not(.hidden):not([hidden]) {
 .app-topbar-stages .badge {
   margin: 0;
   border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
   font: inherit;
-  min-height: 36px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color var(--ease-state),
+    color var(--ease-state);
 }
 
 .app-topbar-stages .badge:hover,
 .app-topbar-stages .badge:focus-visible {
-  background: var(--surface2);
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
 }
 
+.app-topbar-stages .badge[aria-selected='true'],
+.app-topbar-stages .badge.active {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+}
+
+.app-topbar-stages .badge[aria-selected='true']:hover,
 .app-topbar-stages .badge.active:hover {
   background: var(--accent-dim);
+  color: var(--btn-primary-fg);
 }
 
 @media (min-width: 520px) {
   .app-topbar-stages {
     width: auto;
+    min-width: 19.5rem;
     order: 0;
   }
 }
 
 .app-topbar-icon-btn {
   margin: 0;
-  padding: 0.4rem 0.55rem;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-pill);
   background: var(--surface2);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   color: var(--text);
   font-size: 1.05rem;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color var(--ease-state),
+    border-color var(--ease-state);
+}
+
+.app-topbar-icon-btn:hover,
+.app-topbar-icon-btn:focus-visible {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+
+.app-topbar-icon-btn[data-sun-mode='1'] {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
 }
 
 /* Cabeçalho compacto no celular, com ações de toque de pelo menos 44 px. */
@@ -1905,28 +2005,34 @@ body.expert-mode .step-didactic-extra {
    luz direta de obra. Redefine só os tokens de cor: o resto do CSS já lê
    essas variáveis em toda regra, então o tema muda inteiro sem editar
    nenhuma outra declaração. */
-/* Tema claro (Claro / Sistema em modo claro) e Modo sol (alto contraste + fonte maior).
+/* Tema claro (Breeze Light / Sistema em modo claro) e Modo Sol (Outdoor AAA Light).
    A aplicação usa tokens CSS em todas as regras, então o tema muda integralmente sem flash. */
 html[data-theme='light'] {
   background: #f8fafc;
   color-scheme: light;
   --bg: #f8fafc;
-  --surface: #f1f5f9;
-  --surface2: #e2e8f0;
+  --surface: #ffffff;
+  --surface2: #eef2f6;
   --card: #ffffff;
   --border: #cbd5e1;
-  --text: #0f172a;
+  --border-w: 1px;
+  --text: #0b1219;
   --muted: #475569;
-  --accent: #0052cc;
-  --accent-fill: #0047b3;
-  --accent-dim: #003d99;
+  --accent: #0b57d0;
+  --accent-fill: #0b57d0;
+  --accent-dim: #0842a0;
+  --primary-soft: #e0ecff;
+  --secondary: #0b57d0;
+  --tertiary: #0f766e;
+  --inverse: #0f1419;
+  --on-inverse: #f8fafc;
   --btn-primary-fg: #ffffff;
   --ok: #0a7a3d;
   --warn: #8a5200;
   --danger: #b30000;
   --status-pending-fg: #334155;
   --status-pending-bg: rgba(51, 65, 85, 0.12);
-  --status-optional-fg: #0052cc;
+  --status-optional-fg: #0b57d0;
   --state-neutral: var(--status-pending-fg);
   --state-active: var(--accent-fill);
   --state-ok: var(--ok);
@@ -1944,27 +2050,33 @@ html:has(body.sun-mode) {
 html.sun-mode,
 body.sun-mode {
   --bg: #ffffff;
-  --surface: #f4f6f9;
-  --surface2: #e6ebf2;
+  --surface: #f8fafc;
+  --surface2: #eef2f6;
   --card: #ffffff;
-  --border: #4a5568;
-  --text: #0a0a0a;
+  --border: #64748b;
+  --border-w: 2px;
+  --text: #0b1219;
   --muted: #334155;
-  --accent: #0052cc;
-  --accent-fill: #0047b3;
-  --accent-dim: #003d99;
+  --accent: #0b57d0;
+  --accent-fill: #0b57d0;
+  --accent-dim: #0842a0;
+  --primary-soft: #dbeafe;
+  --secondary: #0b57d0;
+  --tertiary: #0f766e;
+  --inverse: #0b1219;
+  --on-inverse: #ffffff;
   --btn-primary-fg: #ffffff;
   --ok: #0a7a3d;
-  --warn: #8a5200;
+  --warn: #7c4a00;
   --danger: #b30000;
-  --status-pending-fg: #334155;
-  --status-pending-bg: rgba(51, 65, 85, 0.12);
-  --status-optional-fg: #0052cc;
+  --status-pending-fg: #1e293b;
+  --status-pending-bg: rgba(30, 41, 59, 0.14);
+  --status-optional-fg: #0b57d0;
   --state-neutral: var(--status-pending-fg);
   --state-active: var(--accent-fill);
   --state-ok: var(--ok);
   --state-warn: var(--warn);
-  --state-na: #475569;
+  --state-na: #334155;
   --state-danger: var(--danger);
 }
 
@@ -8294,4 +8406,1117 @@ body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
     padding-bottom: calc(7.75rem + var(--safe-bottom));
   }
 }
+
+/* ==========================================================================
+   Asbuildo — Breeze Design System (v2.3.0)
+   Dark Mode · Breeze Light · Modo Sol (Outdoor AAA Light) · S23 Ultra Fullscreen
+   ========================================================================== */
+
+/* 1. Controles, Inputs, Cartões e Botões em Pílula */
+input:not([type]),
+input[type='text'],
+input[type='password'],
+input[type='search'],
+input[type='number'],
+input[type='tel'],
+input[type='email'],
+input[type='url'],
+select,
+textarea {
+  border-radius: var(--radius);
+  border: var(--border-w) solid var(--border);
+  background: var(--surface2);
+  transition:
+    border-color var(--ease-state),
+    box-shadow var(--ease-state),
+    background-color var(--ease-state);
+}
+
+input:not([type]):focus,
+input[type='text']:focus,
+input[type='password']:focus,
+input[type='search']:focus,
+input[type='number']:focus,
+input[type='tel']:focus,
+input[type='email']:focus,
+input[type='url']:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent-fill);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-fill) 28%, transparent);
+}
+
+select.sr-only,
+.survey-project-panel select.sr-only {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  max-width: 1px;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  overflow: hidden;
+}
+
+/* Pílulas Breeze nos botões de ação primários e secundários (preservando info-tip-btn circular) */
+button:not(.info-tip-btn):not(.breadcrumb-link):not(.library-card-nav):not(.pro-chip-edit):not(
+    .review-row-step-btn
+  ),
+.btn,
+.btn-like {
+  border-radius: var(--radius-pill);
+  transition:
+    background-color var(--ease-state),
+    border-color var(--ease-state),
+    opacity var(--ease-state);
+}
+
+button.secondary:not(.info-tip-btn) {
+  border-width: var(--border-w);
+}
+
+.card {
+  border-width: var(--border-w);
+  border-radius: var(--radius-lg);
+}
+
+.review-pendencies.card,
+.review-alerts.card {
+  border-left-width: 3px;
+}
+
+/* Em telas mobile Full Screen (ex.: Galaxy S23 Ultra), o container raiz de etapa
+   usa tela inteira limpa sem moldura externa redundante, elevando os cartões internos. */
+@media (max-width: 767px) {
+  body {
+    padding-left: calc(0.75rem + var(--safe-left));
+    padding-right: calc(0.75rem + var(--safe-right));
+  }
+
+  .app-topbar {
+    margin-left: calc(-0.75rem - var(--safe-left));
+    margin-right: calc(-0.75rem - var(--safe-right));
+    padding-left: calc(0.85rem + var(--safe-left));
+    padding-right: calc(0.85rem + var(--safe-right));
+  }
+
+  main#app-main > section.card:not(.hidden):not([hidden]) {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding-inline: 0;
+    padding-top: 0.35rem;
+    box-shadow: none;
+  }
+}
+
+/* 2. Modo Sol (Outdoor AAA Light) — bordas 2px e numerais reforçados sob luz direta */
+body.sun-mode .readings input {
+  background: var(--card);
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+body.sun-mode .app-topbar,
+body.sun-mode .field-action-bar,
+body.sun-mode .pro-action-bar,
+body.sun-mode .scope-sticky-footer {
+  border-width: 2px;
+  background: var(--card);
+}
+
+/* 3. Toast flutuante em Pílula Invertida (Breeze Undo Toast) */
+.app-toast {
+  border-radius: var(--radius-pill);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  border: var(--border-w) solid color-mix(in srgb, var(--on-inverse) 18%, transparent);
+  padding: 0.5rem 0.65rem 0.5rem 1rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.app-toast-msg {
+  color: var(--on-inverse);
+  font-weight: 500;
+}
+
+.app-toast-undo {
+  border-radius: var(--radius-pill);
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+  font-weight: 700;
+  padding: 0.38rem 0.9rem;
+}
+
+/* 4. Bottom Sheets Mobile (<= 639px) & Modais Elevados (>= 640px) */
+.app-dialog-panel,
+dialog.app-modal {
+  border-width: var(--border-w);
+  border-radius: var(--radius-xl);
+}
+
+@media (max-width: 639px) {
+  .app-dialog {
+    align-items: flex-end;
+    padding: calc(0.75rem + var(--safe-top)) 0 0 0;
+  }
+
+  .app-dialog-panel {
+    width: 100%;
+    max-width: 100%;
+    max-height: min(92dvh, 720px);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-bottom: none;
+    padding: 0.85rem calc(1.1rem + var(--safe-right)) calc(1.15rem + var(--safe-bottom))
+      calc(1.1rem + var(--safe-left));
+  }
+
+  .app-dialog-panel::before,
+  dialog.app-modal .app-modal-panel::before {
+    content: '';
+    display: block;
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: var(--radius-pill);
+    background: var(--border);
+    margin: 0 auto 0.65rem;
+    flex-shrink: 0;
+  }
+
+  dialog.app-modal {
+    margin: auto 0 0 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-bottom: none;
+  }
+
+  dialog.app-modal .app-modal-panel {
+    padding-top: 0.85rem;
+    padding-bottom: calc(1.15rem + var(--safe-bottom));
+  }
+}
+
+/* 5. Banners não-bloqueantes de campo (Offline, Sync, PWA, Onboarding) */
+.multi-tab-banner {
+  border-radius: var(--radius-lg);
+  border-width: var(--border-w);
+  padding: 0.6rem 0.85rem;
+}
+
+/* 6. Home (Obras e Cômodos), Onboarding 30s & 1 · Escopo (Breeze Cards & Pills) */
+.library-search-input,
+.library-status-select,
+.review-table-search-input,
+.review-table-wall-select {
+  border-radius: var(--radius-pill);
+  padding-inline: 1rem;
+}
+
+.library-project-group,
+.library-card,
+.library-survey-project {
+  border-width: var(--border-w);
+  border-radius: var(--radius-lg);
+}
+
+.library-card-menu-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 !important;
+  border-radius: var(--radius-pill);
+}
+
+.breeze-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary-soft);
+  color: var(--secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
+.onboarding-pref-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+
+.onboarding-pref-card {
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.onboarding-pref-card--wide {
+  grid-column: 1 / -1;
+}
+
+.onboarding-pref-card label {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.onboarding-pref-card input,
+.onboarding-pref-card select {
+  background: var(--surface);
+}
+
+/* 1 · Escopo — Escolhas rápidas em pílula, Toggle de Abrangência e Grade 6 Objetivos */
+#panel-intake .survey-project-panel {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.85rem 0.95rem;
+  margin: 0.55rem 0 0.7rem;
+}
+
+#panel-intake .scope-choice {
+  border-radius: var(--radius-pill);
+}
+
+#scope-level-extent .scope-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.22rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+}
+
+#scope-level-extent .scope-choice {
+  margin: 0;
+  min-height: 40px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+#scope-level-extent .scope-choice[aria-pressed='true'] {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+}
+
+.breeze-goal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.45rem 0 0.75rem;
+}
+
+@media (max-width: 359px) {
+  .breeze-goal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+button.breeze-goal-card {
+  margin: 0;
+  min-height: 54px;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-lg) !important;
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.55rem;
+  text-align: left;
+}
+
+button.breeze-goal-card:hover:not(:disabled),
+button.breeze-goal-card:focus-visible:not(:disabled) {
+  border-color: var(--accent-fill);
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface2));
+}
+
+button.breeze-goal-card.is-selected,
+button.breeze-goal-card[aria-pressed='true'] {
+  background: var(--primary-soft);
+  border-color: var(--accent-fill);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent-fill);
+}
+
+button.breeze-goal-card .breeze-goal-icon {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+button.breeze-goal-card.is-selected .breeze-goal-icon,
+button.breeze-goal-card[aria-pressed='true'] .breeze-goal-icon {
+  color: var(--secondary);
+}
+
+.breeze-goal-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+
+.breeze-goal-title {
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+
+.breeze-goal-sub {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.wide-photo-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#intake-adjust-later {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.35rem 0.85rem;
+}
+
+.scope-sticky-footer #btn-start::after {
+  content: ' →';
+  font-weight: 700;
+}
+
+/* 7. Aba 2 · Medir — 3 Leituras, Int|Ext Pílula, Spread Alto, BLE D9 Pro, N/A, Didática i, Percurso & Alvo Focado */
+#guide-progress .progress {
+  height: 0.52rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: none;
+  overflow: hidden;
+}
+
+#guide-progress #progress-bar {
+  border-radius: var(--radius-pill);
+  background: var(--ok);
+}
+
+#session-photos-strip-guide,
+#measure-form,
+#note-form,
+#step-attachments-wrap {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+#info-step-didactic {
+  background: var(--surface);
+  border: var(--border-w) solid var(--accent-fill);
+  border-radius: var(--radius-lg);
+  padding: 0.9rem 1rem;
+}
+
+/* Toggle segmentado em pílula para Face Int | Ext */
+.face-radios {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.22rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+}
+
+.face-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 42px;
+  padding: 0.35rem 0.6rem;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background-color var(--ease-state),
+    color var(--ease-state);
+}
+
+.face-opt input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.face-opt:has(input:checked) {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+}
+
+.face-opt:has(input:checked) :is(strong, small, span) {
+  color: var(--btn-primary-fg);
+}
+
+.face-opt:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 3 Leituras Numéricas Lado a Lado + Slot Alvo BLE + Outlier */
+.readings {
+  gap: 0.55rem;
+}
+
+.readings input {
+  min-height: var(--touch);
+  text-align: center;
+  font-size: 1.16rem;
+  font-weight: 700;
+  border-radius: var(--radius);
+  background: var(--surface2);
+}
+
+.readings input[data-next-slot='true']:not(.reading-suspect) {
+  border-color: var(--accent-fill);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-fill) 45%, transparent);
+}
+
+.readings input.reading-suspect {
+  border-width: 2px;
+  border-color: var(--warn);
+  color: var(--warn);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 24%, transparent);
+}
+
+/* Painel / Sheet BLE Mileseey D9 Pro (~9s) + Pílulas de Referência */
+.laser-remote-capabilities {
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.35rem 0.85rem;
+}
+
+.laser-remote-capabilities[open] {
+  padding-bottom: 0.85rem;
+}
+
+.laser-remote-capabilities[data-connected='true'] {
+  border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border));
+}
+
+.laser-ref-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.2rem;
+  margin: 0.35rem 0 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+}
+
+.laser-ref-pill {
+  margin: 0 !important;
+  min-height: 40px;
+  padding: 0.25rem 0.4rem !important;
+  border: none !important;
+  border-radius: var(--radius-pill);
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.laser-ref-pill[aria-pressed='true'],
+.laser-ref-pill.is-active {
+  background: var(--accent-fill) !important;
+  color: var(--btn-primary-fg) !important;
+}
+
+.laser-cycle-track {
+  display: none;
+  width: 100%;
+  height: 0.45rem;
+  margin: 0.4rem 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.laser-remote-capabilities[data-busy='true'] .laser-cycle-track {
+  display: block;
+}
+
+.laser-cycle-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent-fill);
+  transform-origin: left center;
+  animation: breeze-laser-cycle 9s linear forwards;
+}
+
+@keyframes breeze-laser-cycle {
+  from {
+    transform: scaleX(0.06);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Resumo Metrológico ao Vivo & Final Box (OK vs Spread Alto / Recoleta) */
+.live-measure-preview,
+.final-box {
+  border-radius: var(--radius-lg);
+  border-style: solid;
+  border-width: var(--border-w);
+  background: var(--surface2);
+  padding: 0.85rem 0.95rem;
+}
+
+.live-measure-preview[data-preview-state='ok'] {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+
+.live-measure-preview[data-preview-state='warn'],
+.final-box.recollect {
+  border-width: 2px;
+  border-color: var(--warn);
+}
+
+/* Exceção N/A / Não Medido */
+.unmeasured-form {
+  margin-top: 0.65rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface2);
+  border: var(--border-w) solid color-mix(in srgb, var(--danger) 50%, var(--border));
+}
+
+/* Badges de 3 Níveis em Projetos Focados (Obrigatória / Recomendável / Bônus) */
+.breeze-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  vertical-align: middle;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+
+.breeze-tier-pill[data-tier='required'] {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
+}
+
+.free-guide-section:not(.has-pendency) .breeze-tier-pill[data-tier='required'] {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 42%, var(--border));
+}
+
+.breeze-tier-pill[data-tier='recommended'] {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 42%, var(--border));
+}
+
+.breeze-tier-pill[data-tier='bonus'] {
+  color: var(--secondary);
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--accent-fill) 42%, var(--border));
+}
+
+/* Barra fixa inferior de coleta e de percurso (Zona do Polegar Breeze) */
+.field-action-bar,
+.pro-action-bar {
+  backdrop-filter: blur(10px);
+}
+
+.field-bar-prev,
+.field-bar-next {
+  width: 48px;
+  height: 48px;
+  min-height: 48px !important;
+  flex: 0 0 48px;
+  border-radius: var(--radius-pill) !important;
+  padding: 0;
+}
+
+.field-bar-primary {
+  min-height: 48px !important;
+  border-radius: var(--radius-pill) !important;
+}
+
+@media (max-width: 599px) {
+  .pro-action-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .pro-action-bar .pro-action-btn {
+    min-height: 44px;
+    font-size: 0.84rem;
+    padding: 0.4rem 0.65rem;
+  }
+
+  body:has(.pro-action-bar:not(.hidden):not([hidden])) #panel-guide:not(.hidden) {
+    padding-bottom: calc(8.25rem + var(--safe-bottom));
+  }
+}
+
+/* 8. Editores de Foto (Overlay Vetorial & Vincular Medida 3 Leituras) — Breeze + Safe-Area S23 Ultra */
+.photo-overlay-editor,
+.measurement-photo-editor {
+  background: var(--bg);
+  color: var(--text);
+  padding: calc(0.75rem + var(--safe-top)) calc(0.75rem + var(--safe-right))
+    calc(0.75rem + var(--safe-bottom)) calc(0.75rem + var(--safe-left));
+}
+
+.po-toolbar button,
+.measurement-photo-editor .measurement-photo-toolbar button {
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  color: var(--text);
+  border: var(--border-w) solid var(--border);
+  font-weight: 600;
+}
+
+.po-toolbar button[aria-pressed='true'],
+.measurement-photo-editor button[aria-pressed='true'] {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+  border-color: var(--accent-fill);
+  outline: none;
+}
+
+.po-stage,
+.measurement-photo-editor .measurement-photo-stage {
+  border-radius: var(--radius-lg);
+  border: var(--border-w) solid var(--border);
+  background: #080c12;
+  overflow: hidden;
+}
+
+.po-compare,
+.measurement-photo-chooser {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.75rem;
+}
+
+.po-status,
+.po-reference-note {
+  color: var(--secondary);
+}
+
+html[data-theme='light'] .po-status,
+html[data-theme='light'] .po-reference-note,
+body.sun-mode .po-status,
+body.sun-mode .po-reference-note {
+  color: var(--muted);
+}
+
+/* 9. Aba 3 · Revisar — KPIs Executivos, 4 Pílulas Sub-abas, Cards Comparativos Mobile & Preview PDF A4 */
+.review-kpi-strip {
+  gap: 0.5rem;
+}
+
+@media (min-width: 380px) {
+  .review-kpi-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.review-kpi-card {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.6rem 0.65rem;
+}
+
+.review-kpi-value {
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.08rem, 3.6vw, 1.32rem);
+}
+
+.review-group-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.2rem;
+  padding: 0.22rem;
+  margin: 0.55rem 0 0.9rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  overflow: hidden;
+}
+
+button.review-group-tab {
+  margin: 0 !important;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.35rem 0.25rem;
+  border: none !important;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: clamp(0.72rem, 2.7vw, 0.86rem);
+  font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.review-group-tab[aria-selected='true'] {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+}
+
+#floor-plan-panel,
+#pro-elevations-panel,
+#review-profile-elevations {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.85rem;
+}
+
+/* Tabela Híbrida de Medidas: Cards Comparativos Breeze (< 768px) vs Tabela Sticky 10 Colunas (>= 768px) */
+@media (max-width: 767px) {
+  .review-measures-table-wrap {
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: visible;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  #review-measures-table {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+    border: none;
+  }
+
+  #review-measures-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  #review-measures-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  #review-measures-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.45rem;
+    padding: 0.85rem;
+    border-radius: var(--radius-lg);
+    border: var(--border-w) solid var(--border);
+    background: var(--surface);
+  }
+
+  #review-measures-table tbody tr[hidden] {
+    display: none !important;
+  }
+
+  #review-measures-table tbody tr:has(.review-table-empty-cell) {
+    display: block;
+  }
+
+  #review-measures-table tbody td {
+    border: none;
+    padding: 0;
+    min-width: 0;
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  #review-measures-table tbody td.review-table-empty-cell {
+    display: block;
+    text-align: center;
+    padding: 0.6rem !important;
+  }
+
+  #review-measures-table
+    tbody
+    td[data-col]:not([data-col='point']):not([data-col='status'])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.14rem;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  #review-measures-table tbody td[data-col='point'] {
+    grid-column: 1 / 5;
+    align-self: center;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  #review-measures-table tbody td[data-col='status'] {
+    grid-column: 5 / 7;
+    justify-self: end;
+    align-self: center;
+    text-align: right;
+    font-size: 0.74rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: var(--radius-pill);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+  }
+
+  #review-measures-table tbody td[data-col='design'],
+  #review-measures-table tbody td[data-col='asBuilt'],
+  #review-measures-table tbody td[data-col='delta'] {
+    background: var(--surface2);
+    border-radius: var(--radius);
+    padding: 0.45rem 0.55rem;
+  }
+
+  #review-measures-table tbody td[data-col='design'] {
+    grid-column: 1 / 3;
+  }
+
+  #review-measures-table tbody td[data-col='design'] .review-design-input {
+    width: 100%;
+    inline-size: 100%;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0.3rem 0.45rem;
+    min-height: 40px;
+    background: var(--surface);
+  }
+
+  #review-measures-table tbody td[data-col='asBuilt'] {
+    grid-column: 3 / 5;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  #review-measures-table tbody td[data-col='delta'] {
+    grid-column: 5 / 7;
+    font-weight: 700;
+  }
+
+  #review-measures-table tbody td[data-col='delta'][data-delta-state='ok'] {
+    color: var(--ok);
+  }
+
+  #review-measures-table tbody td[data-col='readings'] {
+    grid-column: 1 / 3;
+    padding-top: 0.2rem;
+  }
+
+  #review-measures-table tbody td[data-col='spread'] {
+    grid-column: 3 / 5;
+    padding-top: 0.2rem;
+  }
+
+  #review-measures-table tbody td[data-col='safe'] {
+    grid-column: 5 / 7;
+    padding-top: 0.2rem;
+  }
+
+  #review-measures-table tbody td[data-col='stats'] {
+    grid-column: 1 / 4;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+
+  #review-measures-table tbody td[data-col='instrument'] {
+    grid-column: 4 / 7;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+}
+
+/* Ações e Modal de Preview do Relatório Ilustrado A4 */
+.report-pdf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.report-pdf-actions > button {
+  flex: 1 1 13rem;
+  margin: 0;
+}
+
+dialog.report-preview-modal .app-modal-panel {
+  width: min(96vw, 940px);
+  max-width: 940px;
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.1rem;
+}
+
+.report-preview-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.report-preview-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.report-preview-title-group h3 {
+  margin: 0;
+}
+
+.report-preview-rev-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary-soft);
+  color: var(--secondary);
+  border: 1px solid color-mix(in srgb, var(--accent-fill) 45%, var(--border));
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.report-preview-sheet-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.5rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+}
+
+.report-preview-frame {
+  display: block;
+  width: 100%;
+  height: min(65dvh, 660px);
+  border: 1px solid #cbd5e1;
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
+/* 10. Revisão IA & Painel ⚙ Ajustes de Campo — Cards Breeze + Seletor Segmentado de Tema */
+#ai-diff-panel {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.9rem 1rem;
+}
+
+#panel-settings
+  :is(
+    #settings-native-ota,
+    #sync-lan-panel,
+    #privacy-center,
+    #settings-field-ux,
+    #settings-data-backup,
+    #recovery-center
+  ) {
+  background: var(--surface);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+}
+
+#cfg-theme-mode.theme-mode-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.22rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: var(--border-w) solid var(--border);
+}
+
+#cfg-theme-mode .theme-mode-btn {
+  margin: 0 !important;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.35rem 0.45rem;
+  border: none !important;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+#cfg-theme-mode .theme-mode-btn[aria-checked='true'] {
+  background: var(--accent-fill) !important;
+  color: #ffffff !important;
+}
+
+
+
+
 

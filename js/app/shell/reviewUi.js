@@ -602,7 +602,22 @@ export function createReviewUi(api) {
    * cliente vazariam para o relatório de outro (achado da revisão adversarial
    * ao implementar esta função: nada limpava esse estado ao trocar de sessão).
    */
+  function closeReportPreviewDialog() {
+    if (typeof document === 'undefined') return;
+    const existing = /** @type {HTMLDialogElement|null} */ (
+      document.getElementById('report-preview-dialog')
+    );
+    if (!existing) return;
+    try {
+      if (existing.open && typeof existing.close === 'function') existing.close();
+    } catch {
+      /* ignore */
+    }
+    existing.remove();
+  }
+
   function resetIllustratedReportState() {
+    closeReportPreviewDialog();
     signaturePad?.clear();
     const photosEl = /** @type {HTMLInputElement|null} */ ($('report-include-photos'));
     if (photosEl) photosEl.checked = false;
@@ -786,6 +801,182 @@ export function createReviewUi(api) {
     });
   }
 
+  /**
+   * Monta o HTML completo do relatório ilustrado A4 a partir das opções atuais da tela.
+   * @param {() => boolean} isStillValid
+   * @returns {Promise<{ ok: true, html: string, session: import('../../domain/session.js').Session } | { ok: false, aborted?: boolean, error?: string }>}
+   */
+  async function assembleIllustratedReportFromForm(isStillValid) {
+    const session = api.syncEnsure();
+    const ms = measureStepsForSession(session);
+    const includePhoto =
+      /** @type {HTMLInputElement|null} */ ($('report-include-photos'))?.checked || false;
+    const includeFloorPlan =
+      /** @type {HTMLInputElement|null} */ ($('report-include-floorplan'))?.checked !== false;
+    const includeCutList =
+      /** @type {HTMLInputElement|null} */ ($('report-include-cutlist'))?.checked === true;
+    const includeInstallSheets =
+      /** @type {HTMLInputElement|null} */ ($('report-include-install'))?.checked === true;
+    const signerNameEl = /** @type {HTMLInputElement|null} */ ($('signature-signer-name'));
+    const signerName = (signerNameEl?.value || '').trim();
+    /** @type {{ dataUrl: string, signerName?: string } | null} */
+    let signature = null;
+    if (signaturePad && !signaturePad.isEmpty()) {
+      const dataUrl = signaturePad.toDataUrl();
+      if (dataUrl) signature = { dataUrl, signerName };
+    }
+    const measurementCompositions = [];
+    try {
+      if (includePhoto) {
+        const media = getDefaultMeasurementMediaAdapter();
+        for (const p of Object.values(session.measurementPhotos || {})) {
+          if (p.deleted) continue;
+          if (!isStillValid()) return { ok: false, aborted: true };
+          const blob = await composeMeasurementPhoto(session, p.id, media);
+          const compressed = await compressPhotoDataUrl(await blobToDataUrl(blob));
+          if (!compressed.ok) throw new Error('Falha ao compor foto cotada.');
+          measurementCompositions.push({
+            id: p.id,
+            dataUrl: compressed.dataUrl,
+            caption: p.caption || 'Cotas de campo; imagem sem escala.',
+          });
+        }
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (!isStillValid()) return { ok: false, aborted: true };
+    const html = buildIllustratedReportHtml(session, ms, {
+      measurementCompositions,
+      includePhoto,
+      includeFloorPlan,
+      includeCutList,
+      includeInstallSheets,
+      signature,
+    });
+    return { ok: true, html, session };
+  }
+
+  let reportPreviewBusy = false;
+  async function onPreviewIllustratedReport() {
+    if (reportPreviewBusy || typeof document === 'undefined' || !document.body) return;
+    reportPreviewBusy = true;
+    const previewBtn = /** @type {HTMLButtonElement|null} */ ($('btn-preview-report-pdf'));
+    if (previewBtn) {
+      previewBtn.disabled = true;
+      previewBtn.setAttribute('aria-busy', 'true');
+    }
+    try {
+      const startSession = getSession();
+      const originId = startSession.id;
+      const startWipe = store.getState().wipeEpoch || 0;
+      const isStillValid = () =>
+        getSession().id === originId && (store.getState().wipeEpoch || 0) === startWipe;
+      const msg = $('report-pdf-msg');
+      const built = await assembleIllustratedReportFromForm(isStillValid);
+      if (!built.ok) {
+        if (!built.aborted && built.error && msg && isStillValid()) {
+          msg.className = 'alert error';
+          msg.textContent = systemError(built.error, loc());
+          msg.classList.remove('hidden');
+        }
+        return;
+      }
+      closeReportPreviewDialog();
+      const rev = Number(built.session.surveyRevision) || 1;
+      const dialog = document.createElement('dialog');
+      dialog.id = 'report-preview-dialog';
+      dialog.className = 'app-modal report-preview-modal';
+      dialog.setAttribute('aria-labelledby', 'report-preview-title');
+
+      const panel = document.createElement('div');
+      panel.className = 'app-modal-panel';
+
+      const header = document.createElement('div');
+      header.className = 'report-preview-header';
+
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'report-preview-title-group';
+      const titleEl = document.createElement('h3');
+      titleEl.id = 'report-preview-title';
+      titleEl.textContent = uiText(
+        'Preview — Relatório Ilustrado (A4)',
+        'Preview — Illustrated Report (A4)',
+        loc()
+      );
+      const revPill = document.createElement('span');
+      revPill.className = 'report-preview-rev-pill';
+      revPill.textContent = uiText(`Revisão v${rev}`, `Revision v${rev}`, loc());
+      titleGroup.append(titleEl, revPill);
+
+      const closeTopBtn = document.createElement('button');
+      closeTopBtn.type = 'button';
+      closeTopBtn.className = 'secondary btn-compact';
+      closeTopBtn.id = 'btn-report-preview-close';
+      closeTopBtn.textContent = uiText('Fechar', 'Close', loc());
+      closeTopBtn.addEventListener('click', () => closeReportPreviewDialog());
+      header.append(titleGroup, closeTopBtn);
+
+      const sheetWrap = document.createElement('div');
+      sheetWrap.className = 'report-preview-sheet-wrap';
+      const frame = document.createElement('iframe');
+      frame.className = 'report-preview-frame';
+      frame.setAttribute('sandbox', '');
+      frame.setAttribute(
+        'aria-label',
+        uiText('Folha A4 do relatório ilustrado', 'Illustrated report A4 sheet', loc())
+      );
+      frame.srcdoc = built.html;
+      sheetWrap.append(frame);
+
+      const actions = document.createElement('div');
+      actions.className = 'app-modal-actions';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'secondary';
+      cancelBtn.textContent = uiText('Voltar à revisão', 'Back to review', loc());
+      cancelBtn.addEventListener('click', () => closeReportPreviewDialog());
+
+      const printCtaBtn = document.createElement('button');
+      printCtaBtn.type = 'button';
+      printCtaBtn.id = 'btn-report-preview-download';
+      printCtaBtn.textContent = uiText(
+        'Baixar / Imprimir PDF (A4)',
+        'Download / Print PDF (A4)',
+        loc()
+      );
+      printCtaBtn.addEventListener('click', () => {
+        closeReportPreviewDialog();
+        void onDownloadIllustratedReport();
+      });
+      actions.append(cancelBtn, printCtaBtn);
+
+      panel.append(header, sheetWrap, actions);
+      dialog.append(panel);
+      dialog.addEventListener('click', (ev) => {
+        if (ev.target === dialog) closeReportPreviewDialog();
+      });
+      dialog.addEventListener('close', () => {
+        dialog.remove();
+      });
+      document.body.append(dialog);
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    } finally {
+      reportPreviewBusy = false;
+      if (previewBtn) {
+        previewBtn.disabled = false;
+        previewBtn.removeAttribute('aria-busy');
+      }
+    }
+  }
+
   let reportDownloadBusy = false;
   async function onDownloadIllustratedReport() {
     if (reportDownloadBusy) return;
@@ -797,23 +988,6 @@ export function createReviewUi(api) {
     }
     try {
       const session = api.syncEnsure();
-      const ms = measureStepsForSession(session);
-      const includePhoto =
-        /** @type {HTMLInputElement|null} */ ($('report-include-photos'))?.checked || false;
-      const includeFloorPlan =
-        /** @type {HTMLInputElement|null} */ ($('report-include-floorplan'))?.checked !== false;
-      const includeCutList =
-        /** @type {HTMLInputElement|null} */ ($('report-include-cutlist'))?.checked === true;
-      const includeInstallSheets =
-        /** @type {HTMLInputElement|null} */ ($('report-include-install'))?.checked === true;
-      const signerNameEl = /** @type {HTMLInputElement|null} */ ($('signature-signer-name'));
-      const signerName = (signerNameEl?.value || '').trim();
-      /** @type {{ dataUrl: string, signerName?: string } | null} */
-      let signature = null;
-      if (signaturePad && !signaturePad.isEmpty()) {
-        const dataUrl = signaturePad.toDataUrl();
-        if (dataUrl) signature = { dataUrl, signerName };
-      }
       const msg = $('report-pdf-msg');
       const originId = session.id;
       const startWipe = store.getState().wipeEpoch || 0;
@@ -872,50 +1046,17 @@ export function createReviewUi(api) {
           msg.classList.remove('hidden');
         }
       };
-      const measurementCompositions = [];
-      try {
-        if (includePhoto) {
-          const media = getDefaultMeasurementMediaAdapter();
-          for (const p of Object.values(session.measurementPhotos || {})) {
-            if (p.deleted) continue;
-            if (!isStillValid()) {
-              closeWinSafely();
-              return;
-            }
-            const blob = await composeMeasurementPhoto(session, p.id, media);
-            const compressed = await compressPhotoDataUrl(await blobToDataUrl(blob));
-            if (!compressed.ok) throw new Error('Falha ao compor foto cotada.');
-            measurementCompositions.push({
-              id: p.id,
-              dataUrl: compressed.dataUrl,
-              caption: p.caption || 'Cotas de campo; imagem sem escala.',
-            });
-          }
-        }
-      } catch (error) {
+      const built = await assembleIllustratedReportFromForm(isStillValid);
+      if (!built.ok) {
         closeWinSafely();
-        if (msg && isStillValid()) {
+        if (!built.aborted && built.error && msg && isStillValid()) {
           msg.className = 'alert error';
-          msg.textContent = systemError(
-            error instanceof Error ? error.message : String(error),
-            loc()
-          );
+          msg.textContent = systemError(built.error, loc());
           msg.classList.remove('hidden');
         }
         return;
       }
-      if (!isStillValid()) {
-        closeWinSafely();
-        return;
-      }
-      const html = buildIllustratedReportHtml(session, ms, {
-        measurementCompositions,
-        includePhoto,
-        includeFloorPlan,
-        includeCutList,
-        includeInstallSheets,
-        signature,
-      });
+      const html = built.html;
       if (nativeRuntime) {
         const res = await tauriPresentIllustratedReport(
           `Asbuildo — ${session.roomName || session.id || 'Relatório'}`,
@@ -1647,6 +1788,7 @@ export function createReviewUi(api) {
     renderMissingChecklist,
     buildExportText,
     onSignatureClear,
+    onPreviewIllustratedReport,
     onDownloadIllustratedReport,
     resetIllustratedReportState,
     resetPlanningZoneDraft,

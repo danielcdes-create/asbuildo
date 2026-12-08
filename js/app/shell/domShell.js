@@ -16,6 +16,7 @@ import {
   renderStandardsChip,
 } from '../../ui/intakeView.js';
 import { wireInfoTips } from '../../ui/infoTips.js';
+import { BREEZE_ICONS } from '../../ui/icons.js';
 import { wireSessionNotices } from '../../ui/sessionNotices.js';
 import { createDialogController } from '../../ui/dialogController.js';
 import { closePhotoLightbox, wirePhotoLightbox } from '../../ui/lightboxController.js';
@@ -161,6 +162,7 @@ function escapeHtml(str) {
  * @property {() => Promise<any>} [onSyncPush]
  * @property {(mode: 'new'|'merge') => Promise<any>} [onSyncPull]
  * @property {() => void} onSignatureClear
+ * @property {() => Promise<void> | void} [onPreviewIllustratedReport]
  * @property {() => void} onDownloadIllustratedReport
  * @property {() => void} resetIllustratedReportState
  * @property {() => void} resetPlanningZoneDraft
@@ -819,10 +821,19 @@ export function createDomShell(ctx) {
             ? 'Dark'
             : 'Escuro';
     const glyph = sunOn ? '☀' : mode === 'system' ? '◐' : mode === 'light' ? '☀' : '☾';
+    const iconSvg = sunOn
+      ? BREEZE_ICONS.themeSun
+      : mode === 'system'
+        ? BREEZE_ICONS.themeSystem
+        : mode === 'light'
+          ? BREEZE_ICONS.themeLight
+          : BREEZE_ICONS.themeDark;
     const toggleBtn = $('btn-theme-toggle');
     if (toggleBtn) {
-      toggleBtn.textContent = glyph;
+      if (typeof toggleBtn.innerHTML === 'string') toggleBtn.innerHTML = iconSvg;
+      else toggleBtn.textContent = glyph;
       toggleBtn.dataset.themeMode = mode;
+      toggleBtn.dataset.sunMode = sunOn ? '1' : '0';
       const tip = isEn
         ? `Theme: ${modeLabel}${sunOn ? ' (Sun mode)' : ''} — tap to switch`
         : `Tema: ${modeLabel}${sunOn ? ' (Modo sol)' : ''} — toque para alternar`;
@@ -1257,12 +1268,23 @@ export function createDomShell(ctx) {
           }
         })
         .catch(() => {});
-    } else if (badgeEl) {
-      badgeEl.textContent = uiText(
-        'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.',
-        'Browser mode — download the Android APK or native Windows (.exe) below to operate without Chrome.',
-        getSession()?.settings?.locale
-      );
+    } else {
+      if (typeof document !== 'undefined' && document.fullscreenEnabled && fullscreenBtn) {
+        fullscreenBtn.classList.remove('hidden');
+        fullscreenBtn.removeAttribute('hidden');
+        fullscreenBtn.textContent = uiText(
+          'Tela cheia (Full Screen)',
+          'Full Screen',
+          getSession()?.settings?.locale
+        );
+      }
+      if (badgeEl) {
+        badgeEl.textContent = uiText(
+          'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.',
+          'Browser mode — download the Android APK or native Windows (.exe) below to operate without Chrome.',
+          getSession()?.settings?.locale
+        );
+      }
     }
 
     /** @type {{ sha256?: string | null, versionCode?: number | null } | null} */
@@ -2039,6 +2061,9 @@ export function createDomShell(ctx) {
       if (t) t.value = api.buildExportText();
     });
     $('btn-signature-clear')?.addEventListener('click', () => api.onSignatureClear());
+    $('btn-preview-report-pdf')?.addEventListener('click', () =>
+      api.onPreviewIllustratedReport?.()
+    );
     $('btn-download-report-pdf')?.addEventListener('click', () =>
       api.onDownloadIllustratedReport()
     );

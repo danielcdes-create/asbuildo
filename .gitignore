@@ -9,6 +9,7 @@ asbuildo-serve.log
 # Artefatos locais de preview / scans pontuais
 docs/_pdf_preview/
 docs/_dead-code-scan.json
+stitch_asbuildo_field_surveying_app/
 
 # Deploy packages and temporary artifacts
 deploy/

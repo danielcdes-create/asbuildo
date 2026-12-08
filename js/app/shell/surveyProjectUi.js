@@ -218,9 +218,29 @@ export function createSurveyProjectUi(api) {
         listSurveyProjects(cur, { includeArchived: false })
       );
     };
+    const syncGoalCards = (selectedKind) => {
+      host.querySelectorAll('.breeze-goal-card[data-goal-kind]').forEach((card) => {
+        const k = card.getAttribute('data-goal-kind');
+        const active = k === selectedKind;
+        card.classList.toggle('is-selected', active);
+        card.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    };
+    host.querySelectorAll('.breeze-goal-card[data-goal-kind]').forEach((card) => {
+      card.addEventListener('click', () => {
+        if (/** @type {HTMLButtonElement} */ (card).disabled) return;
+        const nextKind = card.getAttribute('data-goal-kind') || '';
+        const sel = /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'));
+        if (sel && nextKind) {
+          sel.value = nextKind;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+    });
     $('survey-project-kind')?.addEventListener('change', () => {
       const name = $('survey-project-new-name');
       const kind = $('survey-project-kind')?.value;
+      if (kind) syncGoalCards(kind);
       if (name && kind && !name.value.trim()) name.placeholder = tr(PROJECT_KINDS[kind]);
     });
     const openProject = (id) => {

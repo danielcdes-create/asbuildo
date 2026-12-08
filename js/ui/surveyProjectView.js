@@ -17,6 +17,7 @@ import {
 } from '../domain/interventionChecklist.js';
 import { applySurveyDocument } from '../domain/surveyDocument.js';
 import { infoTipPair } from './infoTips.js';
+import { projectGoalIconHtml } from './icons.js';
 
 /**
  * @param {any} project
@@ -448,7 +449,24 @@ export function renderSurveyProjectPanelHtml(params) {
           ${createHelp.btn}
         </div>
         ${createHelp.panel}
-        <select id="survey-project-kind">${Object.entries(PROJECT_KINDS)
+        <div class="breeze-goal-grid" role="group" aria-label="${esc(tr('Objetivo'))}">
+          ${Object.entries(PROJECT_KINDS)
+            .map(([kind, label]) => {
+              const isDefault = kind === (hasWhole ? 'wall' : 'room');
+              const isDisabled = kind === 'room' && hasWhole;
+              return `<button type="button" class="breeze-goal-card${isDefault ? ' is-selected' : ''}" data-goal-kind="${esc(kind)}" aria-pressed="${isDefault ? 'true' : 'false'}"${isDisabled ? ' disabled' : ''}>
+                <span class="breeze-goal-icon">${projectGoalIconHtml(kind)}</span>
+                <span class="breeze-goal-copy">
+                  <span class="breeze-goal-title">${esc(tr(label))}</span>
+                  ${isDisabled ? `<small class="breeze-goal-sub">${esc(tr('já criado'))}</small>` : ''}
+                </span>
+              </button>`;
+            })
+            .join('')}
+        </div>
+        <select id="survey-project-kind" class="sr-only" tabindex="-1">${Object.entries(
+          PROJECT_KINDS
+        )
           .map(
             ([kind, label]) =>
               `<option value="${esc(kind)}" ${kind === (hasWhole ? 'wall' : 'room') ? 'selected' : ''} ${kind === 'room' && hasWhole ? 'disabled' : ''}>${esc(tr(label))}${kind === 'room' && hasWhole ? ` — ${tr('já criado')}` : ''}</option>`

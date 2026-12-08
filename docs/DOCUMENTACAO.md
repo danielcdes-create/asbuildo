@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.2.7 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.3.0 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -755,13 +755,14 @@ js/app/shell/                 — única camada que toca o DOM de verdade (13 ar
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
 
-### 9.4 Camada `js/ui/` — views puras (36 arquivos)
+### 9.4 Camada `js/ui/` — views puras (37 arquivos)
 
 Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `js/app/shell/`) e devolvem o que mudou (ex.: `{ session }`). Não leem `localStorage`/`fetch` diretamente — só `js/app/` faz isso.
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
 | `appModal.js` | Diálogo acessível unificado (`<dialog class="app-modal">`) com `confirmDialog`/`promptDialog`/`alertDialog`/`formDialog` estruturado e integrado ao botão Voltar (`popstate`) |
+| `icons.js` | Biblioteca offline de ícones vetoriais SVG inline (`BREEZE_ICONS` e `projectGoalIconHtml`) do Design System Asbuildo — Breeze |
 | `hierarchyView.js` | Cards, menus contextuais, breadcrumbs, estados vazios e especificações de modais da navegação progressiva `Obra › Cômodo › Projeto de coleta` |
 | `surveyProjectView.js` | Resumo contextual compacto (`#scope-context-summary`) e editor técnico de projeto de coleta em `1 · Escopo` |
 | `intakeView.js` | Render do estágio intake (D-P6) |
@@ -935,7 +936,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.7 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.3.0 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -1209,6 +1210,14 @@ asbuildo/
 - **Integridade de fabricação, metrologia conservadora, merge 3-vias e exportações (`ASB-2026-01`, `04`, `05`, `06`, `15`, `16`, `17`, `18`, `23`, `25`, `28`).** Assinatura determinística de conteúdo (`computeFabricationContentSignature` em `documentState.js`) verificada *fail-closed* e invalidação automática de congelamento em todos os mutadores de zonas, projetos, tolerâncias e cota/nota/datum (`MAX_DOCUMENT_REVISIONS = 50`); `effectiveSafeMm` conservador (`maxMm` para obstáculos, `minMm` para vãos) unificado em cota sobre foto, pia, rodapés, lista de corte, CSV/CAD e Rust; desconto de prumo no corpo rígido por `maxMagnitudeMm` e bloqueio de `reading1` quando `needsRecollect === true`; estabilidade numérica em malha de planicidade colinear; auto-sync `409 VERSION_CONFLICT` buscando `includePhoto: true` e reconciliação 3-vias granular para `ceilingPanels`, `proSequence` e `SurveyProject`; exportação DXF R12 binária `ANSI_1252` sem Mojibake, neutralização de fórmulas CSV pós-aspas, limites ZIP32 e grafo `js/domain/` 100% acíclico (`104 módulos`, `0` ciclos Tarjan SCC, zero globals de DOM).
 - **Segurança Tailscale/Funnel, orçamento de memória IA, paridade MongoDB DDL v7 e OTA/BLE nativo (`ASB-2026-02`, `03`, `07`, `08`, `09`, `10`, `11`, `12`, `13`, `14`, `19`, `20`, `21`, `22`, `24`, `26`, `27`).** Restrição de `SyncAuthMode::Session` a loopback direto não-proxiado, bloqueio `403` global para `Tailscale-Funnel-Request` e isolamento de `syncToken` nativo exclusivamente em Rust (`hasSyncToken`); assinatura criptográfica `RSA-4096 PKCS#1 v1.5 SHA-256` obrigatória nos manifestos OTA Windows `.exe` (`manifest_signature`) com chave pública oficial pinada em `asbuildo-core::ota`; barreira monotônica `wipe_generation` / `nativeWipeEpoch` contra ressurreição pós-wipe; guarda monotônica pós-handshake BLE (`security_flag == 0x05`) e priorização de MAC pinado no D9 Pro; parser streaming leve no `XaiClient` + `mem_limit: 384m` + ciclo `/ack` e cota global de disco em `MeasurementPhotoJobs`; preservação de `generation`/`resultHash` em `clarifiedPhotos`, tombstones para `measurementOriginal`/`measurementImagine`, `409 Conflict` em troca de `kind` de asset, paridade 1:1 DDL v7 Rust/Node, conformidade LGPL-3.0 + precache lazy de `heic-to.js` e job `android-kotlin` no CI.
 - Android `arm64-v8a`, `versionCode 20207` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 64. Evolução integral UI/UX — Design System Asbuildo — Breeze, temas Escuro/Claro/Modo Sol AAA/Sistema, tela cheia S23 Ultra, cards mobile e Preview A4 PDF na v2.3.0 (07/12/2026)
+
+- **Design System *Asbuildo — Breeze* 100% offline (`320px–1440px`, PWA Web + Tauri v2 Windows `.exe` / Android `.apk`).** Tipografia variável `Figtree` (`wght 400..800`, SIL OFL 1.1) auto-hospedada em `assets/fonts/figtree-latin*.woff2` (zero CDN externo sob CSP `default-src 'self'`), biblioteca de ícones SVG inline `js/ui/icons.js`, tokens cromáticos Breeze Dark (`#0f1419` / `#1a2332` / `#222e40` / `#1f6feb`), Breeze Light (`#f8fafc` / `#ffffff` / `#0b57d0`), **Modo Sol (Outdoor AAA Light)** (`#ffffff` / bordas `2px` / numerais tabulares ampliados) e sincronia automática com o **Sistema**, com alternância de **Tela Cheia (Full Screen)** em Tauri e navegador e respeito integral aos insets físicos `--safe-*` (ex.: recorte de câmera e barra de gestos do Samsung Galaxy S23 Ultra).
+- **Fluxo completo redesenhado de `Obras e Cômodos` a `3 · Revisar` e `⚙ Ajustes`.** Topbar com indicador azul, pílula de autosave, segmented tabs em pílula (`1 · Escopo | 2 · Medir | 3 · Revisar`) e botões circulares SVG `44×44 px`; Bottom Sheets mobile (`<= 639px`) com alça de arraste e toast flutuante invertido (`Desfazer`); grade `2×3` de cards visuais de objetivo do levantamento em `1 · Escopo` sincronizada com `#survey-project-kind`; ergonomia Breeze em `2 · Medir` (toggle segmentado `Int | Ext`, destaque `[data-next-slot="true"]` na próxima leitura, anel âmbar em outlier, pílulas `Traseira | Dianteira | Tripé` + barra de aquisição `~9s` da Mileseey D9 Pro BLE e badges de 3 níveis em projetos focados); editores de foto tokenizados com safe-area; `3 · Revisar` com KPIs executivos, 4 sub-abas em pílula, **cards comparativos mobile** (`< 768px`, Projeto vs As-built vs Δ) + tabela sticky de 10 colunas (`>= 768px`) e modal de **Preview A4 do Relatório Ilustrado (`#report-preview-dialog`)** em `<iframe sandbox="">`. Regressão permanente em `test/breeze-ui-contracts-browser.test.js`.
+- Android `arm64-v8a`, `versionCode 20300` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 
