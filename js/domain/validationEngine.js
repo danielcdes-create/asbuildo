@@ -416,12 +416,7 @@ export function effectiveSafeMm(entry, measureId) {
   ) {
     return null;
   }
-  const hasAllThreeReadings = [entry.reading1, entry.reading2, entry.reading3].every(
-    (v) => typeof v === 'number' && Number.isFinite(v)
-  );
-  if ((entry.needsRecollect || entry.status === 'recollect') && !hasAllThreeReadings) {
-    return null;
-  }
+  if ((entry.needsRecollect || entry.status === 'recollect') && !entry.spreadAccepted) return null;
   const id = String(measureId || entry.id || '');
   const role =
     entry.geometricRole && GEOMETRIC_ROLES.includes(entry.geometricRole)

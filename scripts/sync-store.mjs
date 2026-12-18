@@ -729,27 +729,6 @@ export function createSyncStore(rootDir, storeOpts = {}) {
         JSON.stringify({ id, version: 1, deletedAt: new Date().toISOString() }),
         { flag: 'wx' }
       );
-      try {
-        const names = (await fs.readdir(snapshotTombstonesDir)).filter((n) => n.endsWith('.json'));
-        if (names.length > 128) {
-          const rows = await Promise.all(
-            names.map(async (n) => {
-              const p = path.join(snapshotTombstonesDir, n);
-              const parsed = await fs
-                .readFile(p, 'utf8')
-                .then((s) => JSON.parse(s))
-                .catch(() => null);
-              return { p, n, ts: Date.parse(parsed?.deletedAt || '') || 0 };
-            })
-          );
-          rows.sort((a, b) => b.ts - a.ts);
-          for (const stale of rows.slice(128)) {
-            if (stale.n !== `${id}.json`) await fs.unlink(stale.p).catch(() => {});
-          }
-        }
-      } catch {
-        /* best-effort tombstone cap */
-      }
     }
     try {
       await fs.unlink(snapshotPath(id));

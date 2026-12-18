@@ -341,7 +341,7 @@ export function listClarifiedPhotos(session) {
 /**
  * Grava croquis Imagine do pipeline (substitui a lista).
  * @param {import('./session.js').Session} session
- * @param {{ dataUrl?: string|null, url?: string|null, sourceIndex?: number }[]} clarified
+ * @param {{ dataUrl?: string|null, url?: string|null, sourceIndex?: number, sourceImageId?: string }[]} clarified
  * @returns {import('./session.js').Session}
  */
 export function setClarifiedPhotosFromPipeline(session, clarified) {
@@ -363,11 +363,13 @@ export function setClarifiedPhotosFromPipeline(session, clarified) {
       dataUrl,
       sourceIndex: Number.isFinite(Number(c.sourceIndex)) ? Number(c.sourceIndex) : i,
       sourceImageId:
+        c.sourceImageId ||
         normalizeWidePhotos(session)[
           typeof c.sourceIndex === 'number' && Number.isSafeInteger(c.sourceIndex)
             ? c.sourceIndex
             : i
-        ]?.id || null,
+        ]?.id ||
+        null,
       fileName: `croqui-imagine-${list.length + 1}.jpg`,
       addedAt,
       ...imagineGenerationRecord(dataUrl, { createdAt: addedAt }),

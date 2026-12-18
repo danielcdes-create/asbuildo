@@ -61,7 +61,7 @@ export function measurementAssetDocument(sessionId, assetId, body) {
     sha256,
     byteLength: asset.byteLength,
     contentType: asset.mime,
-    addedAt: new Date(asset.createdAt),
+    addedAt: new Date(),
     state: 'staged',
   };
   DECODED_ASSET_BYTES.set(doc, bytes);

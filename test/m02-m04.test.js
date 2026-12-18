@@ -49,7 +49,8 @@ function roomWalls(lengths) {
 
 describe('M02 e M03 publicação do máximo', () => {
   it('corpo, projeção e espessura publicam o máximo ao lado do mínimo legado', () => {
-    let session = createSession({ settings: { toleranceMm: 5 } });
+    // O caso valida o extremo de uma série aceita. A recoleta tem regressão própria.
+    let session = createSession({ settings: { toleranceMm: 100 } });
     for (const [id, a, b, c] of OCCUPANCY) {
       session = recordTripleMeasure(session, id, a, b, c).session;
     }

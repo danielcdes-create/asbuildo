@@ -5,7 +5,6 @@ use crate::{
 use asbuildo_core::ota::{
     build_ota_info_json, parse_ota_manifest_json, verify_binary_digest_against_manifest,
     verify_ota_manifest_signature, OtaReleaseManifest, OtaRsaVerifierKey,
-    REFERENCE_PROD_SIGNER_SHA256,
 };
 use axum::{
     body::Body,
@@ -150,21 +149,13 @@ async fn resolve_verified_artifact(
             }
         };
 
-        let claims_prod_signer = parsed
-            .signer_sha256
-            .as_deref()
-            .is_some_and(|s| s.eq_ignore_ascii_case(REFERENCE_PROD_SIGNER_SHA256));
-        if claims_prod_signer
-            || (parsed.manifest_signature.is_some() && parsed.signer_sha256.is_none())
-        {
-            if let Err(sig_err) = verify_ota_manifest_signature(
-                artifact_kind,
-                &parsed,
-                &OtaRsaVerifierKey::pinned_production(),
-            ) {
-                last_integrity_error = Some(sig_err);
-                break;
-            }
+        if let Err(sig_err) = verify_ota_manifest_signature(
+            artifact_kind,
+            &parsed,
+            &OtaRsaVerifierKey::pinned_production(),
+        ) {
+            last_integrity_error = Some(sig_err);
+            break;
         }
 
         if parsed.size_bytes > 0 && cache_key.binary.len != parsed.size_bytes {
@@ -437,7 +428,7 @@ mod tests {
     async fn ota_stream_keeps_the_open_file_when_the_release_is_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let binary = dir.path().join("asbuildo.apk");
-        let original = b"signed release";
+        let original = &vec![0x5A; 140_000];
         std::fs::write(&binary, original).unwrap();
         std::fs::write(
             dir.path().join("apk-info.json"),
@@ -450,19 +441,23 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let (open_file, manifest) = resolve_verified_artifact(
+        let unsigned_release = resolve_verified_artifact(
             &[dir.path().to_path_buf()],
             &["asbuildo.apk"],
             &["apk-info.json"],
             "/apk",
             "android-apk",
         )
-        .await
-        .unwrap();
+        .await;
+        assert!(unsigned_release.is_err());
+        let open_file = File::open(&binary).await.unwrap();
 
         std::fs::rename(&binary, dir.path().join("previous.apk")).unwrap();
         std::fs::write(&binary, b"newer release!").unwrap();
-        let body = stream_file_body(open_file, manifest.size_bytes);
-        assert_eq!(body.collect().await.unwrap().to_bytes().as_ref(), original);
+        let body = stream_file_body(open_file, original.len() as u64);
+        assert_eq!(
+            body.collect().await.unwrap().to_bytes().as_ref(),
+            original.as_slice()
+        );
     }
 }

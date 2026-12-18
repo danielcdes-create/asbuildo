@@ -88,10 +88,16 @@ export function sessionForPhotoSync(session) {
   }
   const keep = (obj, predicate) =>
     Object.fromEntries(Object.entries(obj || {}).filter(([, v]) => predicate(v)));
+  // Backups de versões anteriores podem conter cópias sem vínculo do mesmo croqui.
+  const hiddenRasters = new Set(
+    (session.clarifiedPhotos || [])
+      .filter((p) => hidden.has(p.id) && p.dataUrl)
+      .map((p) => p.dataUrl)
+  );
   const stripAttachments = (m) => ({
     ...m,
     attachments: (m.attachments || []).filter(
-      (a) => !hidden.has(a.id) && !hidden.has(a.measurementPhotoId)
+      (a) => !hidden.has(a.id) && !hidden.has(a.measurementPhotoId) && !hiddenRasters.has(a.dataUrl)
     ),
   });
   const hiddenVariant = (v) =>

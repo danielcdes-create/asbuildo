@@ -465,12 +465,17 @@ export function listReviewPendencies(session, measureSteps) {
     )
       continue;
     const reqTier = 'resolvedRequirement' in m ? m.resolvedRequirement : null;
+    const resolved = resolveCanonicalMeasurement(session, m.id, m);
+    const tier = resolved.applicability.classification;
     const isOptionalOrRecommended =
-      m.required === false ||
-      reqTier === 'optional' ||
-      reqTier === 'bonus' ||
-      reqTier === 'recommended' ||
-      isAlwaysOptionalRefinementId(m.id);
+      isAlwaysOptionalRefinementId(m.id) ||
+      (tier !== 'mandatory' &&
+        tier !== 'conditional' &&
+        (m.required === false ||
+          reqTier === 'optional' ||
+          reqTier === 'bonus' ||
+          reqTier === 'recommended' ||
+          tier === 'not_applicable'));
     if (isOptionalOrRecommended) continue;
     const e = session?.measures?.[m.id];
     const title = m.title || m.id;
@@ -499,7 +504,11 @@ export function listReviewPendencies(session, measureSteps) {
     if (typeof e?.pointFunction === 'string' && e.pointFunction.trim() && e.status === 'ok')
       continue;
     // pendente / obrigatório vazio — extras sem opt-in não são dívida
-    if (m.required !== false && isSurveyDebtStep(session, m.id)) {
+    if (
+      tier === 'mandatory' ||
+      tier === 'conditional' ||
+      (m.required !== false && isSurveyDebtStep(session, m.id))
+    ) {
       out.push({ id: m.id, kind: 'missing', title, section });
     }
   }

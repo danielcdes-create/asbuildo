@@ -271,6 +271,7 @@ export async function tauriWipeAllLocalData() {
     if (res?.ok === false) {
       return { ok: false, error: res.error || 'Falha na limpeza nativa.' };
     }
+    nativeKvMemoryCache.clear();
     const android = getAndroidBridge();
     if (android && typeof android.clearPrivateCaches === 'function') {
       const cacheRaw = android.clearPrivateCaches();

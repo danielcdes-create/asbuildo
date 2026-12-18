@@ -796,6 +796,7 @@ export function createLibraryController(store, deps) {
             {
               session: s,
               measurementMediaAssets: mediaAssetsBySession.get(s.id) || [],
+              missingMeasurementAssetIds: backupObj.missingMeasurementAssetIds,
             },
             targetId
           );
@@ -912,10 +913,15 @@ export function createLibraryController(store, deps) {
   /**
    * Trata 410 SESSION_DELETED vindo de outro aparelho: preserva cópia local com nova
    * identidade se houver edições divergentes e retira o ID antigo do índice, seleção e fila.
-   * @param {import('../../domain/session.js').Session} session
+   * @param {import('../../domain/session.js').Session} sentSession
    * @param {{ title?: string, projectId?: string, projectName?: string } | undefined} localEntry
    */
-  async function reconcileRemoteDeletedSession(session, localEntry) {
+  async function reconcileRemoteDeletedSession(sentSession, localEntry) {
+    const live = store.getState().session;
+    const session =
+      live?.id === sentSession.id
+        ? live
+        : deps.storage.loadSessionById(sentSession.id) || sentSession;
     const startWipe = store.getState().wipeEpoch || 0;
     const isWiped = () =>
       (store.getState().wipeEpoch || 0) !== startWipe || Boolean(store.getState().wipeInProgress);
@@ -1210,13 +1216,13 @@ export function createLibraryController(store, deps) {
         try {
           await deps.network.acceptSyncBase?.(
             session.id,
-            saved.session || body.reconciledSession,
+            body.reconciledSession,
             body.serverRevision
           );
         } catch {
           /* IndexedDB transient failure must not fail committed server PUT */
         }
-        rememberSyncedSession(session.id, saved.session || body.reconciledSession);
+        rememberSyncedSession(session.id, body.reconciledSession);
       } else {
         rememberSyncedSession(session.id, session);
       }
@@ -1640,13 +1646,13 @@ export function createLibraryController(store, deps) {
           try {
             await deps.network.acceptSyncBase?.(
               session.id,
-              saved.session || body.reconciledSession,
+              body.reconciledSession,
               body.serverRevision
             );
           } catch {
             /* IndexedDB transient failure must not fail committed server PUT */
           }
-          rememberSyncedSession(session.id, saved.session || body.reconciledSession);
+          rememberSyncedSession(session.id, body.reconciledSession);
         } else {
           rememberSyncedSession(session.id, session);
         }
@@ -2040,13 +2046,20 @@ export function createLibraryController(store, deps) {
 
     if (transfer.transferredAssetIds?.length && deps.storage.copySessionAssets) {
       try {
-        await deps.storage.copySessionAssets(
+        const copy = await deps.storage.copySessionAssets(
           {
             id: sourceSession.id,
             measurementPhotoAssets: transfer.transferredAssets || {},
           },
           targetSession.id
         );
+        if (copy?.missing?.length) {
+          return {
+            ok: false,
+            error:
+              'A transferência requer os arquivos originais das fotos. Sincronize a mídia e tente novamente.',
+          };
+        }
       } catch (cause) {
         return {
           ok: false,

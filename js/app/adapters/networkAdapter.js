@@ -517,10 +517,15 @@ export function createNetworkAdapter(deps = {}) {
               projectName: finalWorkName,
             };
           })();
+          const work = {
+            workId: reconciledMeta.projectId || null,
+            workName: reconciledMeta.projectName || '',
+          };
+          reconciledSession = { ...reconciledSession, ...work };
           body = {
             ...body,
             libraryMeta: reconciledMeta,
-            session: wireSession,
+            session: { ...wireSession, ...work },
             expectedServerRevision: received.serverRevision,
             mediaSyncMode: body.mediaSyncMode || 'merge',
             clientMutationId: 'cmut_' + globalThis.crypto.randomUUID().replaceAll('-', ''),

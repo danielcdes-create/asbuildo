@@ -837,6 +837,8 @@ export function replaceSessionInLibrary(session, store) {
   return writeSessionToLibrary(session, store, {
     mergeExisting: false,
     preserveExistingTitle: false,
+    preserveExistingProject: false,
+    promoteActive: loadLibrary(store).activeId === session.id,
   });
 }
 

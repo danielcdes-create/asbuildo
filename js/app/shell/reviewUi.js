@@ -397,7 +397,11 @@ export function createReviewUi(api) {
       description: `Antes da versão ${Number(session.surveyRevision || 1) + 1}`,
     });
     store.setState({ session: incrementSurveyRevision(session, { snapshot }) });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session });
+      api.showStorageFailedMsg?.();
+      return;
+    }
     if (typeof api.refreshStorageQuotaBanners === 'function') {
       renderReview();
     } else {
@@ -1566,18 +1570,32 @@ export function createReviewUi(api) {
       approveBtn?.addEventListener('click', () => {
         const current = getSession();
         const res = approveSessionForFabrication(current, {
-          responsible: current.surveyorName || 'Responsável técnico',
+          responsible: current.surveyorName,
+          renderSnapshot: (approved) => {
+            const steps = measureStepsForSession(approved);
+            return {
+              reportText: exportHumanReport(approved, steps),
+              json: JSON.parse(JSON.stringify(exportCadBimJson(approved, steps))),
+            };
+          },
           justification: 'Revisão executiva completa conferida e liberada na revisão técnica.',
         });
         if (!res.ok) {
           const copyMsg = $('copy-msg');
           if (copyMsg) {
             copyMsg.style.color = 'var(--danger)';
-            copyMsg.textContent = uiText(
-              'Ainda existem pendências obrigatórias antes de aprovar para fabricação.',
-              'Mandatory items are still pending before approving for fabrication.',
-              loc()
-            );
+            copyMsg.textContent =
+              res.reason === 'responsible_and_justification_required'
+                ? uiText(
+                    'Informe o responsável em Escopo antes de aprovar a revisão.',
+                    'Enter the responsible person in Scope before approval.',
+                    loc()
+                  )
+                : uiText(
+                    'Ainda existem pendências obrigatórias antes de aprovar para fabricação.',
+                    'Mandatory items are still pending before approving for fabrication.',
+                    loc()
+                  );
             copyMsg.classList.remove('hidden');
             copyMsg.removeAttribute('hidden');
           }
@@ -1617,9 +1635,17 @@ export function createReviewUi(api) {
         const msgEl = $('ai-diagnostics-msg');
         if (!hasAiPhotoConsent()) {
           const granted = api.privacyAi?.ensureAiPhotoConsent
-            ? await Promise.resolve(api.privacyAi.ensureAiPhotoConsent())
+            ? await Promise.resolve(
+                api.privacyAi.ensureAiPhotoConsent({
+                  message: uiText(
+                    'Autoriza enviar à xAI as dimensões, pendências e o estado desta revisão para gerar uma síntese? Este pedido não inclui imagens.',
+                    'Send the dimensions, pending items and review status to xAI to produce a summary? This request includes no images.',
+                    loc()
+                  ),
+                })
+              )
             : false;
-          if (!granted) {
+          if (!granted || !granted.ok || !granted.granted) {
             if (msgEl) {
               msgEl.textContent = uiText(
                 'Envio cancelado: autorize o uso opcional de IA para solicitar a síntese externa.',

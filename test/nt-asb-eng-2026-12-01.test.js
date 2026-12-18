@@ -329,11 +329,10 @@ describe('NT-ASB-ENG-2026-12-01 (Rev. 2) — Critérios T1 a T8 na fixture sess_
     assert.ok(swCodes.includes('height_center_station_out_of_band'));
     assert.ok(swCodes.includes('width_station_exceeds_height'));
 
-    // FIX-A5: collection === "closed" + completedAt preenchido -> hierarchy.status === "completed" (nunca "in_progress")
+    // O fechamento da coleta é independente da situação atual do projeto.
     assert.equal(cadJson.validation.process.collection, 'closed');
     assert.equal(cadJson.hierarchy.completedAt, '2026-11-30T08:54:53.591Z');
-    assert.notEqual(cadJson.hierarchy.status, 'in_progress');
-    assert.equal(cadJson.hierarchy.status, 'completed');
+    assert.equal(cadJson.hierarchy.status, 'in_progress');
   });
 
   it('T6 (Quantidades Confirmadas Reais + Escopo Limpo): baseboard >= 1, width/outlet/plumb refletem itens ok e módulos off ficam 0', () => {
@@ -587,7 +586,7 @@ describe('NT-ASB-HOTFIX-2026-12-02 — Critérios de Aceite A1 a A6 na sessão s
     }
   });
 
-  it('A5 (Higiene pt-BR e Ciclo de Vida): hierarchy.status !== "in_progress" (mesmo sem collectionStatus explícito quando stage=review/completedAt) e interferences usa "11,5 mm"', () => {
+  it('A5 (Higiene pt-BR e Ciclo de Vida): hierarchy.status preserva o estado operacional mesmo com completedAt histórico e interferences usa "11,5 mm"', () => {
     const sessionClosed = buildReferenceSessionWithDiagonals();
     const rawStageReviewOnly = globalThis.structuredClone(RAW_FIXTURE);
     delete rawStageReviewOnly.collectionStatus;
@@ -601,8 +600,7 @@ describe('NT-ASB-HOTFIX-2026-12-02 — Critérios de Aceite A1 a A6 na sessão s
     for (const s of [sessionClosed, sessionStageReview]) {
       const json = exportCadBimJson(s, projectSteps(s));
       assert.equal(json.validation.process.collection, 'closed');
-      assert.notEqual(json.hierarchy.status, 'in_progress');
-      assert.equal(json.hierarchy.status, 'completed');
+      assert.equal(json.hierarchy.status, 'in_progress');
 
       const interferences = json.geometric_intelligence.electricalAndObstacles.interferences;
       assert.ok(interferences.length >= 1);
@@ -742,7 +740,7 @@ describe('NT-ASB-ENG-2026-12-03 — Consistência Transversal do Pacote Aprovado
     // PDF Confirmação do cliente sincronizado
     assert.match(
       html,
-      /Revisão técnica interna \(concluída\) e liberação para fabricação \(APROVADA PARA FABRICAÇÃO\)/
+      /Revisão técnica interna \(concluída\) e liberação para fabricação \(APROVAÇÃO LIMITADA AO ENVELOPE AS-BUILT\)/
     );
     assert.doesNotMatch(html, /Revisão técnica interna \(pendente\)/);
 

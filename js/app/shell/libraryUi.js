@@ -3,6 +3,10 @@
  * Biblioteca de ambientes, recuperação, import/export de sessão, multi-aba.
  */
 
+import {
+  getDefaultMeasurementMediaAdapter,
+  sha256Bytes,
+} from '../adapters/measurementMediaAdapter.js';
 import { createSessionWithFirstRunDefaults } from '../sessionHelpers.js';
 import {
   activeSurveyProject,
@@ -563,6 +567,9 @@ export function createLibraryUi(api, opts = {}) {
       ...sess,
       ...projectDocStateToSessionPatch(proj),
       activeProjectId: proj.id,
+      surveyProjects: sess.surveyProjects.map((row) =>
+        row.id === proj.id ? { ...row, archived: false } : row
+      ),
     };
   }
 
@@ -894,12 +901,61 @@ export function createLibraryUi(api, opts = {}) {
     const mCount = countSurveyProjectMeasures(session, projectId).measureCount;
     const res = await formDialog(buildDuplicateSurveyProjectDialogSpec(currentName, mCount, loc));
     if (!res) return;
-    writeRoomProject(sessionId, (s) =>
-      duplicateSurveyProject(s, projectId, {
+    const epoch = store.getState().wipeEpoch;
+    const original =
+      getSession()?.id === sessionId ? getSession() : ctx.storage.loadSessionById(sessionId);
+    if (!original) return;
+    const copies = new Map();
+    const media = getDefaultMeasurementMediaAdapter();
+    const staged = [];
+    try {
+      const next = duplicateSurveyProject(original, projectId, {
         name: String(res.name || '').trim(),
         includeMeasures: res.copyMode === 'with_measures',
-      })
-    );
+        assetCopies: copies,
+      });
+      for (const [id, sourceId] of copies) {
+        const source = await media.getAsset(sessionId, sourceId);
+        const metadata = next.measurementPhotoAssets[id];
+        if (
+          !source?.blob ||
+          (await sha256Bytes(await source.blob.arrayBuffer())) !== metadata.sha256
+        ) {
+          throw new Error(
+            uiText(
+              'Arquivo original da foto indisponível.',
+              'The original photo file is unavailable.',
+              loc
+            )
+          );
+        }
+        if (epoch !== store.getState().wipeEpoch) return;
+        staged.push(id);
+        await media.putAsset(sessionId, metadata, source.blob);
+      }
+      if (epoch !== store.getState().wipeEpoch) return;
+      if (
+        !writeRoomProject(sessionId, (current) => {
+          if (JSON.stringify(current) !== JSON.stringify(original)) {
+            throw new Error(
+              uiText(
+                'O cômodo mudou durante a cópia. Tente novamente.',
+                'The room changed during the copy. Try again.',
+                loc
+              )
+            );
+          }
+          return next;
+        })
+      ) {
+        for (const id of staged) await media.deleteAsset(sessionId, id).catch(() => {});
+        return;
+      }
+    } catch (error) {
+      for (const id of staged) await media.deleteAsset(sessionId, id).catch(() => {});
+      showStorageError(error instanceof Error ? error.message : String(error));
+      return;
+    }
     markSyncPendingIfConfigured();
     showLibraryMsg(
       'success',
@@ -1947,6 +2003,7 @@ export function createLibraryUi(api, opts = {}) {
       library.scheduleOnlineSync?.();
     }
     renderLibraryPanel();
+    return true;
   }
 
   function openLibrarySession(id) {

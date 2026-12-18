@@ -1822,6 +1822,7 @@ export function createDomShell(ctx) {
       $(id)?.addEventListener('change', () => intakeDraft.queueIntakeDraftPersist(id));
     }
     $('cfg-locale')?.addEventListener('change', () => {
+      intakeDraft.syncIntakeFormToSession('cfg-locale');
       intakeDraft.persistIntakeDraftNow();
       const nextLoc = /** @type {HTMLSelectElement|null} */ ($('cfg-locale'))?.value;
       applyChromeI18n(document, nextLoc);

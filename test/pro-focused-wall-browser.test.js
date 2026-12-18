@@ -92,7 +92,15 @@ test('Professional single wall: collect, switch siblings, reload and review on m
     );
     await page.locator('[data-focused-wall-group="Dimensões do trecho"] > summary').click();
     await page.locator(`[data-focused-wall-measure="${widthId}"]`).last().click();
-    for (const id of ['r1', 'r2', 'r3']) await page.fill(`#${id}`, '3000');
+    await page.fill('#r1', '3000');
+    await page.fill('#r2', '3000');
+    await page.reload();
+    await page.waitForFunction(() => window.wallTest);
+    await page.waitForSelector('#guide-step-view:not(.hidden)');
+    assert.equal(await page.locator('#r1').inputValue(), '3000');
+    assert.equal(await page.locator('#r2').inputValue(), '3000');
+    assert.equal(await page.locator('#r3').inputValue(), '');
+    await page.fill('#r3', '3000');
     await page.click('#btn-field-confirm');
     await page.waitForFunction(
       (id) => window.wallTest.ctx.store.getState().session.measures[id]?.asBuiltMm === 3000,

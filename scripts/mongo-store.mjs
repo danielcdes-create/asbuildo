@@ -631,7 +631,7 @@ export async function createMongoStore(opts = {}) {
     await guardNamespace(id, mongoOpts);
     const previous = await snapshots.findOne({ _id: id }, mongoOpts);
     if (previous?.deletedSnapshot?.version === 1) return { ok: true, id };
-    // Retain a compact versioned deletion intention; strip heavy session payload.
+    // Preserve the historical body for recovery and keep the deletion authority.
     const retired =
       previous ||
       snapshotToMongoDoc({ id, sessionId: id, session: { id }, reason: 'deleted_identity' });
@@ -639,7 +639,6 @@ export async function createMongoStore(opts = {}) {
       { _id: id },
       {
         ...retired,
-        session: { id: retired?.sessionId || id },
         deletedSnapshot: {
           version: 1,
           deletedAt: new Date(),
@@ -648,19 +647,6 @@ export async function createMongoStore(opts = {}) {
       },
       { upsert: true, ...mongoOpts }
     );
-    const retiredSnaps = await snapshots
-      .find({ 'deletedSnapshot.version': 1 }, { projection: { _id: 1 }, ...mongoOpts })
-      .sort({ 'deletedSnapshot.deletedAt': -1 })
-      .toArray();
-    if (retiredSnaps.length > 128) {
-      const staleTombIds = retiredSnaps
-        .slice(128)
-        .map((s) => s._id)
-        .filter((sid) => sid && sid !== id);
-      if (staleTombIds.length > 0) {
-        await snapshots.deleteMany({ _id: { $in: staleTombIds } }, mongoOpts);
-      }
-    }
     if (!previous)
       return {
         ok: false,
@@ -719,6 +705,9 @@ export async function createMongoStore(opts = {}) {
       referenced?.body?.measurementPhotoAssets?.[assetId]?.sha256 === row.sha256
         ? 'committed'
         : 'staged';
+    if (state === 'committed') {
+      await media.updateOne({ _id: row._id }, { $set: { state } }, mongoOpts);
+    }
     try {
       const cutoff = new Date(Date.now() - 86_400_000);
       const stale = await media

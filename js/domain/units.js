@@ -434,8 +434,7 @@ export function formatLinear(mm, opts = {}) {
       : roundToPrecision(v, opts.precisionMm);
   }
   const display = fromMm(v, unit);
-  // mm: 0 casas (ou 1 casa quando preserveSubMm ativo); cm: até 1; m: até 3
-  const maxFrac = unit === 'mm' ? (opts.preserveSubMm ? 1 : 0) : unit === 'cm' ? 1 : 3;
+  const maxFrac = (opts.preserveSubMm ? 1 : 0) + (unit === 'm' ? 3 : unit === 'cm' ? 1 : 0);
   const num = formatNumber(display, locale, { maxFractionDigits: maxFrac });
   return showUnit ? `${num} ${unit}` : num;
 }

@@ -338,6 +338,7 @@ export function createGuideHandlers(api) {
       prepareLeaveMeasure,
     });
     store.setState({ session: out.session, stepIndex: out.stepIndex });
+    restoreReadingDraft();
     // Achado #4 da auditoria de fluidez: fica AQUI (depois do render acima),
     // não em renderGuidePanel() — onNextDom/onPrevDom chamam
     // renderGuideStep() direto, sem passar por renderGuidePanel(), então
@@ -2171,6 +2172,60 @@ export function createGuideHandlers(api) {
     }
   }
 
+  const readingInputIds = ['r1', 'r2', 'r3'];
+  function readingDraftKey() {
+    const view = $('guide-step-view');
+    const session = getSession();
+    if (
+      session.stage !== 'guided_measure' ||
+      view?.classList.contains('hidden') ||
+      view?.dataset.sessionId !== session.id ||
+      !view.dataset.measureId
+    )
+      return null;
+    return `asbuildo_reading_draft_${session.id}_${encodeURIComponent(view.dataset.measureId)}`;
+  }
+
+  function restoreReadingDraft() {
+    const key = readingDraftKey();
+    if (!key) return;
+    try {
+      const draft = JSON.parse(globalThis.localStorage.getItem(key) || 'null');
+      if (draft?.unit !== getSession().settings?.unit || !Array.isArray(draft.readings)) return;
+      readingInputIds.forEach((id, index) => {
+        const input = /** @type {HTMLInputElement | null} */ ($(id));
+        if (input && typeof draft.readings[index] === 'string') input.value = draft.readings[index];
+      });
+    } catch {
+      /* A coleta confirmada ainda usa o mecanismo principal de persistência. */
+    }
+  }
+
+  function persistReadingDraft() {
+    const key = readingDraftKey();
+    if (!key) return;
+    try {
+      const readings = readingInputIds.map(
+        (id) => /** @type {HTMLInputElement | null} */ ($(id))?.value || ''
+      );
+      const measureId = $('guide-step-view')?.dataset.measureId;
+      const entry = getSession().measures?.[measureId || ''];
+      const original = [entry?.reading1, entry?.reading2, entry?.reading3].map(
+        displayReadingInWorkUnit
+      );
+      if (!readings.some(Boolean) || readings.every((value, index) => value === original[index])) {
+        globalThis.localStorage.removeItem(key);
+      } else {
+        globalThis.localStorage.setItem(
+          key,
+          JSON.stringify({ readings, unit: getSession().settings?.unit })
+        );
+      }
+    } catch {
+      /* A coleta confirmada ainda usa o mecanismo principal de persistência. */
+    }
+  }
+
   function updateLivePreviewFromForm() {
     const s = ensureSettings(getSession());
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
@@ -2190,6 +2245,7 @@ export function createGuideHandlers(api) {
       (input, index) =>
         (input?.value ?? '') !== displayReadingInWorkUnit(entry?.['reading' + (index + 1)])
     );
+    persistReadingDraft();
     if (readingsChanged) {
       $('final-box')?.classList.add('hidden');
       const msg = $('measure-msg');

@@ -2279,12 +2279,6 @@ impl MongoStore {
                     }))
                     .unwrap_or_else(|| doc! { "_id": snap_id, "sessionId": snap_id, "savedAt": BsonDateTime::now(), "session": {} })
                 });
-                let retired_sid = retired
-                    .get_str("sessionId")
-                    .ok()
-                    .map(str::to_string)
-                    .unwrap_or_else(|| snap_id.to_string());
-                retired.insert("session", doc! { "id": &retired_sid });
                 retired.insert(
                     "deletedSnapshot",
                     doc! {
@@ -2301,35 +2295,6 @@ impl MongoStore {
                     &mut tx,
                 )
                 .await?;
-                const MAX_DELETED_SNAPSHOT_TOMBSTONES: usize = 128;
-                let retired_snaps = tx_find_docs(
-                    &self.snapshots(),
-                    doc! { "deletedSnapshot.version": 1 },
-                    Some(
-                        FindOptions::builder()
-                            .projection(doc! { "_id": 1 })
-                            .sort(doc! { "deletedSnapshot.deletedAt": -1 })
-                            .build(),
-                    ),
-                    &mut tx,
-                )
-                .await?;
-                if retired_snaps.len() > MAX_DELETED_SNAPSHOT_TOMBSTONES {
-                    let stale_tomb_ids: Vec<String> = retired_snaps
-                        .into_iter()
-                        .skip(MAX_DELETED_SNAPSHOT_TOMBSTONES)
-                        .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
-                        .filter(|id| id != snap_id)
-                        .collect();
-                    if !stale_tomb_ids.is_empty() {
-                        tx_delete_many(
-                            &self.snapshots(),
-                            doc! { "_id": { "$in": stale_tomb_ids } },
-                            &mut tx,
-                        )
-                        .await?;
-                    }
-                }
                 Ok::<(bool, Value), AppError>((prev.is_some(), json!({ "ok": true, "id": snap_id })))
             }
             .await;
@@ -2466,9 +2431,6 @@ impl MongoStore {
                         return Err(AppError::conflict(None, "Asset imutável: ID já utilizado."));
                     }
                 } else {
-                    let created_dt = BsonDateTime::from_chrono(parse_rfc3339_or_now(
-                        validated.asset.get("createdAt"),
-                    ));
                     let asset_bson =
                         bson::to_bson(&validated.asset).unwrap_or(Bson::Document(doc! {}));
                     let mut row = doc! {
@@ -2480,7 +2442,7 @@ impl MongoStore {
                         "sha256": &validated.sha256,
                         "byteLength": validated.byte_length as i64,
                         "contentType": &validated.content_type,
-                        "addedAt": created_dt,
+                        "addedAt": BsonDateTime::now(),
                         "state": "staged",
                     };
 

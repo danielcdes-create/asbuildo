@@ -103,7 +103,7 @@ describe('anexos de foto por etapa', () => {
     assert.match(html, /id="step-photo-input"/);
     assert.match(html, /id="btn-add-step-photo"/);
     assert.match(html, /Fotos desta etapa/i);
-    assert.match(app, /addStepAttachment/);
+    assert.match(app, /photoController\.capture/);
     assert.match(app, /renderStepAttachments/);
   });
 });

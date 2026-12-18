@@ -1027,174 +1027,53 @@ async fn ota_apk_and_exe_routes_verify_sha256_and_block_tampered_binaries() {
     .await;
     assert_eq!(s404, StatusCode::NOT_FOUND);
 
-    // 2. Publish verified APK + apk-info.json -> 200 OK on /api/apk/info, /api/v1/apk/info, and /apk
-    let apk_bytes = b"PK\x03\x04asbuildo-tauri-android-arm64-apk";
-    let apk_sha = asbuildo_core::ota::sha256_hex_lower(apk_bytes);
-    std::fs::write(ota_dir.join("asbuildo-arm64.apk"), apk_bytes).unwrap();
-    std::fs::write(
-        ota_dir.join("apk-info.json"),
-        json!({
-            "version_code": 20100,
-            "version_name": "2.1.0",
-            "size_bytes": apk_bytes.len(),
-            "sha256": apk_sha,
-            "signer_sha256": "11223344556677889900AABBCCDDEEFF11223344556677889900AABBCCDDEEFF",
-            "download_path": "/apk"
-        })
-        .to_string(),
-    )
-    .unwrap();
-
-    let (info_status, info_json) = read_json(
-        app.clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::GET)
-                    .uri("/api/v1/apk/info")
-                    .header(header::HOST, "127.0.0.1:5173")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(info_status, StatusCode::OK);
-    assert_eq!(info_json["version_code"], 20100);
-    assert_eq!(info_json["sha256"], apk_sha);
-    assert_eq!(info_json["sha256_checksum"], apk_sha);
-
-    let dl_res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::GET)
-                .uri("/apk")
-                .header(header::HOST, "127.0.0.1:5173")
-                .body(Body::empty())
-                .unwrap(),
+    // ASB-30: a valid digest does not authorize serving an unsigned package.
+    for (binary, metadata, path, routes) in [
+        (
+            "asbuildo-arm64.apk",
+            "apk-info.json",
+            "/apk",
+            &["/api/apk/info", "/api/v1/apk/info", "/apk", "/asbuildo.apk"][..],
+        ),
+        (
+            "asbuildo-windows-x64.exe",
+            "exe-info.json",
+            "/exe",
+            &["/api/exe/info", "/exe", "/asbuildo.exe"][..],
+        ),
+    ] {
+        let bytes = b"unsigned regression fixture";
+        std::fs::write(ota_dir.join(binary), bytes).unwrap();
+        std::fs::write(
+            ota_dir.join(metadata),
+            json!({
+                "version_code": 20303,
+                "version_name": "2.3.3",
+                "size_bytes": bytes.len(),
+                "sha256": asbuildo_core::ota::sha256_hex_lower(bytes),
+                "download_path": path
+            })
+            .to_string(),
         )
-        .await
         .unwrap();
-    assert_eq!(dl_res.status(), StatusCode::OK);
-    assert_eq!(
-        dl_res.headers().get(header::CONTENT_TYPE).unwrap(),
-        "application/vnd.android.package-archive"
-    );
-    let dl_bytes = dl_res.into_body().collect().await.unwrap().to_bytes();
-    assert_eq!(dl_bytes.as_ref(), apk_bytes);
-
-    // 3. Publish verified Windows EXE > 130 KiB (exercises multi-chunk 64 KiB streaming + HEAD + /exe + /asbuildo.exe)
-    let mut exe_bytes = Vec::with_capacity(140_000);
-    exe_bytes.extend_from_slice(b"MZ");
-    exe_bytes.extend((0..139_998).map(|i| ((i * 7) % 251) as u8));
-    let exe_sha = asbuildo_core::ota::sha256_hex_lower(&exe_bytes);
-    std::fs::write(ota_dir.join("asbuildo-windows-x64.exe"), &exe_bytes).unwrap();
-    std::fs::write(
-        ota_dir.join("exe-info.json"),
-        json!({
-            "version_code": 20102,
-            "version_name": "2.1.2",
-            "size_bytes": exe_bytes.len(),
-            "sha256": exe_sha,
-            "download_path": "/exe"
-        })
-        .to_string(),
-    )
-    .unwrap();
-
-    let head_info = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::HEAD)
-                .uri("/api/exe/info")
-                .header(header::HOST, "127.0.0.1:5173")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(head_info.status(), StatusCode::OK);
-
-    let (exe_info_status, exe_info_json) = read_json(
-        app.clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::GET)
-                    .uri("/api/exe/info")
-                    .header(header::HOST, "127.0.0.1:5173")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(exe_info_status, StatusCode::OK);
-    assert_eq!(exe_info_json["artifact"], "windows-exe");
-    assert_eq!(exe_info_json["sha256"], exe_sha);
-
-    let head_exe = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::HEAD)
-                .uri("/exe")
-                .header(header::HOST, "127.0.0.1:5173")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(head_exe.status(), StatusCode::OK);
-    assert_eq!(
-        head_exe.headers().get(header::CONTENT_LENGTH).unwrap(),
-        &exe_bytes.len().to_string()
-    );
-
-    for exe_uri in ["/exe", "/asbuildo.exe"] {
-        let exe_res = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::GET)
-                    .uri(exe_uri)
-                    .header(header::HOST, "127.0.0.1:5173")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(exe_res.status(), StatusCode::OK);
-        assert_eq!(
-            exe_res.headers().get(header::CONTENT_TYPE).unwrap(),
-            "application/vnd.microsoft.portable-executable"
-        );
-        let streamed = exe_res.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(streamed.len(), exe_bytes.len());
-        assert_eq!(streamed.as_ref(), exe_bytes.as_slice());
+        for &uri in routes {
+            for method in [Method::GET, Method::HEAD] {
+                let response = app
+                    .clone()
+                    .oneshot(
+                        Request::builder()
+                            .method(method)
+                            .uri(uri)
+                            .header(header::HOST, "127.0.0.1:5173")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+            }
+        }
     }
-
-    // 4. Tamper APK bytes (including same-length corruption with newer mtime) -> 503 SERVICE_UNAVAILABLE
-    let mut same_len_corrupt = apk_bytes.to_vec();
-    *same_len_corrupt.last_mut().unwrap() ^= 0xFF;
-    std::thread::sleep(std::time::Duration::from_millis(15));
-    std::fs::write(ota_dir.join("asbuildo-arm64.apk"), &same_len_corrupt).unwrap();
-    let (tamper_status, _) = read_json(
-        app.oneshot(
-            Request::builder()
-                .method(Method::GET)
-                .uri("/apk")
-                .header(header::HOST, "127.0.0.1:5173")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap(),
-    )
-    .await;
-    assert_eq!(tamper_status, StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[tokio::test]

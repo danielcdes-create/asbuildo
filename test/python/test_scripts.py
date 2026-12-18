@@ -91,18 +91,18 @@ class ProxyToVpsTests(unittest.TestCase):
                 "QUOTED_SINGLE='valor # literal'\n",
                 encoding='utf-8',
             )
-            with mock.patch.dict(os.environ, {}, clear=False):
+            with mock.patch.object(os, 'environ', dict(os.environ) | {}):
                 os.environ.pop('ASBUILDO_NO_DOTENV', None)
                 parsed = proxy_to_vps._read_local_dotenv(env_file)
                 self.assertEqual(parsed['ASBUILDO_VPS_SSH'], 'operador@vps.tailnet.ts.net')
                 self.assertEqual(parsed['ASBUILDO_LOCAL_PORT'], '5173')
                 self.assertEqual(parsed['QUOTED_SINGLE'], 'valor # literal')
 
-            with mock.patch.dict(os.environ, {'ASBUILDO_NO_DOTENV': '1'}, clear=False):
+            with mock.patch.object(os, 'environ', dict(os.environ) | {'ASBUILDO_NO_DOTENV': '1'}):
                 self.assertEqual(proxy_to_vps._read_local_dotenv(env_file), {})
 
             # Explicit empty env var falls back to default instead of leaking .env
-            with mock.patch.dict(os.environ, {'ASBUILDO_VPS_SSH': ''}, clear=False):
+            with mock.patch.object(os, 'environ', dict(os.environ) | {'ASBUILDO_VPS_SSH': ''}):
                 self.assertEqual(
                     proxy_to_vps._cfg({'ASBUILDO_VPS_SSH': 'from_dotenv@ts.net'}, 'ASBUILDO_VPS_SSH'),
                     '',
@@ -117,19 +117,15 @@ class ProxyToVpsTests(unittest.TestCase):
             self.assertIsNone(proxy_to_vps._parse_port('65536', 'local'))
             self.assertIsNone(proxy_to_vps._parse_port('not-a-port', 'local'))
 
-        with mock.patch.dict(
-            os.environ,
-            {
+        with mock.patch.object(os, 'environ', {
                 'ASBUILDO_NO_DOTENV': '1',
                 'ASBUILDO_VPS_SSH': 'asbuildo@vps.tailnet.ts.net',
                 'ASBUILDO_LOCAL_PORT': '5173',
                 'ASBUILDO_REMOTE_PORT': '5173',
-            },
-            clear=True,
-        ):
+            }):
             self.assertEqual(proxy_to_vps.main(['--check-config']), 0)
 
-        with mock.patch.dict(os.environ, {'ASBUILDO_NO_DOTENV': '1'}, clear=True):
+        with mock.patch.object(os, 'environ', {'ASBUILDO_NO_DOTENV': '1'}):
             with mock.patch('sys.stderr', new_callable=io.StringIO):
                 self.assertEqual(proxy_to_vps.main(['--check-config']), 1)
 
@@ -141,7 +137,7 @@ class ProxyToVpsTests(unittest.TestCase):
             'ASBUILDO_REMOTE_PORT': '5173',
         }
         with (
-            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(os, 'environ', env),
             mock.patch.object(proxy_to_vps, '_port_in_use', return_value=False),
             mock.patch('subprocess.Popen', side_effect=FileNotFoundError('ssh missing')),
             mock.patch('sys.stderr', new_callable=io.StringIO) as err_buf,
@@ -171,7 +167,7 @@ class ProxyToVpsTests(unittest.TestCase):
             return FakeProc()
 
         with (
-            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(os, 'environ', env),
             mock.patch.object(proxy_to_vps, '_port_in_use', return_value=False),
             mock.patch('subprocess.Popen', side_effect=fake_popen),
             mock.patch('time.sleep'),

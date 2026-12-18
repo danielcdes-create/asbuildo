@@ -9,7 +9,7 @@
 import { buildSpatialElements, sharedWallContacts } from './spatialElements.js';
 import { roundMm } from './consensus.js';
 import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
-import { computeWallPlumb, computeFloorLevelness } from './plumb.js';
+import { computeWallPlumb, computeFloorLevelness, resolveEffectivePlumbSpanMm } from './plumb.js';
 import { activeSurveyProject, isFocusedProject } from './surveyProjects.js';
 import { criticalTreatmentSize } from './openingControl.js';
 import { isStepActive } from './profiles.js';
@@ -363,6 +363,7 @@ export function isInterventionExecutable(session, zone) {
   if (interventionMissingRequiredAnchor(session, zone)) return false;
   const fit = computeZoneFit(session, zone);
   const blocking = new Set([
+    'plumb_reference_incomplete',
     'host_missing',
     'host_anchor_required',
     'host_height_incomplete',
@@ -823,26 +824,11 @@ function resolvePlumb(session, plumbRef) {
   }
   const targetMatch = plumbRef.match(/^(target_[A-Za-z0-9_-]+(?:::|_))plumb$/);
   if (targetMatch) {
-    const prefix = targetMatch[1];
     const dx = publishableMeasure(session, plumbRef);
     const dxMm = measureMaxAbsMm(dx);
     if (dxMm == null) return null;
-    const spanFromMeta =
-      typeof dx?.plumbBaseHeightMm === 'number' && dx.plumbBaseHeightMm > 0
-        ? dx.plumbBaseHeightMm
-        : typeof dx?.plumbEndHeightMm === 'number' &&
-            typeof dx?.plumbStartHeightMm === 'number' &&
-            dx.plumbEndHeightMm - dx.plumbStartHeightMm > 0
-          ? dx.plumbEndHeightMm - dx.plumbStartHeightMm
-          : null;
-    const hVals = collectSafeValues(session, [
-      `${prefix}height_1`,
-      `${prefix}height_2`,
-      `${prefix}height_3`,
-      `${prefix}stone_underside_1`,
-      `${prefix}stone_underside_2`,
-    ]);
-    const hMm = spanFromMeta ?? (hVals.length ? Math.min(...hVals) : null);
+    const hMm = resolveEffectivePlumbSpanMm(dx);
+    if (dxMm !== 0 && dx?.plumbDirection !== 'in' && dx?.plumbDirection !== 'out') return null;
     if (hMm == null || hMm <= 0) return null;
     return { deltaXMm: dxMm, heightMm: hMm };
   }
@@ -1148,6 +1134,13 @@ export function computeZoneFit(session, zone, opts = {}) {
   /** @type {number|null} */
   let plumbLossMm = null;
   const plumb = resolvePlumb(session, zone?.plumbRef ?? null);
+  if (zone?.plumbRef && !plumb) {
+    warnings.push({
+      code: 'plumb_reference_incomplete',
+      severity: 'warn',
+      message: 'Confirme a altura e o sentido do prumo antes de dimensionar.',
+    });
+  }
   if (plumb) {
     const wr = computeWallPlumb(plumb.deltaXMm, plumb.heightMm);
     if (wr.ok && wr.deltaXMm != null && wr.heightMm != null && wr.heightMm > 0) {

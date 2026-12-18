@@ -291,36 +291,40 @@ export function reconcileSessionRevision(base, local, remote) {
     typeof merged.wholeResetAt === 'string' && merged.wholeResetAt
       ? Date.parse(merged.wholeResetAt)
       : 0;
-  if (removedProjSet.size > 0 || (Number.isFinite(wholeResetMs) && wholeResetMs > 0)) {
-    for (const s of [base, local, remote]) {
-      for (const [mid, mEntry] of Object.entries(s?.measures || {})) {
-        if (mid.startsWith('target_')) {
-          for (const remPid of removedProjSet) {
-            if (
-              remPid !== 'whole' &&
-              (mid.startsWith(`target_${remPid}::`) || mid.startsWith(`target_${remPid}_`))
-            ) {
-              removedMeasureIds.add(mid);
-            }
-          }
-        } else {
-          const updMs =
-            mEntry && typeof mEntry.updatedAt === 'string' ? Date.parse(mEntry.updatedAt) : 0;
-          if (
-            removedProjSet.has('whole') ||
-            (Number.isFinite(wholeResetMs) &&
-              wholeResetMs > 0 &&
-              (Number.isFinite(updMs) ? updMs : 0) <= wholeResetMs)
-          ) {
-            removedMeasureIds.add(mid);
-          }
-        }
+  const removedProjectOwns = (mid) =>
+    mid?.startsWith('target_') &&
+    [...removedProjSet].some(
+      (id) =>
+        id !== 'whole' &&
+        (mid.startsWith(`target_${id}::`) ||
+          (!mid.includes('::') && mid.startsWith(`target_${id}_`)))
+    );
+  const expectedPosition = positionReferences(merged.proSequence);
+  const inContext = (session) => {
+    const removed = new Set(removedMeasureIds);
+    for (const [mid, measure] of Object.entries(session.measures || {})) {
+      if (
+        removedProjectOwns(mid) ||
+        (!mid.startsWith('target_') &&
+          (removedProjSet.has('whole') ||
+            (wholeResetMs > 0 && !(Date.parse(measure?.updatedAt || '') > wholeResetMs))))
+      ) {
+        removed.add(mid);
       }
     }
-  }
-  const expectedPosition = positionReferences(merged.proSequence);
-  const inContext = (session) =>
-    filterPositionMeasures(session, expectedPosition, removedMeasureIds);
+    return filterPositionMeasures(session, expectedPosition, removed);
+  };
+  const orphanPhotos = new Set(
+    Object.values(merged.measurementPhotos || {})
+      .filter((p) => removedProjectOwns(p.ownerStepId))
+      .map((p) => p.id)
+  );
+  const orphanAssets = Object.values(merged.measurementPhotoAssets || {})
+    .filter((a) => orphanPhotos.has(a.photoId))
+    .map((a) => ({
+      id: a.id,
+      kind: a.kind === 'original' ? 'measurementOriginal' : 'measurementImagine',
+    }));
   const revMerged = mergeMeasureRevisions(
     base && inContext(base),
     inContext(local),
@@ -334,7 +338,7 @@ export function reconcileSessionRevision(base, local, remote) {
           ...revMerged,
           ...mergeEvidencePhotos(base, local, remote),
         },
-        [...(local.mediaTombstones || []), ...(remote.mediaTombstones || [])]
+        [...(local.mediaTombstones || []), ...(remote.mediaTombstones || []), ...orphanAssets]
       )
     )
   );

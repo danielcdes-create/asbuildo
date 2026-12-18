@@ -10,6 +10,7 @@
  * - Nunca inventa profundidades, folgas, incertezas, trajetos embutidos ou esquadro não comprovado.
  */
 
+import { stripEmbeddedMedia } from './mediaPolicy.js';
 import { roundMm } from './consensus.js';
 import { AXIS_CONVENTION } from './coordinateAxes.js';
 import {
@@ -2238,7 +2239,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
  * Registra aprovação formal rastreável para fabricação quando zero bloqueadores técnicos restarem (§19.2).
  * Qualquer alteração relevante posterior em medidas ou datum invalida esta aprovação via `applyInvalidatingChange`.
  * @param {object} session
- * @param {{ responsible: string, justification: string }} meta
+ * @param {{ responsible: string, justification: string, renderSnapshot?: (session: any) => { reportText: string, json: object } }} meta
  */
 export function approveSessionForFabrication(session, meta) {
   const responsible = String(meta?.responsible || session?.surveyorName || '').trim();
@@ -2254,7 +2255,7 @@ export function approveSessionForFabrication(session, meta) {
   const now = new Date().toISOString();
   const rev = session?.surveyRevision || 1;
   const activeProjId = (session ? activeSurveyProject(session)?.id : null) || 'whole';
-  const frozenId = session?.frozenRevisionId || `frozen_${session?.id || 'sess'}_${rev}`;
+  const frozenId = `frozen_${session?.id || 'sess'}_${rev}`;
   const contentSignature = computeFabricationContentSignature(session);
   const approvalRecord = {
     approvedAt: now,
@@ -2265,30 +2266,14 @@ export function approveSessionForFabrication(session, meta) {
     contentSignature,
     ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
   };
-  const evSnapshot = evaluateSession(session || {});
-  const frozenSnapshot =
-    session?.frozenSnapshot && typeof session.frozenSnapshot === 'object'
-      ? {
-          ...session.frozenSnapshot,
-          revisionId: frozenId,
-          surveyRevision: rev,
-          fabricationApproval: approvalRecord,
-          contentSignature,
-        }
-      : {
-          revisionId: frozenId,
-          surveyRevision: rev,
-          approvedAt: now,
-          projectId: activeProjId,
-          contentSignature,
-          fabricationApproval: approvalRecord,
-          evaluation: {
-            revisionId: frozenId,
-            process: evSnapshot.process,
-            pendencies: evSnapshot.pendencies,
-            quantities: evSnapshot.quantities,
-          },
-        };
+  const frozenSnapshot = {
+    revisionId: frozenId,
+    surveyRevision: rev,
+    approvedAt: now,
+    projectId: activeProjId,
+    contentSignature,
+    fabricationApproval: approvalRecord,
+  };
   let candidate = {
     ...session,
     documentStatus: 'frozen',
@@ -2315,11 +2300,35 @@ export function approveSessionForFabrication(session, meta) {
       blockers: gate.blockers,
     };
   }
-  return {
-    ok: true,
-    session: candidate,
-    readiness: gate,
+  const evaluation = evaluateSession(candidate);
+  const evidence = stripEmbeddedMedia({
+    measures: candidate.measures,
+    settings: candidate.settings,
+    datum: candidate.datum,
+    workCondition: candidate.workCondition,
+    proSequence: candidate.proSequence,
+    planningZones: candidate.planningZones,
+  });
+  candidate = {
+    ...candidate,
+    frozenSnapshot: {
+      ...frozenSnapshot,
+      evidence,
+      evaluation: {
+        revisionId: frozenId,
+        process: evaluation.process,
+        pendencies: evaluation.pendencies,
+        quantities: evaluation.quantities,
+      },
+      ...meta.renderSnapshot?.(candidate),
+    },
   };
+  if (Array.isArray(candidate.surveyProjects) && candidate.surveyProjects.length > 0) {
+    candidate = updateSurveyProject(candidate, {
+      docRevisionState: extractSessionProjectDocState(candidate),
+    });
+  }
+  return { ok: true, session: candidate, readiness: gate };
 }
 
 /**

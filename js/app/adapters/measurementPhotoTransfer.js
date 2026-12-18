@@ -348,7 +348,14 @@ export async function prepareMeasurementBackupImport(
     if (bytes > 100 * 1024 * 1024) throw new Error('Backup de imagens acima de 100 MiB.');
     prepared.push({ metadata, blob });
   }
-  if (seen.size !== Object.keys(envelope.session.measurementPhotoAssets || {}).length)
+  const declaredMissing = new Set(
+    Array.isArray(envelope.missingMeasurementAssetIds) ? envelope.missingMeasurementAssetIds : []
+  );
+  if (
+    Object.keys(envelope.session.measurementPhotoAssets || {}).some(
+      (id) => !seen.has(id) && !declaredMissing.has(id)
+    )
+  )
     throw new Error('Backup completo está faltando imagens.');
   for (const { metadata, blob } of prepared) await media.putAsset(targetId, metadata, blob);
   await media.putJournal({

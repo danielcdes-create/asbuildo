@@ -138,7 +138,12 @@ export function formatSafeReadingLine(entry, measureId, settings = {}, locale = 
     entry?.geometricRole || geometricRoleForMeasureId(measureId)
   );
   const cons = conservativeReferenceMm(/** @type {any} */ (entry), role);
-  const legacy = formatLinear(entry?.safeMm, { ...settings, applyPrecision: false });
+  const legacy = formatLinear(
+    (entry?.needsRecollect || entry?.status === 'recollect') && !entry?.spreadAccepted
+      ? null
+      : entry?.safeMm,
+    { ...settings, applyPrecision: false }
+  );
   const legacyLabel = t('guide.final.safe', locale);
   if (cons.kind === 'max_observed' && cons.valueMm != null) {
     const max = formatLinear(cons.valueMm, { ...settings, applyPrecision: false });
@@ -218,11 +223,14 @@ function exportFabricationHeaderLines(rawSession) {
   const gate = evaluateFabricationReadiness(rawSession);
   const rev = rawSession?.surveyRevision ?? 1;
   const statusLine = gate.aptForFabrication
-    ? `Status de fabricação: APROVADA PARA FABRICAÇÃO (${gate.approvalTrace?.responsible || 'responsável registrado'})`
+    ? gate.approvalScope === 'cut_list_ready'
+      ? `Status de fabricação: APROVADA PARA FABRICAÇÃO (${gate.approvalTrace?.responsible || 'responsável registrado'})`
+      : 'Status de fabricação: APROVAÇÃO LIMITADA AO ENVELOPE AS-BUILT — somente para detalhamento executivo'
     : `Status de fabricação: NÃO APTA PARA FABRICAÇÃO — uso exclusivo para conferência (${gate.blockers.length} pendência(s)/bloqueio(s))`;
   return [
     `Obra: ${rawSession?.workName || 'Avulso'} · Ambiente: ${rawSession?.roomName || rawSession?.id || '—'} · Projeto: ${projCtx.projectName} · Revisão: v${rev}`,
     statusLine,
+    ...gate.conditions,
   ];
 }
 
@@ -618,7 +626,7 @@ export function exportHumanReport(session, steps) {
       const cons = conservativeReferenceMm(m, geoRole);
       if (cons.kind === 'max_observed') {
         lines.push(
-          `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${fmtPtDec(cons.valueMm, loc)} mm (não usar o mínimo).`
+          `  Papel geométrico: obstáculo · máximo observado ${fmtPtDec(cons.valueMm, loc)} mm (não usar o mínimo). Confirme a recoleta antes de usar esta cota.`
         );
       } else if (cons.kind === 'max_magnitude') {
         lines.push(
@@ -995,12 +1003,7 @@ export function exportCutListText(session, zones, opts = {}) {
   const rawSession = session;
   session = publicationSession(session);
   const s = settingsOf(session);
-  const fmtMm = (mm) =>
-    mm == null
-      ? '—'
-      : Math.abs(mm - Math.round(mm)) > 1e-6
-        ? formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true })
-        : formatLinear(mm, s);
+  const fmtMm = (mm) => formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true });
   const zoneList = executablePlanningZones(session, zones != null ? zones : session.planningZones);
   const cutList = buildCutList(session, zoneList, {
     materialThicknessMm: opts.materialThicknessMm ?? s.materialThicknessMm,
@@ -1684,12 +1687,17 @@ export function exportCadBimJson(session, steps) {
       adoption_reason: isUncollectedJson ? null : rm.representative.reason || null,
       adopted_value_mm: isUncollectedJson ? null : (m.adoptedValueMm ?? m.asBuiltMm),
       geometric_role: m.geometricRole || geometricRoleForMeasureId(step.id),
-      conservative_reference: conservativeReferenceMm(
-        m,
-        /** @type {import('./validationEngine.js').GeometricRole} */ (
-          m.geometricRole || geometricRoleForMeasureId(step.id)
-        )
-      ),
+      conservative_reference: {
+        ...conservativeReferenceMm(
+          m,
+          /** @type {import('./validationEngine.js').GeometricRole} */ (
+            m.geometricRole || geometricRoleForMeasureId(step.id)
+          )
+        ),
+        ...(!m.spreadAccepted && (m.needsRecollect || m.status === 'recollect')
+          ? { usage: 'observation_only' }
+          : {}),
+      },
       uncertainty_status: m.uncertaintyStatus || 'not_evaluated',
       ...collectionFields,
       unmeasured_reason: m.unmeasuredReason || null,
@@ -1812,7 +1820,13 @@ export function exportCadBimJson(session, steps) {
   }));
 
   return {
-    measureConflicts: stripEmbeddedMedia(session.measureConflicts || {}),
+    measureConflicts: stripEmbeddedMedia(
+      Object.fromEntries(
+        Object.entries(session.measureConflicts || {}).filter(([, conflict]) =>
+          measureBelongsToActiveExportScope(session, conflict.measureId)
+        )
+      )
+    ),
     ...(session.interventionFacts
       ? { intervention_checks: exportInterventionChecks(session.interventionFacts) }
       : {}),
@@ -2582,7 +2596,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   );
   const fabApproved = readiness.aptForFabrication && Boolean(readiness.approvalTrace);
   const fabBadgeText = fabApproved
-    ? 'APROVADA PARA FABRICAÇÃO'
+    ? readiness.approvalScope === 'cut_list_ready'
+      ? 'APROVADA PARA FABRICAÇÃO'
+      : 'APROVAÇÃO LIMITADA AO ENVELOPE AS-BUILT'
     : nonApprovalBlockers.length === 0
       ? 'APTA PARA FABRICAÇÃO (aguardando assinatura técnica)'
       : 'NÃO APTA PARA FABRICAÇÃO';
@@ -3220,16 +3236,10 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   // --- Lista de corte (F5, opt-in condicional §26.1: NUNCA imprimir área = 0 m²) ---
   let cutListHtml = '';
   if (includeCutList) {
-    const fmtMm = (mm) =>
-      mm == null
-        ? '—'
-        : Math.abs(mm - Math.round(mm)) > 1e-6
-          ? formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true })
-          : formatLinear(mm, s);
+    const fmtMm = (mm) => formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true });
     const cutList = buildCutList(session, execZones, {
       materialThicknessMm: s.materialThicknessMm,
       edgeBandMm: s.edgeBandMm,
-      clearanceMm: s.clearanceMm,
     });
     if (cutList.pieces.length > 0) {
       cutListHtml = `

@@ -34,6 +34,8 @@ Corpo, projeção, rodapé interferente e largura externa (`obstacle_extent`: co
 
 ---
 
+A [matriz de remediação da v2.3.3](docs/audit/REMEDIACAO-v2.3.3.md) descreve as mudanças nos 30 achados da v2.3.2.
+
 ## Início rápido
 
 Requisitos: **Rust 1.85+ (`cargo`)** para o servidor nativo `asbuildo-server` e **Node.js 20.19+** para suíte de testes / auditoria frontend.
@@ -70,7 +72,7 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.3.2`)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.3.3`)
 
 Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
 
@@ -274,7 +276,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.3.2 (LTO + strip + unused_qualifications)
+├── Cargo.toml            # Workspace Rust v2.3.3 (LTO + strip + unused_qualifications)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)

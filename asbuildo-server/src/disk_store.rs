@@ -1026,31 +1026,6 @@ impl DiskStore {
                 "deletedAt": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             });
             Self::atomic_write_text(&tp, &tomb.to_string()).await?;
-            // AF-22: Cap disk snapshot tombstones at 128 (parity with MongoStore MAX_DELETED_SNAPSHOT_TOMBSTONES)
-            if let Ok(mut rd) = tokio::fs::read_dir(self.snapshot_tombstones_dir()).await {
-                let mut tombs: Vec<(i64, PathBuf)> = Vec::new();
-                while let Ok(Some(entry)) = rd.next_entry().await {
-                    let p = entry.path();
-                    if p.extension().and_then(|e| e.to_str()) != Some("json") {
-                        continue;
-                    }
-                    let ts = tokio::fs::read_to_string(&p)
-                        .await
-                        .ok()
-                        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                        .map(|v| parse_rfc3339_or_now(v.get("deletedAt")).timestamp_millis())
-                        .unwrap_or(0);
-                    tombs.push((ts, p));
-                }
-                if tombs.len() > 128 {
-                    tombs.sort_by(|a, b| b.0.cmp(&a.0));
-                    for (_, stale_path) in tombs.into_iter().skip(128) {
-                        if stale_path != tp {
-                            let _ = tokio::fs::remove_file(stale_path).await;
-                        }
-                    }
-                }
-            }
         }
         let sp = self.snapshot_path(snap_id)?;
         if tokio::fs::remove_file(&sp).await.is_err() {

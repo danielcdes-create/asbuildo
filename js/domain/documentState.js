@@ -536,9 +536,14 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum', opt
  * @returns {import('./session.js').Session}
  */
 export function invalidateFrozenForMeasureId(session, measureId, kind = 'reading_or_datum') {
-  return invalidateFrozenDocument(session, kind, {
+  const next = invalidateFrozenDocument(session, kind, {
     projectId: ownerProjectIdForMeasureId(measureId, session),
   });
+  return (next.surveyProjects || []).some((project) =>
+    isDocStateFrozenOrReviewed(project.docRevisionState)
+  )
+    ? reconcileFrozenProjectsAfterMerge(next, [session], kind)
+    : next;
 }
 
 /**
@@ -615,12 +620,40 @@ export function computeFabricationContentSignature(session, projectOverride = nu
     session.measures && typeof session.measures === 'object' ? session.measures : {};
   const targetPrefix = `target_${activeProjId}::`;
   const legacyPrefix = `target_${activeProjId}_`;
+  const allZones = Array.isArray(session.planningZones) ? session.planningZones : [];
+  const projectZones = allZones.filter((z) =>
+    planningZoneMatchesProjectScope(z, activeProjId, isFocused)
+  );
+  const sharedGeometry =
+    isFocused &&
+    projectZones.some(
+      (z) =>
+        z.hostFaceId ||
+        z.hostOpeningId ||
+        z.hostSegmentId ||
+        z.hostPanelId ||
+        z.hostFaceIds?.length ||
+        z.hostOpeningIds?.length ||
+        z.floorPairRef ||
+        (z.plumbRef && !z.plumbRef.startsWith(targetPrefix))
+    );
+  const referenced = new Set(
+    projectZones.flatMap((z) => [
+      ...(z.widthIds || []),
+      ...(z.heightIds || []),
+      ...(z.depthIds || []),
+      ...(z.obstacleIds || []),
+    ])
+  );
+  const ownsOrUses = (key) =>
+    !isFocused
+      ? !key.startsWith('target_')
+      : key.startsWith(targetPrefix) ||
+        (!key.includes('::') && key.startsWith(legacyPrefix)) ||
+        referenced.has(key) ||
+        (sharedGeometry && !key.startsWith('target_'));
   for (const key of Object.keys(measuresObj).sort()) {
-    if (isFocused) {
-      if (!key.startsWith(targetPrefix) && !key.startsWith(legacyPrefix)) continue;
-    } else if (key.startsWith('target_')) {
-      continue;
-    }
+    if (!ownsOrUses(key)) continue;
     const m = measuresObj[key];
     if (!m || typeof m !== 'object') continue;
     scopedMeasures[key] = {
@@ -659,33 +692,28 @@ export function computeFabricationContentSignature(session, projectOverride = nu
   const scopedConflictKeys = Object.keys(session.measureConflicts || {})
     .filter((k) => {
       const mid = session.measureConflicts?.[k]?.measureId || k;
-      return isFocused
-        ? String(mid).startsWith(targetPrefix) || String(mid).startsWith(legacyPrefix)
-        : !String(mid).startsWith('target_');
+      return ownsOrUses(String(mid));
     })
     .sort();
 
-  const allZones = Array.isArray(session.planningZones) ? session.planningZones : [];
-  const scopedZones = allZones
-    .filter((z) => planningZoneMatchesProjectScope(z, activeProjId, isFocused))
-    .map((z) => ({
-      id: z.id,
-      kind: z.kind,
-      widthIds: z.widthIds,
-      heightIds: z.heightIds,
-      depthIds: z.depthIds,
-      obstacleIds: z.obstacleIds ?? [],
-      plumbRef: z.plumbRef ?? null,
-      floorPairRef: z.floorPairRef ?? null,
-      hostFaceId: z.hostFaceId ?? null,
-      hostOpeningId: z.hostOpeningId ?? null,
-      hostFaceIds: z.hostFaceIds ?? [],
-      hostOpeningIds: z.hostOpeningIds ?? [],
-      hostSegmentId: z.hostSegmentId ?? null,
-      hostPanelId: z.hostPanelId ?? null,
-      sectorId: z.sectorId ?? null,
-      clearances: z.clearances,
-    }));
+  const scopedZones = projectZones.map((z) => ({
+    id: z.id,
+    kind: z.kind,
+    widthIds: z.widthIds,
+    heightIds: z.heightIds,
+    depthIds: z.depthIds,
+    obstacleIds: z.obstacleIds ?? [],
+    plumbRef: z.plumbRef ?? null,
+    floorPairRef: z.floorPairRef ?? null,
+    hostFaceId: z.hostFaceId ?? null,
+    hostOpeningId: z.hostOpeningId ?? null,
+    hostFaceIds: z.hostFaceIds ?? [],
+    hostOpeningIds: z.hostOpeningIds ?? [],
+    hostSegmentId: z.hostSegmentId ?? null,
+    hostPanelId: z.hostPanelId ?? null,
+    sectorId: z.sectorId ?? null,
+    clearances: z.clearances,
+  }));
 
   const matchesScopedSubEntity = (/** @type {any} */ item) => {
     if (!item || typeof item !== 'object') return false;
@@ -746,7 +774,7 @@ export function computeFabricationContentSignature(session, projectOverride = nu
     scopedReferenceGrids,
     scopedReferencePlanes,
     scopedPipeRuns,
-    ...(!isFocused
+    ...(!isFocused || sharedGeometry
       ? {
           surveyScope:
             session.surveyScope && typeof session.surveyScope === 'object'

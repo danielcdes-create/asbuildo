@@ -7,10 +7,8 @@ import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 
 import {
   listWidePhotos,
-  listWidePhotoDataUrls,
   listClarifiedPhotos,
   setClarifiedPhotosFromPipeline,
-  addStepAttachment,
   MAX_WIDE_PHOTOS,
 } from '../../domain/session.js';
 import {
@@ -67,18 +65,16 @@ export function createPrivacyAiController(store, deps) {
     return loadSyncToken(ls);
   }
 
-  function collectSessionPhotoDataUrls() {
+  function collectSessionPhotos() {
     const { session } = store.getState();
-    /** @type {string[]} */
-    const out = [];
     const seen = new Set();
-    for (const u of listWidePhotoDataUrls(sessionForPhotoSync(session))) {
-      if (!isSafeImageDataUrl(u) || seen.has(u)) continue;
-      seen.add(u);
-      out.push(u);
-      if (out.length >= MAX_WIDE_PHOTOS) break;
-    }
-    return out;
+    return listWidePhotos(sessionForPhotoSync(session))
+      .filter((photo) => {
+        if (!isSafeImageDataUrl(photo.dataUrl) || seen.has(photo.dataUrl)) return false;
+        seen.add(photo.dataUrl);
+        return true;
+      })
+      .slice(0, MAX_WIDE_PHOTOS);
   }
 
   function isAiAutoPipelineEnabled(checked) {
@@ -116,11 +112,12 @@ export function createPrivacyAiController(store, deps) {
   }
 
   /**
-   * @param {{ confirmed?: boolean }} [opts]
+   * @param {{ confirmed?: boolean, message?: string }} [opts]
    */
   function ensureAiPhotoConsent(opts = {}) {
     if (hasAiPhotoConsent(ls)) return { ok: true, granted: true };
-    const accepted = opts.confirmed === true ? true : confirmFn(t('ai.consent.dialog', locale()));
+    const accepted =
+      opts.confirmed === true ? true : confirmFn(opts.message || t('ai.consent.dialog', locale()));
     if (accepted && typeof (/** @type {any} */ (accepted).then) === 'function') {
       return /** @type {Promise<boolean>} */ (/** @type {unknown} */ (accepted)).then((ok) =>
         ok ? finishGrantAiPhotoConsent() : { ok: false, granted: false, reason: 'denied' }
@@ -146,15 +143,7 @@ export function createPrivacyAiController(store, deps) {
       applyProfile: false,
       fillDescription: 'if_empty',
     });
-    let session = result.session;
-    for (const c of listClarifiedPhotos(session)) {
-      const add = addStepAttachment(session, 'setup_photos', {
-        dataUrl: c.dataUrl,
-        fileName: c.fileName || 'croqui-ia-asbuilt.jpg',
-      });
-      if (add.ok) session = add.session;
-      else break;
-    }
+    const session = result.session;
     store.setState({
       session,
       lastAiSuggestedScope: result.after,
@@ -256,7 +245,7 @@ export function createPrivacyAiController(store, deps) {
    */
   async function onAiPipeline() {
     const initialState = store.getState();
-    const initialPhotos = collectSessionPhotoDataUrls().slice(0, MAX_WIDE_PHOTOS);
+    const initialPhotos = collectSessionPhotos().map((p) => p.dataUrl);
     if (!initialPhotos.length) {
       return { ok: false, reason: 'no_photos' };
     }
@@ -312,7 +301,8 @@ export function createPrivacyAiController(store, deps) {
         error: t('ai.pipeline.sessionSwitched', locale()),
       };
     }
-    const photos = collectSessionPhotoDataUrls().slice(0, MAX_WIDE_PHOTOS);
+    const sentPhotos = collectSessionPhotos();
+    const photos = sentPhotos.map((p) => p.dataUrl);
     if (!photos.length) {
       return { ok: false, reason: 'no_photos' };
     }
@@ -369,9 +359,25 @@ export function createPrivacyAiController(store, deps) {
           store.getState().sessionEpoch !== originEpoch
         )
           throw new Error('O ambiente mudou durante a gravação.');
-        const session = setClarifiedPhotosFromPipeline(store.getState().session, clarifiedList);
-        store.setState({ session });
-        deps.persist();
+        const previous = store.getState().session;
+        const permitted = new Set(collectSessionPhotos().map((p) => p.id));
+        const results = clarifiedList.flatMap((croqui, i) => {
+          const source = sentPhotos[croqui.sourceIndex ?? i];
+          return source && permitted.has(source.id)
+            ? [{ ...croqui, sourceImageId: source.id }]
+            : [];
+        });
+        if (results.length) {
+          const session = setClarifiedPhotosFromPipeline(previous, results);
+          store.setState({ session });
+          try {
+            const saved = deps.persist();
+            if (!saved.ok) throw new Error(saved.error || 'Não foi possível salvar os croquis.');
+          } catch (error) {
+            store.setState({ session: previous });
+            throw error;
+          }
+        }
       }
 
       const loc = locale();
@@ -472,7 +478,7 @@ export function createPrivacyAiController(store, deps) {
   }
 
   return {
-    collectSessionPhotoDataUrls,
+    collectSessionPhotoDataUrls: () => collectSessionPhotos().map((p) => p.dataUrl),
     isAiAutoPipelineEnabled,
     loadAiAutoPref,
     saveAiAutoPref,

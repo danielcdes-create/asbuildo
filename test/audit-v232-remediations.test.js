@@ -519,7 +519,7 @@ describe('Auditoria v2.3.2 — regressões AF-01..AF-26', () => {
       assert.equal(retryPut.ok, true);
       assert.equal(retryPut.serverRevision ?? retryPut.revision, 1);
 
-      // AF-22: projects[].archived persiste e tombstones de snapshot respeitam teto 128 + 410
+      // AF-22: projects[].archived persiste e tombstones de snapshot preservam intenção após 128 exclusões
       await syncStore.writeLibrary({
         activeId: 'sess_idem',
         entries: [],
@@ -532,7 +532,7 @@ describe('Auditoria v2.3.2 — regressões AF-01..AF-26', () => {
         await syncStore.deleteSnapshot(`snap_cap_${i}`);
       }
       const blocked = await syncStore.putSnapshot({
-        id: 'snap_cap_134',
+        id: 'snap_cap_0',
         savedAt: '2026-12-08T10:00:00.000Z',
         sessionId: 'sess_idem',
         title: 'Teste',

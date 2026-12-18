@@ -444,7 +444,7 @@ describe('Auditoria 2026-12-07 — Regressões de Domínio, Segurança, Sync, Ex
       },
     });
     // Obstáculo saliente: leituras 80, 95, 110 -> entry.safeMm persistido = 80 (min legado), effectiveSafeMm = 110 (MAX conservador!)
-    s = recordTripleMeasure(s, 'pillar_1_depth', 80, 95, 110).session;
+    s = recordTripleMeasure({ ...s, toleranceMm: 30 }, 'pillar_1_depth', 80, 95, 110).session;
     const pillarEntry = s.measures.pillar_1_depth;
     assert.equal(pillarEntry.minMm, 80);
     assert.equal(pillarEntry.maxMm, 110);

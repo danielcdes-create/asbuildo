@@ -400,8 +400,15 @@ export function normalizeProjectState(source = {}) {
         continue;
       }
       const rawMid = /** @type {{ measureId?: string }} */ (conflict).measureId || '';
-      if (!rawMid.startsWith('target_') && (removedSet.has('whole') || wholeResetMs > 0)) continue;
-      if (isRemovedMeasureKey(rawMid)) continue;
+      const variants = /** @type {{ variants?: Array<{ updatedAt?: string }> }} */ (conflict)
+        .variants;
+      if (
+        !rawMid.startsWith('target_') &&
+        (removedSet.has('whole') ||
+          (wholeResetMs > 0 && !variants?.every((v) => stampMs(v.updatedAt) > wholeResetMs)))
+      )
+        continue;
+      if (rawMid.startsWith('target_') && isRemovedMeasureKey(rawMid)) continue;
       const renamed = unambiguousLegacyProjectMeasureId(rawMid, acceptedIds);
       if (renamed && isRemovedMeasureKey(renamed)) continue;
       conflicts[cid] = renamed
@@ -1424,12 +1431,12 @@ export function deleteSurveyProject(session, id) {
  * configurações/escopo (`includeMeasures: false`, padrão) da cópia de medições.
  * @param {object} session
  * @param {string} id
- * @param {{ name?: string, includeMeasures?: boolean }} [opts]
+ * @param {{ name?: string, includeMeasures?: boolean, assetCopies?: Map<string, string> }} [opts]
  */
 /**
  * @param {any} session
  * @param {string} id
- * @param {{ name?: string, includeMeasures?: boolean }} [opts]
+ * @param {{ name?: string, includeMeasures?: boolean, assetCopies?: Map<string, string> }} [opts]
  */
 export function duplicateSurveyProject(session, id, opts = {}) {
   const state = normalizeProjectState(session);
@@ -1476,6 +1483,7 @@ export function duplicateSurveyProject(session, id, opts = {}) {
 
   const nextMeasures = { ...(state.measures || session?.measures || {}) };
   const nextPhotos = { ...(session?.measurementPhotos || {}) };
+  const nextAssets = { ...(session?.measurementPhotoAssets || {}) };
   const nextDims = session?.photoDimensions ? { ...session.photoDimensions } : null;
   if (includeMeasures) {
     const oldPrefix = `target_${source.id}${PROJECT_MEASURE_DELIM}`;
@@ -1503,6 +1511,15 @@ export function duplicateSurveyProject(session, id, opts = {}) {
       };
     }
     const photoIdMap = new Map();
+    const assetIdMap = new Map();
+    const newAssetId = (oldId) => {
+      if (!assetIdMap.has(oldId)) {
+        const id = `ma_${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
+        assetIdMap.set(oldId, id);
+        opts.assetCopies?.set(id, oldId);
+      }
+      return assetIdMap.get(oldId);
+    };
     for (const [pid, ph] of Object.entries(session?.measurementPhotos || {})) {
       const ownerStepId = String(ph?.ownerStepId || '');
       if (!ph || typeof ph !== 'object' || !ownerStepId.startsWith(oldPrefix)) continue;
@@ -1513,8 +1530,46 @@ export function duplicateSurveyProject(session, id, opts = {}) {
         ...globalThis.structuredClone(ph),
         id: newPhotoId,
         ownerStepId: projectMeasureId(newId, field),
+        originalAssetId: newAssetId(ph.originalAssetId),
+        activeBaseId: newAssetId(ph.activeBaseId),
+        baseIds: ph.baseIds.map(newAssetId),
+        removedBaseIds: [],
         createdAt: now,
       };
+    }
+    for (const [oldId, asset] of Object.entries(session?.measurementPhotoAssets || {})) {
+      if (!assetIdMap.has(oldId)) continue;
+      const id = assetIdMap.get(oldId);
+      nextAssets[id] = {
+        ...asset,
+        id,
+        photoId: photoIdMap.get(asset.photoId),
+        ...(asset.parentOriginalAssetId
+          ? { parentOriginalAssetId: newAssetId(asset.parentOriginalAssetId) }
+          : {}),
+        ...(asset.generation
+          ? {
+              generation: {
+                ...asset.generation,
+                sourceAssetId: newAssetId(asset.generation.sourceAssetId),
+              },
+            }
+          : {}),
+      };
+    }
+    for (const [mid, entry] of Object.entries(nextMeasures)) {
+      if (!mid.startsWith(`target_${newId}::`)) continue;
+      entry.attachments = (entry.attachments || []).flatMap((attachment) => {
+        const mapped = photoIdMap.get(attachment.measurementPhotoId);
+        if (attachment.measurementPhotoId && !mapped) return [];
+        return [
+          {
+            ...attachment,
+            id: `att_${globalThis.crypto.randomUUID().replaceAll('-', '')}`,
+            ...(mapped ? { measurementPhotoId: mapped } : {}),
+          },
+        ];
+      });
     }
     if (nextDims && photoIdMap.size > 0) {
       for (const [, dim] of Object.entries(session?.photoDimensions || {})) {
@@ -1525,6 +1580,11 @@ export function duplicateSurveyProject(session, id, opts = {}) {
         const clonedDim = globalThis.structuredClone(dim);
         clonedDim.id = newDimId;
         clonedDim.photoId = mappedPhotoId;
+        clonedDim.placementsByBaseId = Object.fromEntries(
+          Object.entries(clonedDim.placementsByBaseId || {}).flatMap(([id, placement]) =>
+            assetIdMap.has(id) ? [[assetIdMap.get(id), placement]] : []
+          )
+        );
         if (
           clonedDim.binding &&
           typeof clonedDim.binding.measureId === 'string' &&
@@ -1547,7 +1607,7 @@ export function duplicateSurveyProject(session, id, opts = {}) {
       surveyProjects: [...state.surveyProjects, clonedProject],
       measures: nextMeasures,
       ...(includeMeasures && Object.keys(nextPhotos).length > 0
-        ? { measurementPhotos: nextPhotos }
+        ? { measurementPhotos: nextPhotos, measurementPhotoAssets: nextAssets }
         : {}),
       ...(includeMeasures && nextDims ? { photoDimensions: nextDims } : {}),
     },
@@ -1591,6 +1651,25 @@ export function transferSurveyProjectBetweenRooms(
   const ownedEntries = Object.entries(srcState.measures || sourceSession.measures || {}).filter(
     ([mid]) => ownsMeasure(project, mid, srcIds)
   );
+  const ownedPhotoIds = new Set(
+    Object.values(sourceSession.measurementPhotos || {})
+      .filter((photo) => ownsMeasure(project, photo.ownerStepId, srcIds))
+      .map((photo) => photo.id)
+  );
+  if (
+    Object.values(sourceSession.measureConflicts || {}).some((c) =>
+      ownsMeasure(project, c.measureId, srcIds)
+    ) ||
+    Object.values(sourceSession.photoDimensionConflicts || {}).some((c) =>
+      c.variants.some((v) => 'photoId' in v && ownedPhotoIds.has(v.photoId))
+    )
+  )
+    throw new Error(
+      surveyProjectText(
+        'Resolva os conflitos de medidas e fotos antes de mover este projeto.',
+        sourceSession.settings?.locale
+      )
+    );
   const recordedCount = ownedEntries.filter(([, m]) => hasRecordedEvidence(m)).length;
   if (recordedCount > 0 && opts.confirmedWithMeasures !== true) {
     return {
@@ -2501,10 +2580,7 @@ export function listFocusedProjectFrontElements(session) {
 
 export function projectReportContext(session) {
   const p = activeSurveyProject(session);
-  const collectionClosed = session?.collectionStatus === 'closed';
-  const hasCompletedAt = Boolean(p.completedAt && String(p.completedAt).trim());
-  const effectiveStatus =
-    (collectionClosed || hasCompletedAt) && p.status === 'in_progress' ? 'completed' : p.status;
+  const effectiveStatus = p.status;
   return {
     locationKind: normalizeProjectState(session).locationKind,
     projectId: p.id,

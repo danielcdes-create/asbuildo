@@ -703,7 +703,22 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     }
   }
 
-  const cachedAi = getValidCachedAiDiagnostics(session, inputHash, legacyCompatibleHashes);
+  const pendingAdministrativeText = (value) =>
+    /aguardando.{0,30}assinatura|pending.{0,30}(?:approval|signature)|awaiting.{0,30}(?:approval|signature)/i.test(
+      String(value || '')
+    );
+  const cached = getValidCachedAiDiagnostics(session, inputHash, legacyCompatibleHashes);
+  const cachedAi =
+    geo.readiness.status === 'apt' &&
+    cached &&
+    [
+      cached.executiveSummary,
+      cached.fabricationGuidance,
+      cached.limitationsNote,
+      ...cached.fieldActionItems,
+    ].some(pendingAdministrativeText)
+      ? null
+      : cached;
 
   const countsBySeverity = {
     high: findings.filter((f) => f.severity === 'high').length,
@@ -899,8 +914,9 @@ export function buildAiDiagnosticsPromptPayload(diagnostics, session, opts = {})
     fabricationReadiness: {
       status: diagnostics.geometricIntelligence.readiness.status,
       labelPtBr: diagnostics.geometricIntelligence.readiness.labelPtBr,
-      escopoLiberacao:
-        diagnostics.geometricIntelligence.readiness.approvalScope === 'cut_list_ready'
+      escopoLiberacao: !diagnostics.geometricIntelligence.readiness.aptForFabrication
+        ? 'sem liberação formal nesta revisão'
+        : diagnostics.geometricIntelligence.readiness.approvalScope === 'cut_list_ready'
           ? 'apto com plano de corte definido'
           : 'envelope as-built aprovado como base para detalhamento executivo',
       condicionantes: diagnostics.geometricIntelligence.readiness.conditions || [],

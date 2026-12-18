@@ -436,6 +436,7 @@ async function run() {
     const largeAsset = {
       ...asset,
       id: 'asset_large_transport',
+      createdAt: '2026-11-01T12:00:00.000Z',
       byteLength: largeBytes.length,
       sha256: createHash('sha256').update(largeBytes).digest('hex'),
     };
