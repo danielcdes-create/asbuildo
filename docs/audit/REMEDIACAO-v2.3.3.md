@@ -57,3 +57,9 @@ Os testes `test/audit-v233-*.test.js`, as regressões históricas, a integraçã
 ## Distribuição
 
 Use a sequência de `AGENTS.md` com o checkout limpo antes dos builds. O pacote Linux contém o binário musl e a aplicação PWA. Os canais de APK e EXE exigem manifesto assinado com a chave oficial e confirmação de versão, tamanho e SHA-256. Preserve o backup OTA da VPS para rollback.
+
+## Complemento da v2.3.4
+
+A suíte completa da tag v2.3.3 detectou reaproveitamento do rascunho após `Refazer` ou mudança da referência de uma cota. Agora o rascunho parcial é invalidado por ambas as ações e fica vinculado à revisão da própria observação. Um trio preenchido passa pelo fluxo normal de confirmação. As suítes de fluidez, posicionamento e retomada cobrem os três comportamentos.
+
+O relatório de aprovação limitada ao envelope e o nome do ZIP, que inclui o projeto, têm asserções atualizadas nas regressões históricas.

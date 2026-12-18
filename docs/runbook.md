@@ -44,8 +44,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
    docker compose up -d
    ```
 4. **Smoke pós-deploy obrigatório:**
-   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.3.3"`, header `x-asbuildo-store-healthy: true`.
-   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20303`, `manifest_signature` RSA-4096 presente e `sha256` idêntico aos manifestos em `artifacts/`.
+   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.3.4"`, header `x-asbuildo-store-healthy: true`.
+   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20304`, `manifest_signature` RSA-4096 presente e `sha256` idêntico aos manifestos em `artifacts/`.
    - `HEAD http://127.0.0.1:5173/apk` e `HEAD http://127.0.0.1:5173/exe` → `200 OK` com `Content-Length` exato.
 
 ---

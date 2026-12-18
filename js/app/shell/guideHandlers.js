@@ -331,7 +331,9 @@ export function createGuideHandlers(api) {
       canContinueSurvey,
       displayMeasureTitle,
       onPositionReferenceChange: (id, reference, anchor) => {
+        const previous = getSession();
         proSequence.onPositionReferenceChange(id, reference, anchor);
+        if (getSession() !== previous) clearReadingDraft();
         renderGuideStep();
       },
       renderGuideStep,
@@ -2136,6 +2138,7 @@ export function createGuideHandlers(api) {
       showStorageFailedMsg();
       return;
     }
+    clearReadingDraft();
     renderGuideStep();
     // Mantém também o texto de projeto inválido para o usuário poder corrigir.
     for (const draft of contextDraft) {
@@ -2186,12 +2189,32 @@ export function createGuideHandlers(api) {
     return `asbuildo_reading_draft_${session.id}_${encodeURIComponent(view.dataset.measureId)}`;
   }
 
+  function clearReadingDraft() {
+    const key = readingDraftKey();
+    if (!key) return;
+    try {
+      globalThis.localStorage.removeItem(key);
+    } catch {
+      /* Rascunho local indisponível. */
+    }
+  }
+
+  function currentReadingRevision() {
+    const measureId = $('guide-step-view')?.dataset.measureId || '';
+    return getSession().measures?.[measureId]?.updatedAt || null;
+  }
+
   function restoreReadingDraft() {
     const key = readingDraftKey();
     if (!key) return;
     try {
       const draft = JSON.parse(globalThis.localStorage.getItem(key) || 'null');
-      if (draft?.unit !== getSession().settings?.unit || !Array.isArray(draft.readings)) return;
+      if (
+        draft?.unit !== getSession().settings?.unit ||
+        draft?.revision !== currentReadingRevision() ||
+        !Array.isArray(draft.readings)
+      )
+        return;
       readingInputIds.forEach((id, index) => {
         const input = /** @type {HTMLInputElement | null} */ ($(id));
         if (input && typeof draft.readings[index] === 'string') input.value = draft.readings[index];
@@ -2213,12 +2236,20 @@ export function createGuideHandlers(api) {
       const original = [entry?.reading1, entry?.reading2, entry?.reading3].map(
         displayReadingInWorkUnit
       );
-      if (!readings.some(Boolean) || readings.every((value, index) => value === original[index])) {
+      if (
+        !readings.some(Boolean) ||
+        readings.every(Boolean) ||
+        readings.every((value, index) => value === original[index])
+      ) {
         globalThis.localStorage.removeItem(key);
       } else {
         globalThis.localStorage.setItem(
           key,
-          JSON.stringify({ readings, unit: getSession().settings?.unit })
+          JSON.stringify({
+            readings,
+            unit: getSession().settings?.unit,
+            revision: currentReadingRevision(),
+          })
         );
       }
     } catch {

@@ -108,7 +108,7 @@ test('v2.2.2 E2E browser: PDF (croqui sem corte em Teto, datas locais, anexo sem
     assert.match(bodyText, /Incerteza expandida \(U95\): não avaliada nesta revisão/);
 
     // 4) Coerência de APROVADA PARA FABRICAÇÃO com ressalvas explícitas
-    assert.match(bodyText, /APROVADA PARA FABRICAÇÃO/);
+    assert.match(bodyText, /APROVAÇÃO LIMITADA AO ENVELOPE AS-BUILT/);
     assert.doesNotMatch(bodyText, /Sem bloqueios ativos de liberação\./);
     assert.match(bodyText, /Condição de forro ainda não conferida/);
     assert.match(bodyText, /Lista de corte não elaborada nesta revisão/);

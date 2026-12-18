@@ -184,7 +184,7 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
     const calls = await page.evaluate(() => /** @type {any} */ (window).__ANDROID_CALLS__);
     assert.equal(calls[0].mimeType, 'application/zip');
     assert.equal(calls[0].share, true);
-    assert.match(calls[0].fileName, /^asbuildo-levantamento-Suite-v\d+\.zip$/);
+    assert.match(calls[0].fileName, /^asbuildo-levantamento-Suite-Painel_TV_Suite-v\d+\.zip$/);
     const zip = Buffer.from(calls[0].base64Data, 'base64');
     const files = new Map();
     for (let offset = 0; zip.readUInt32LE(offset) === 0x04034b50;) {
