@@ -16,16 +16,20 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY crates/asbuildo-core/Cargo.toml crates/asbuildo-core/Cargo.toml
 COPY asbuildo-server/Cargo.toml asbuildo-server/Cargo.toml
+COPY src-tauri/Cargo.toml src-tauri/Cargo.toml
 RUN sed -i -E 's/^version\s*=\s*"[^"]+"/version = "0.0.0"/' Cargo.toml && \
-    awk 'BEGIN{pkg=""} /^\[\[package\]\]/{pkg=""} /^name = "(asbuildo-core|asbuildo-server)"/{pkg=$3} /^version = / && pkg != "" {$0="version = \"0.0.0\""; pkg=""} {print}' Cargo.lock > Cargo.lock.norm && \
+    sed -i -E 's/^version\s*=\s*"[^"]+"/version = "0.0.0"/' src-tauri/Cargo.toml && \
+    awk 'BEGIN{pkg=""} /^\[\[package\]\]/{pkg=""} /^name = "(asbuildo-core|asbuildo-server|asbuildo-tauri)"/{pkg=$3} /^version = / && pkg != "" {$0="version = \"0.0.0\""; pkg=""} {print}' Cargo.lock > Cargo.lock.norm && \
     mv Cargo.lock.norm Cargo.lock && \
-    mkdir -p crates/asbuildo-core/src asbuildo-server/src && \
+    mkdir -p crates/asbuildo-core/src asbuildo-server/src src-tauri/src && \
     printf 'pub const APP_VERSION: &str = "0.0.0";\n' > crates/asbuildo-core/src/lib.rs && \
     printf 'pub fn stub() {}\n' > asbuildo-server/src/lib.rs && \
-    printf 'fn main() {}\n' > asbuildo-server/src/main.rs
+    printf 'fn main() {}\n' > asbuildo-server/src/main.rs && \
+    printf 'pub fn stub() {}\n' > src-tauri/src/lib.rs && \
+    printf 'fn main() {}\n' > src-tauri/src/main.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
-    CARGO_INCREMENTAL=0 cargo build --release -p asbuildo-server --target x86_64-unknown-linux-musl && \
+    CARGO_INCREMENTAL=0 cargo build --locked --release -p asbuildo-server --target x86_64-unknown-linux-musl && \
     rm -rf crates/asbuildo-core/src asbuildo-server/src \
            target/x86_64-unknown-linux-musl/release/asbuildo-server \
            target/x86_64-unknown-linux-musl/release/deps/asbuildo* \
@@ -36,9 +40,10 @@ FROM rust-deps AS rust-builder
 COPY Cargo.toml Cargo.lock ./
 COPY crates/asbuildo-core ./crates/asbuildo-core
 COPY asbuildo-server ./asbuildo-server
+COPY src-tauri/Cargo.toml src-tauri/Cargo.toml
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
-    CARGO_INCREMENTAL=0 cargo build --release -p asbuildo-server --target x86_64-unknown-linux-musl && \
+    CARGO_INCREMENTAL=0 cargo build --locked --release -p asbuildo-server --target x86_64-unknown-linux-musl && \
     install -Dm755 target/x86_64-unknown-linux-musl/release/asbuildo-server /out/asbuildo-server
 
 # --- Runtime completo compilado a partir do código-fonte (`docker buildx build --target runtime-standalone`) ---

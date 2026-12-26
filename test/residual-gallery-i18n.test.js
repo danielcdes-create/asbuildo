@@ -305,7 +305,8 @@ describe('D-C3 i18n chrome en-US', () => {
     const ai = readFileSync(join(root, 'js/app/shell/aiHandlers.js'), 'utf8');
     assert.match(guide, /from ['"]\.\.\/\.\.\/domain\/i18n\.js['"]/);
     assert.match(guide, /guide\.msg\.markedAbsent/);
-    assert.match(guide, /guide\.final\.absentTitle/);
+    const finalReading = readFileSync(join(root, 'js/app/shell/guideFinalReading.js'), 'utf8');
+    assert.match(finalReading, /guide\.final\.absentTitle/);
     assert.match(library, /from ['"]\.\.\/\.\.\/domain\/i18n\.js['"]/);
     assert.match(library, /library\.(msg\.envNameRequired|prompt\.envName|confirm\.newEnv)/);
     assert.match(library, /library\.meta\.empty/);

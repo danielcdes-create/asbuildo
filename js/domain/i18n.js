@@ -9,6 +9,8 @@ import { GUIDE_STEPS } from './guide.js';
 import { PROFILES, MODULE_DEFS, QTY_UI, COUNTABLE_KINDS } from './profiles.js';
 import { MEASURE_ROLES } from './dimensions.js';
 import { guideEnFromPt } from './i18n-guide-en.js';
+import { guideCatalogEnglish } from './guideEnglishCatalog.js';
+import { SINK_COMPONENT_TYPES } from './sinkAssembly.js';
 import { systemText } from './uiSystemText.js';
 
 /** @typedef {'pt-BR'|'en-US'} UiLocale */
@@ -2065,6 +2067,25 @@ export function localizeGuideStep(step, locale) {
   for (const field of ['title', 'why', 'how', 'toolTip', 'section']) {
     const key = `guide.step.${step.id}.${field}`;
     if (UI_STRINGS[key]) out[field] = t(key, loc);
+  }
+  if (step.measurementReference)
+    out.measurementReference =
+      guideCatalogEnglish(step.measurementReference) ?? step.measurementReference;
+  const component = SINK_COMPONENT_TYPES.find(({ kind }) => kind === step.sinkComponentKind);
+  const field = component?.fields.find(({ key }) => key === step.sinkFieldKey);
+  if (component && field) {
+    out.section = 'Sink · ' + guideEnFromPt(component.label);
+    out.title = step.title.split(' · ', 1)[0] + ' · ' + guideEnFromPt(field.label);
+    out.why = guideEnFromPt(component.description);
+    out.how = guideEnFromPt(field.how.trim());
+    if (field.kind === 'measure') {
+      out.how +=
+        ' Take 3 readings at the same point. If you cannot measure, mark NOT MEASURED, enter the reason and link a photo or point that documents the restriction.';
+      out.toolTip =
+        'Use a tape measure, laser or other suitable instrument. Record actual readings. Photos and design dimensions do not substitute for a measurement.';
+    } else {
+      out.toolTip = 'Record verified observations and link identifiable evidence.';
+    }
   }
   return out;
 }

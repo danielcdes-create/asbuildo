@@ -9,7 +9,8 @@ import { infoTipPair } from './infoTips.js';
 
 /** @param {any} ctx @param {string} id */
 const wallName = (ctx, id) =>
-  'Parede ' + ((ctx.session.proSequence || []).find((w) => w.id === id)?.order ?? '?');
+  uiText('Parede ', 'Wall ', ctx.session.settings?.locale) +
+  ((ctx.session.proSequence || []).find((w) => w.id === id)?.order ?? '?');
 /** @param {any} ctx @param {any} source */
 function editButton(ctx, source) {
   return (
@@ -38,11 +39,16 @@ export function sharedWallHtml(ctx, wall) {
             .map((c) => wallName(ctx, c.wallId)),
           ...model.horizontalContacts
             .filter((c) => c.source.key === source.key)
-            .map((c) => (c.surface === 'floor' ? 'Piso' : 'Teto')),
+            .map((c) => (c.surface === 'floor' ? tr('Piso', 'Floor') : tr('Teto', 'Ceiling'))),
         ]),
       ];
       return names.length
-        ? '<p><strong>' + e(source.label) + '</strong> · também em ' + e(names.join(', ')) + '.</p>'
+        ? '<p><strong>' +
+            e(source.label) +
+            '</strong>' +
+            tr(' · também em ', ' · also on ') +
+            e(names.join(', ')) +
+            '.</p>'
         : '';
     })
     .join('');
@@ -55,14 +61,17 @@ export function sharedWallHtml(ctx, wall) {
         e(c.source.label) +
         '</strong><p>' +
         (c.projected
-          ? 'Projeção frontal do volume medido. Cadastro na '
-          : 'Mesmo elemento, cadastrado na ') +
+          ? tr(
+              'Projeção frontal do volume medido. Cadastro na ',
+              'Front projection of the measured volume. Recorded on '
+            )
+          : tr('Mesmo elemento, cadastrado na ', 'Same element, recorded on ')) +
         e(wallName(ctx, c.source.hostWallId)) +
-        '. Nesta vista: X ' +
+        tr('. Nesta vista: X ', '. In this view: X ') +
         e(ctx.fmt(c.start)) +
-        ' a ' +
+        tr(' a ', ' to ') +
         e(ctx.fmt(c.end)) +
-        ' · piso à base ' +
+        tr(' · piso à base ', ' · floor to base ') +
         e(ctx.fmt(c.bottom)) +
         '.</p>' +
         editButton(ctx, c.source) +
@@ -75,9 +84,13 @@ export function sharedWallHtml(ctx, wall) {
       (p) =>
         '<p class="pro-shared-pending">' +
         e(p.label) +
-        ': falta ' +
+        tr(': falta ', ': missing ') +
         e(p.missing.join(', ')) +
-        ' para calcular contatos nas outras superfícies.</p>'
+        tr(
+          ' para calcular contatos nas outras superfícies.',
+          ' needed to calculate contacts on the other surfaces.'
+        ) +
+        '</p>'
     )
     .join('');
   if (!rows && !outgoing && !pending) return '';
@@ -90,7 +103,8 @@ export function sharedWallHtml(ctx, wall) {
     )
   );
   return (
-    '<details class="pro-shared-elements context-help" aria-label="Compartilhamento da ' +
+    '<details class="pro-shared-elements context-help" aria-label="' +
+    tr('Compartilhamento da ', 'Shared elements on ') +
     e(wallName(ctx, wall.id)) +
     '"><summary>' +
     tr('Um cadastro · várias superfícies', 'One element · several surfaces') +
@@ -123,7 +137,11 @@ export function surfaceContactsSvg(ctx, surface) {
       })
       .join(' ');
   const contacts = ctx.spatial.horizontalContacts.filter((c) => c.surface === surface);
-  const label = surface === 'floor' ? 'Piso · contatos no nível 0' : 'Teto alto · contatos';
+  const tr = (pt, en) => uiText(pt, en, ctx.session.settings?.locale);
+  const label =
+    surface === 'floor'
+      ? tr('Piso · contatos no nível 0', 'Floor · contacts at level 0')
+      : tr('Teto alto · contatos', 'Upper ceiling · contacts');
   const theme = isLightThemeActive() ? 'sun' : 'dark';
   const groups = new Map();
   for (const contact of contacts) {
@@ -142,7 +160,8 @@ export function surfaceContactsSvg(ctx, surface) {
         escapeXml(c.source.key) +
         '" data-shared-edit="' +
         escapeXml(c.source.editMeasureId) +
-        '" tabindex="0" role="button" aria-label="Editar ' +
+        '" tabindex="0" role="button" aria-label="' +
+        tr('Editar ', 'Edit ') +
         escapeXml(c.source.label) +
         ' (' +
         escapeXml(fmtMm(c.height)) +
@@ -203,7 +222,8 @@ export function sharedSurfacesHtml(ctx) {
             (c) =>
               '<li><strong>' +
               e(c.source.label) +
-              '</strong> · cota ' +
+              '</strong>' +
+              tr(' · cota ', ' · elevation ') +
               e(ctx.fmt(c.height)) +
               '<br>' +
               editButton(ctx, c.source) +

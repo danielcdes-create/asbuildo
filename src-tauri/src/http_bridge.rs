@@ -95,7 +95,7 @@ pub struct NativeHttpBridge {
 
 fn build_native_reqwest_client() -> Result<reqwest::Client, String> {
     let redirect_limit = Policy::limited(10);
-    reqwest::Client::builder()
+    asbuildo_core::http_client::client_builder()
         .cookie_store(true)
         .user_agent(format!("Asbuildo-Native/{APP_VERSION} (Tauri-v2; Rust)"))
         .connect_timeout(Duration::from_secs(12))
@@ -157,7 +157,7 @@ impl NativeHttpBridge {
         let normalized = normalize_allowed_native_server_url(candidate_server_url)?;
         let health_url = Url::parse(&format!("{normalized}/api/health"))
             .map_err(|e| format!("URL de sondagem /api/health inválida: {e}"))?;
-        let probe_client = reqwest::Client::builder()
+        let probe_client = asbuildo_core::http_client::client_builder()
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(8))
             .user_agent(format!("Asbuildo-Native/{APP_VERSION} (HealthProbe)"))

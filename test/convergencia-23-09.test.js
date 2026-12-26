@@ -172,7 +172,7 @@ describe('K02 ocupação da cuba', () => {
     assert.match(line, /Referência de ocupação \(máximo observado\)/);
     assert.match(line, /420/);
     const guideSource = readFileSync(
-      new URL('../js/app/shell/guideHandlers.js', import.meta.url),
+      new URL('../js/app/shell/guideFinalReading.js', import.meta.url),
       'utf8'
     );
     assert.match(guideSource, /formatSafeReadingLine\(entry,/);

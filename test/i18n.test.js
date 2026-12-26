@@ -33,12 +33,50 @@ import {
 } from '../js/domain/i18n.js';
 import { exportHumanReport } from '../js/domain/export.js';
 import { createSession } from '../js/domain/session.js';
+import { guideCatalogEnglish } from '../js/domain/guideEnglishCatalog.js';
+import { SINK_COMPONENT_TYPES } from '../js/domain/sinkAssembly.js';
 
 describe('I18N-01 key parity gate', () => {
   it('todas as chaves têm pt-BR e en-US', () => {
     assert.doesNotThrow(() => assertI18nKeyParity());
     const keys = Object.keys(UI_STRINGS);
     assert.ok(keys.length > 200, `catálogo pequeno demais: ${keys.length}`);
+  });
+
+  it('cobre os textos técnicos do guia em inglês e preserva as referências de medida', () => {
+    for (const step of GUIDE_STEPS) {
+      const en = localizeGuideStep(step, 'en-US');
+      assert.equal(localizeGuideStep(step, 'pt-BR'), step);
+      for (const field of ['title', 'why', 'how', 'toolTip', 'section']) {
+        if (!step[field]) continue;
+        assert.ok(guideCatalogEnglish(step[field]), step.id + '.' + field);
+        for (const token of step[field].match(
+          /\b(?:Int|Ext|NPA|Lint|Lext|Cint|Aint|Dint|D9 Pro)\b/g
+        ) || [])
+          assert.ok(en[field].includes(token), step.id + '.' + field + ' ' + token);
+      }
+    }
+    const floor = GUIDE_STEPS.find((step) => step.id === 'ceiling_slope_howto');
+    assert.ok(floor);
+    assert.match(localizeGuideStep(floor, 'en-US').how, /arctan/);
+  });
+
+  it('traduz instruções de peças da pia mantendo o código da peça e o identificador do campo', () => {
+    for (const component of SINK_COMPONENT_TYPES) {
+      assert.ok(guideCatalogEnglish(component.description), component.kind);
+      for (const field of component.fields) {
+        const step = {
+          id: 'fixture_' + field.key,
+          title: 'PT-01 · ' + field.label,
+          sinkComponentKind: component.kind,
+          sinkFieldKey: field.key,
+        };
+        const en = localizeGuideStep(step, 'en-US');
+        assert.equal(en.id, step.id);
+        assert.equal(en.title, 'PT-01 · ' + guideCatalogEnglish(field.label));
+        assert.ok(en.how.startsWith(guideCatalogEnglish(field.how)));
+      }
+    }
   });
 
   it('catálogo cobre domínios exigidos', () => {

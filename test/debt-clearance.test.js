@@ -214,7 +214,7 @@ describe('pé-direito escala com paredes', () => {
 
 describe('XSS final-box formatTripleStats', () => {
   it('guideHandlers escapa formatTripleStats no final-box', () => {
-    const guideHandlers = readFileSync(join(root, 'js/app/shell/guideHandlers.js'), 'utf8');
+    const guideHandlers = readFileSync(join(root, 'js/app/shell/guideFinalReading.js'), 'utf8');
     assert.match(guideHandlers, /escapeHtml\(\s*formatTripleStats\s*\(/);
     assert.doesNotMatch(guideHandlers, /Estatísticas:<\/strong>\s*\$\{formatTripleStats\(/);
   });

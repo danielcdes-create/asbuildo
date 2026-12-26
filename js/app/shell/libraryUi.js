@@ -1,4 +1,6 @@
 // @ts-check
+import { createLibraryRecovery } from './libraryRecovery.js';
+import { createLibrarySyncUi } from './librarySyncUi.js';
 /**
  * Biblioteca de ambientes, recuperação, import/export de sessão, multi-aba.
  */
@@ -26,12 +28,12 @@ import {
   selectSurveyProject,
   updateSurveyProject,
 } from '../../domain/surveyProjects.js';
-import { pushSessionSnapshot, restoreSessionSnapshot } from '../../domain/sessionHistory.js';
-import { renderRecoveryCenterHtml, renderRevisitDiffHtml } from '../../ui/recoveryView.js';
-import { diffSessionMeasures, summarizeRevisitDiff } from '../../domain/sessionRevisit.js';
+import { pushSessionSnapshot } from '../../domain/sessionHistory.js';
+import { renderRecoveryCenterHtml } from '../../ui/recoveryView.js';
+
 import { measureStepsForSession } from '../sessionHelpers.js';
 import { closePhotoOverlayEditors as closePhotoAnnotator } from '../../ui/photoOverlayEditor.js';
-import { t, localizeGuideStep } from '../../domain/i18n.js';
+import { t } from '../../domain/i18n.js';
 import { systemHtml, systemText, systemError, uiText } from '../../domain/uiSystemText.js';
 import {
   groupEntriesByProject,
@@ -46,14 +48,8 @@ import {
   resolveProfileDef,
 } from '../../domain/profiles.js';
 import { exportHumanReport } from '../../domain/export.js';
-import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPrefs.js';
-import {
-  alertDialog,
-  confirmDialog,
-  confirmThen,
-  formDialog,
-  promptDialog,
-} from '../../ui/appModal.js';
+import { shouldSuggestExpertMode } from '../../domain/fieldPrefs.js';
+import { alertDialog, confirmDialog, formDialog, promptDialog } from '../../ui/appModal.js';
 import {
   HIERARCHY_ICON as ICON,
   buildCreateSurveyProjectDialogSpec,
@@ -269,32 +265,28 @@ export function createLibraryUi(api, opts = {}) {
     });
   }
 
-  /**
-   * Compara um snapshot (visita antiga) com a coleta atual e renderiza o
-   * diff em #recovery-diff-panel (revisita — DATA-04/sessionRevisit.js).
-   * @param {string} snapshotId
-   */
-  function onCompareSnapshot(snapshotId) {
-    const oldSession = restoreSessionSnapshot(snapshotId, undefined);
-    if (!oldSession) {
-      showStorageError('Snapshot corrompido ou ausente.');
-      return;
-    }
-    const newSession = getSession();
-    const steps = measureStepsForSession(newSession);
-    const toleranceMm = newSession?.settings?.designToleranceMm ?? 5;
-    const rows = diffSessionMeasures(oldSession, newSession, steps, toleranceMm).map((row) => {
-      const step = steps.find((item) => item.id === row.id);
-      const customLabel =
-        newSession.measures?.[row.id]?.customLabel || oldSession.measures?.[row.id]?.customLabel;
-      return step && !customLabel
-        ? { ...row, title: localizeGuideStep(step, locale()).title }
-        : row;
-    });
-    const summary = summarizeRevisitDiff(rows);
-    const panel = $('recovery-diff-panel');
-    if (panel) panel.innerHTML = renderRevisitDiffHtml(rows, summary, { fmt, locale: locale() });
-  }
+  const {
+    onCompareSnapshot,
+    onRestoreSnapshotAsNew,
+    onReindexLibrary,
+    onStorageSync,
+    onImportSessionFile,
+    onDownloadLibraryBackup,
+    onRestoreLibraryBackup,
+    onDownloadSession,
+  } = createLibraryRecovery({
+    api,
+    $,
+    store,
+    library,
+    intakeDraft,
+    banners,
+    getSession,
+    fmt,
+    locale,
+    showStorageError,
+    renderLibraryPanel,
+  });
 
   /**
    * A partir do 3º ambiente sem Modo experiente ligado, sugere 1× (§6.3 da
@@ -2038,324 +2030,6 @@ export function createLibraryUi(api, opts = {}) {
     maybeSuggestExpertMode();
   }
 
-  async function onRestoreSnapshotAsNew(snapshotId) {
-    intakeDraft.persistIntakeDraftNow();
-    const r = await library.onRestoreSnapshotAsNew(snapshotId);
-    if (!r.ok) {
-      if (!r.cancelled) showStorageError(r.error);
-      return;
-    }
-    api.resetIllustratedReportState?.();
-    // Fecha o anotador de fotos ao trocar de sessão: diferente do lightbox,
-    // o overlay do anotador não trava o fundo (inert) enquanto aberto — se
-    // ficasse aberto com um onSave pendente e o usuário trocasse de sessão
-    // (o fundo continua clicável), "Salvar marcação" gravaria a foto anotada
-    // na sessão NOVA em vez da sessão de origem (vazamento entre clientes,
-    // achado real da revisão final). Fechar aqui invalida esse onSave.
-    closePhotoAnnotator();
-    api.renderIntake();
-    api.setStageVisibility();
-    renderLibraryPanel();
-    const msg = $('intake-session-msg');
-    if (msg) {
-      msg.className = r.partial || r.warning ? 'alert warn' : 'alert success';
-      msg.textContent =
-        r.partial || r.warning
-          ? t('library.msg.partialMedia', locale())
-          : t('library.msg.snapshotRestored', locale(), { title: r.title });
-      msg.classList.remove('hidden');
-    }
-  }
-
-  function onReindexLibrary() {
-    intakeDraft.persistIntakeDraftNow();
-    const loc = locale();
-    return confirmThen(
-      uiText(
-        'Reindexar biblioteca?\n\nCorpos órfãos voltam ao índice; entradas sem corpo são removidas. Um backup do índice é gravado antes.',
-        'Reindex library?\n\nOrphan bodies return to the index; entries without a body are removed. The index is backed up first.',
-        loc
-      ),
-      (ok) => {
-        if (!ok) return;
-        const raw = library.onReindexLibrary({ confirmed: true });
-        const applyResult = (r) => {
-          if (!r?.ok) {
-            if (!r?.cancelled) showStorageError(r?.error);
-            return;
-          }
-          api.renderIntake();
-          api.setStageVisibility();
-          renderLibraryPanel();
-          const msg = $('intake-session-msg');
-          if (msg) {
-            msg.className = 'alert success';
-            msg.textContent = r.message || '';
-            msg.classList.remove('hidden');
-          }
-        };
-        if (raw && typeof (/** @type {any} */ (raw).then) === 'function') {
-          return /** @type {Promise<any>} */ (raw).then(applyResult);
-        }
-        applyResult(raw);
-      }
-    );
-  }
-
-  function onStorageSync(ev) {
-    const beforeSessionId = getSession()?.id || null;
-    const beforeMeasureId =
-      store.getState().guideListSubview === 'form'
-        ? $('guide-step-view')?.dataset?.measureId || null
-        : null;
-    const domDrafts =
-      beforeMeasureId && typeof api.captureUnsavedDomDrafts === 'function'
-        ? api.captureUnsavedDomDrafts()
-        : null;
-    const activeEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ (
-      typeof document !== 'undefined' ? document.activeElement : null
-    );
-    const activeId = activeEl?.id || '';
-    const isEditingMeasureField =
-      store.getState().guideListSubview === 'form' &&
-      [
-        'r1',
-        'r2',
-        'r3',
-        'design-mm',
-        'measure-notes',
-        'station-mm',
-        'plumb-base-height',
-        'plumb-position-x',
-        'plumb-start-height',
-        'plumb-end-height',
-      ].includes(activeId);
-    const savedActiveVal = isEditingMeasureField ? activeEl?.value : null;
-    const savedMeasureId = isEditingMeasureField
-      ? activeEl?.dataset?.measureId || $('guide-step-view')?.dataset?.measureId || null
-      : null;
-
-    const r = library.onStorageSync(ev);
-    if (!r) return;
-    if (r.kind === 'same_session') {
-      banners.showMultiTabBanner(r.banner);
-      if (r.session.stage !== r.prevStage) api.setStageVisibility();
-      else if (r.session.stage === 'intake') api.renderIntake();
-      else if (r.session.stage === 'guided_measure') {
-        api.renderGuideStep();
-        const afterMeasureId = $('guide-step-view')?.dataset?.measureId || null;
-        if (
-          domDrafts &&
-          r.session.id === beforeSessionId &&
-          beforeMeasureId &&
-          afterMeasureId === beforeMeasureId &&
-          typeof api.restoreUnsavedDomDrafts === 'function'
-        ) {
-          api.restoreUnsavedDomDrafts(domDrafts);
-        } else if (isEditingMeasureField && typeof savedActiveVal === 'string') {
-          const restoredEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ ($(activeId));
-          const currentMeasureId =
-            restoredEl?.dataset?.measureId || $('guide-step-view')?.dataset?.measureId || null;
-          if (restoredEl && (!savedMeasureId || savedMeasureId === currentMeasureId)) {
-            restoredEl.value = savedActiveVal;
-          }
-        }
-      } else if (r.session.stage === 'review') api.renderReview();
-    } else {
-      renderLibraryPanel();
-    }
-  }
-
-  /**
-   * @param {File|null|undefined} file
-   * @param {'new'|'replace'|'merge'} [mode]
-   */
-  async function onImportSessionFile(file, mode = 'new') {
-    if (!file) return;
-    const r = await library.importSessionFile(file, {
-      mode,
-      persistIntakeDraftNow: () => intakeDraft.persistIntakeDraftNow(),
-    });
-    const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
-    const loc = locale();
-    if (!r.ok) {
-      if (r.cancelled) return;
-      if (msg) {
-        msg.className = 'alert error';
-        msg.textContent = systemError(r.error || t('library.msg.importFail', loc), loc);
-        msg.classList.remove('hidden');
-      }
-      return;
-    }
-    api.resetIllustratedReportState?.();
-    // Fecha o anotador de fotos ao trocar de sessão: diferente do lightbox,
-    // o overlay do anotador não trava o fundo (inert) enquanto aberto — se
-    // ficasse aberto com um onSave pendente e o usuário trocasse de sessão
-    // (o fundo continua clicável), "Salvar marcação" gravaria a foto anotada
-    // na sessão NOVA em vez da sessão de origem (vazamento entre clientes,
-    // achado real da revisão final). Fechar aqui invalida esse onSave.
-    closePhotoAnnotator();
-    api.renderIntake();
-    api.setStageVisibility();
-    if (msg) {
-      msg.className = r.partial || r.warning ? 'alert warn' : 'alert success';
-      const summary = r.summary || '';
-      msg.textContent =
-        r.mode === 'merge'
-          ? t('library.msg.importMerge', loc, { summary })
-          : r.mode === 'replace'
-            ? t('library.msg.importReplace', loc, { summary })
-            : t('library.msg.importNew', loc);
-      if (r.partial || r.warning) msg.textContent += ' ' + t('library.msg.partialMedia', loc);
-      msg.classList.remove('hidden');
-    }
-    renderLibraryPanel();
-  }
-
-  /** Mensagem inline da área de backup (Central de recuperação). */
-  function showBackupMsg(kind, text) {
-    const msg = $('backup-msg');
-    if (!msg) return;
-    msg.className = kind === 'success' ? 'alert success' : 'alert error';
-    msg.textContent = kind === 'success' ? text : systemError(text, locale());
-    msg.classList.remove('hidden');
-  }
-
-  let backupBusy = false;
-  async function onDownloadLibraryBackup() {
-    if (backupBusy) return { ok: false, busy: true };
-    backupBusy = true;
-    const backupBtn = /** @type {HTMLButtonElement|null} */ (
-      $('btn-backup-download') || $('btn-download-library-backup')
-    );
-    if (backupBtn) {
-      backupBtn.disabled = true;
-      backupBtn.setAttribute('aria-busy', 'true');
-    }
-    try {
-      const includeMedia =
-        /** @type {HTMLInputElement|null} */ ($('backup-include-media'))?.checked === true;
-      let r = await library.downloadLibraryBackup({ includeMedia });
-      if (!r?.ok && r?.partialAvailable) {
-        const confirmMsg = uiText(
-          `${r.error}\n\nDeseja exportar um backup parcial apenas com os ambientes legíveis? O carimbo de backup completo anterior será mantido.`,
-          `${r.error}\n\nDo you want to export a partial backup with only readable rooms? The previous full backup timestamp will be preserved.`,
-          locale()
-        );
-        if (!(await confirmDialog(confirmMsg))) {
-          showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
-          return r;
-        }
-        r = await library.downloadLibraryBackup({ includeMedia, allowPartial: true });
-      }
-      if (!r?.ok) {
-        if (r?.cancelled) return r;
-        showBackupMsg('error', r?.error || 'Falha ao gerar o backup.');
-        return r;
-      }
-      if (r.partial) {
-        showBackupMsg(
-          'error',
-          r.warning ||
-            uiText(
-              `Backup parcial com ${r.count} ambiente(s). Ambientes ilegíveis ficaram de fora.`,
-              `Partial backup with ${r.count} room(s). Unreadable rooms were omitted.`,
-              locale()
-            )
-        );
-        return r;
-      }
-      setLastBackupAt(new Date().toISOString());
-      $('backup-reminder')?.classList.add('hidden');
-      showBackupMsg(
-        'success',
-        uiText(
-          `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. Guarde o arquivo fora deste aparelho.`,
-          `Backup with ${r.count} room(s) downloaded${includeMedia ? ' (with photos)' : ' (without photos)'}. Keep the file outside this device.`,
-          locale()
-        )
-      );
-      return r;
-    } finally {
-      backupBusy = false;
-      if (backupBtn) {
-        backupBtn.disabled = false;
-        backupBtn.removeAttribute('aria-busy');
-      }
-    }
-  }
-
-  /** @param {File|null|undefined} file */
-  async function onRestoreLibraryBackup(file) {
-    if (!file) return;
-    const r = await library.restoreLibraryBackup(file);
-    if (!r.ok) {
-      showBackupMsg('error', r.error || 'Falha ao restaurar o backup.');
-      return r;
-    }
-    if (r.background) {
-      renderLibraryPanel();
-      showBackupMsg(
-        'success',
-        uiText(
-          `${r.restored} ambiente(s) restaurados na biblioteca.`,
-          `${r.restored} room(s) restored in the library.`,
-          locale()
-        )
-      );
-      return r;
-    }
-    api.resetIllustratedReportState?.();
-    closePhotoAnnotator();
-    api.renderIntake();
-    api.setStageVisibility();
-    renderLibraryPanel();
-    const base = uiText(
-      `${r.restored} de ${r.total} ambiente(s) restaurados como novos — nada foi sobrescrito.`,
-      `${r.restored} of ${r.total} room(s) restored as new — nothing was overwritten.`,
-      locale()
-    );
-    if ((r.photoStripped ?? 0) > 0) {
-      // Cota do navegador estourou no meio: os ambientes entraram, mas sem as
-      // fotos. Dizer "restaurado" em verde e omitir isso seria enganoso.
-      showBackupMsg(
-        'error',
-        base +
-          ' ' +
-          uiText(
-            `Atenção: em ${r.photoStripped} deles as FOTOS não couberam no espaço do navegador e foram removidas. Libere espaço (apague ambientes antigos) e restaure de novo se precisar das fotos.`,
-            `Warning: photos in ${r.photoStripped} room(s) exceeded browser storage and were removed. Free space (delete old rooms) and restore again if you need the photos.`,
-            locale()
-          )
-      );
-      return r;
-    }
-    showBackupMsg('success', base);
-    return r;
-  }
-
-  async function onDownloadSession(includePhoto = false) {
-    const loc = locale();
-    if (includePhoto && !(await confirmDialog(t('library.confirm.downloadMedia', loc)))) {
-      return;
-    }
-    const r = await library.downloadSessionFile({ includePhoto });
-    return finish(r);
-    function finish(r) {
-      if (r?.cancelled) return r;
-      const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
-      if (!msg) return r;
-      msg.className = r?.ok ? 'alert success' : 'alert error';
-      msg.textContent = r?.ok
-        ? includePhoto
-          ? t('library.msg.downloadedMedia', loc)
-          : t('library.msg.downloadedSafe', loc)
-        : systemError(r?.error || t('library.msg.downloadFail', loc), loc);
-      msg.classList.remove('hidden');
-      return r;
-    }
-  }
-
   /**
    * Abre o diálogo de nome obrigatório (+ chips). Confirmação destrutiva
    * do ambiente atual só depois de um nome válido.
@@ -2518,283 +2192,14 @@ export function createLibraryUi(api, opts = {}) {
     api.updateAppChrome?.();
   }
 
-  function showSyncMsg(kind, text) {
-    const msg = $('sync-msg') || $('home-session-msg');
-    if (!msg) return;
-    msg.className =
-      kind === 'success' ? 'alert success' : kind === 'warn' ? 'alert warn' : 'alert error';
-    msg.textContent = kind === 'error' ? systemError(text, locale()) : text;
-    msg.classList.remove('hidden');
-    msg.removeAttribute('hidden');
-  }
-
-  function includePhotoChecked() {
-    return /** @type {HTMLInputElement|null} */ ($('sync-include-photo'))?.checked === true;
-  }
-
-  function selectedRemoteId() {
-    return String(/** @type {HTMLSelectElement|null} */ ($('sync-remote-id'))?.value || '').trim();
-  }
-
-  /**
-   * @param {{ entries?: Array<{ id: string, title?: string, projectName?: string }> }|null|undefined} libraryPayload
-   */
-  function fillRemoteSelect(libraryPayload) {
-    const sel = /** @type {HTMLSelectElement|null} */ ($('sync-remote-id'));
-    if (!sel) return;
-    const prev = sel.value;
-    const entries = libraryPayload?.entries || [];
-    sel.innerHTML = '';
-    if (entries.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = t('sync.remoteEmpty', locale());
-      sel.appendChild(opt);
-      return;
-    }
-    for (const e of entries) {
-      const opt = document.createElement('option');
-      opt.value = e.id;
-      const title = e.title || e.id;
-      opt.textContent = e.projectName ? `${title} · ${e.projectName}` : title;
-      sel.appendChild(opt);
-    }
-    if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
-  }
-
-  /**
-   * @param {HTMLInputElement|null} tokenInput
-   * @returns {{ ok: boolean, error?: string }}
-   */
-  function persistManualSyncToken(tokenInput) {
-    if (!tokenInput) return { ok: true };
-    const raw = tokenInput.value.trim();
-    if (!raw) {
-      const existing = library.loadSyncToken?.() || '';
-      if (existing) tokenInput.value = existing;
-      else library.saveSyncToken?.('');
-      return { ok: true };
-    }
-    const res = library.saveSyncToken?.(raw);
-    if (res && res.ok === false) return res;
-    return { ok: true };
-  }
-
-  /**
-   * @param {{ quiet?: boolean, silentIfUnauthenticated?: boolean }} [opts]
-   */
-  async function onSyncStatus(opts = {}) {
-    const quiet = opts.quiet === true;
-    const silentIfUnauthenticated = opts.silentIfUnauthenticated === true;
-    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    const savedBefore = persistManualSyncToken(tokenInput);
-    if (!savedBefore.ok) {
-      const statusEl = $('sync-status');
-      const errText = savedBefore.error || t('sync.msg.fail', locale());
-      if (statusEl) statusEl.textContent = systemError(errText, locale());
-      updateOperationalSyncIndicator('error');
-      if (!quiet) showSyncMsg('error', errText);
-      return { ok: false, error: errText };
-    }
-    const statusEl = $('sync-status');
-    const r = await library.fetchSyncStatus();
-    if (!r.ok) {
-      if (!silentIfUnauthenticated) updateOperationalSyncIndicator('error');
-      if (silentIfUnauthenticated) return r;
-      if (statusEl)
-        statusEl.textContent = systemError(r.error || t('sync.msg.fail', locale()), locale());
-      if (!quiet) showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
-      return r;
-    }
-    if (silentIfUnauthenticated && !r.syncEnabled) {
-      updateOperationalSyncIndicator('saved');
-      return r;
-    }
-    const loc = locale();
-    if (tokenInput && r.syncEnabled && r.sessionAuth && !tokenInput.value) {
-      tokenInput.placeholder = t('sync.tokenAutoPlaceholder', loc);
-    }
-    const statusText = r.syncEnabled
-      ? t(r.sessionAuth ? 'sync.status.sessionAuth' : 'sync.status.on', loc, {
-          count: String(r.entryCount ?? 0),
-        })
-      : t('sync.status.off', loc);
-    if (statusEl) statusEl.textContent = statusText;
-    updateOperationalSyncIndicator(r.syncEnabled ? 'synced' : 'saved');
-    if (r.syncEnabled) {
-      const listed = await library.fetchSyncLibrary();
-      if (listed.ok) fillRemoteSelect(listed.library);
-      if (quiet && library.syncOnlineNow) {
-        const online = await library.syncOnlineNow({ includePhoto: false });
-        if (online?.ok && online.syncEnabled) {
-          updateOperationalSyncIndicator('synced');
-          if (online.pulled > 0) renderLibraryPanel();
-          if (statusEl) {
-            statusEl.textContent = t('sync.status.online', loc, {
-              count: String(online.entryCount ?? r.entryCount ?? 0),
-              pushed: String(online.pushed ?? 0),
-              pulled: String(online.pulled ?? 0),
-            });
-          }
-          const listedAfter = await library.fetchSyncLibrary();
-          if (listedAfter.ok) fillRemoteSelect(listedAfter.library);
-        } else if (online && !online.ok) {
-          updateOperationalSyncIndicator('error');
-        }
-      }
-    }
-    if (!quiet) showSyncMsg('success', r.listenHint || statusText);
-    return r;
-  }
-
-  let syncActionBusy = false;
-  function setSyncButtonsDisabled(disabled) {
-    for (const id of [
-      'btn-sync-status',
-      'btn-sync-push',
-      'btn-sync-pull-new',
-      'btn-sync-pull-merge',
-    ]) {
-      const btn = /** @type {HTMLButtonElement|null} */ ($(id));
-      if (btn) btn.disabled = disabled;
-    }
-  }
-
-  async function onSyncPush() {
-    if (syncActionBusy) return { ok: false, busy: true };
-    syncActionBusy = true;
-    setSyncButtonsDisabled(true);
-    try {
-      const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-      const savedToken = persistManualSyncToken(tokenInput);
-      if (!savedToken.ok) {
-        const errText = savedToken.error || t('sync.msg.fail', locale());
-        updateOperationalSyncIndicator('error');
-        showSyncMsg('error', errText);
-        return { ok: false, error: errText };
-      }
-      const r = await library.pushActiveToSync({ includePhoto: includePhotoChecked() });
-      if (!r.ok) {
-        updateOperationalSyncIndicator('error');
-        showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
-        return r;
-      }
-      updateOperationalSyncIndicator('synced');
-      showSyncMsg(
-        r.partial ? 'warn' : 'success',
-        t(r.partial ? 'sync.msg.partialMedia' : 'sync.msg.pushed', locale())
-      );
-      void onSyncStatus({ quiet: true });
-      return r;
-    } finally {
-      syncActionBusy = false;
-      setSyncButtonsDisabled(false);
-    }
-  }
-
-  /**
-   * @param {'new'|'merge'} mode
-   */
-  async function onSyncPull(mode) {
-    if (syncActionBusy) return { ok: false, busy: true };
-    syncActionBusy = true;
-    setSyncButtonsDisabled(true);
-    try {
-      const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-      const savedToken = persistManualSyncToken(tokenInput);
-      if (!savedToken.ok) {
-        const errText = savedToken.error || t('sync.msg.fail', locale());
-        updateOperationalSyncIndicator('error');
-        showSyncMsg('error', errText);
-        return { ok: false, error: errText };
-      }
-      if (mode === 'merge' && !(await confirmDialog(t('sync.confirm.merge', locale())))) {
-        return { ok: false, cancelled: true };
-      }
-      const r = await library.pullFromSync({
-        mode,
-        remoteId: selectedRemoteId(),
-        includePhoto: includePhotoChecked(),
-      });
-      if (!r.ok) {
-        updateOperationalSyncIndicator('error');
-        showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
-        return r;
-      }
-      updateOperationalSyncIndicator('synced');
-      api.resetIllustratedReportState?.();
-      closePhotoAnnotator();
-      api.renderIntake();
-      api.setStageVisibility();
-      renderLibraryPanel();
-      showSyncMsg(
-        r.partial ? 'warn' : 'success',
-        r.partial
-          ? t('sync.msg.partialMedia', locale())
-          : mode === 'merge'
-            ? t('sync.msg.pulledMerge', locale())
-            : t('sync.msg.pulledNew', locale())
-      );
-      return r;
-    } finally {
-      syncActionBusy = false;
-      setSyncButtonsDisabled(false);
-    }
-  }
-
-  /**
-   * @param {{ runInitialSync?: boolean }} [panelOpts]
-   */
-  function bindSyncPanel(panelOpts = {}) {
-    const openSyncBtn = $('btn-home-open-sync-settings');
-    if (openSyncBtn && openSyncBtn.dataset.bound !== '1') {
-      openSyncBtn.dataset.bound = '1';
-      openSyncBtn.addEventListener('click', () => {
-        if (api.openSettingsToSync) api.openSettingsToSync();
-        else api.openSettingsPanel?.();
-      });
-    }
-    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    if (!tokenInput || tokenInput.dataset.syncBound === '1') return;
-    tokenInput.dataset.syncBound = '1';
-    const saved = library.loadSyncToken?.() || '';
-    if (saved && !tokenInput.value) tokenInput.value = saved;
-    const persistToken = () => library.saveSyncToken?.(tokenInput.value);
-    tokenInput.addEventListener('change', persistToken);
-    tokenInput.addEventListener('blur', persistToken);
-    $('btn-sync-status')?.addEventListener('click', () => {
-      void onSyncStatus();
-    });
-    if (panelOpts.runInitialSync !== false) {
-      if (saved) {
-        void onSyncStatus({ quiet: true });
-      } else if (
-        typeof window !== 'undefined' &&
-        (window.location?.protocol === 'http:' || window.location?.protocol === 'https:')
-      ) {
-        void onSyncStatus({ quiet: true, silentIfUnauthenticated: true });
-      }
-    }
-    $('btn-sync-push')?.addEventListener('click', () => {
-      void onSyncPush();
-    });
-    $('btn-sync-pull-new')?.addEventListener('click', () => {
-      void onSyncPull('new');
-    });
-    $('btn-sync-pull-merge')?.addEventListener('click', () => {
-      void onSyncPull('merge');
-    });
-    const libSearch = $('library-search');
-    if (libSearch && libSearch.dataset.bound !== '1') {
-      libSearch.dataset.bound = '1';
-      libSearch.addEventListener('input', () => renderLibraryPanel());
-    }
-    const libFilter = $('library-status-filter');
-    if (libFilter && libFilter.dataset.bound !== '1') {
-      libFilter.dataset.bound = '1';
-      libFilter.addEventListener('change', () => renderLibraryPanel());
-    }
-  }
+  const { onSyncStatus, onSyncPush, onSyncPull, bindSyncPanel } = createLibrarySyncUi({
+    api,
+    $,
+    library,
+    locale,
+    updateOperationalSyncIndicator,
+    renderLibraryPanel,
+  });
 
   bindSyncPanel({ runInitialSync: !opts.deferInitialSync });
 

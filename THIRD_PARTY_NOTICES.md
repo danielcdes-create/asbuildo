@@ -37,7 +37,7 @@ O Asbuildo consome `heic-to` exclusivamente como módulo JavaScript ESM dinâmic
 
 ## 3. Dependências Open-Source dos Binários Rust (`asbuildo-server`, `asbuildo-core` e `asbuildo-tauri`)
 
-Os binários nativos do servidor Linux/Windows (`Cargo.toml` / `Cargo.lock`) e dos aplicativos Tauri v2 Windows `.exe` e Android `.apk` (`src-tauri/Cargo.toml` / `src-tauri/Cargo.lock`) utilizam crates de código aberto sob licenças permissivas compatíveis:
+Os binários nativos do servidor Linux/Windows (`Cargo.toml` / `Cargo.lock`) e dos aplicativos Tauri v2 Windows `.exe` e Android `.apk` (`src-tauri/Cargo.toml`, no mesmo workspace Rust) utilizam crates de código aberto sob licenças permissivas compatíveis:
 
 | Crate / Ecossistema | Finalidade | Licença |
 |---|---|---|
@@ -50,4 +50,4 @@ Os binários nativos do servidor Linux/Windows (`Cargo.toml` / `Cargo.lock`) e d
 | `rfd` e `windows` (`0.58`, Microsoft) | Diálogos nativos de arquivo e pilha BLE GATT WinRT no Windows | `MIT OR Apache-2.0` |
 | AndroidX (`core-ktx`, `appcompat`, `webkit`) | Integração Android (`FileProvider`, `WindowInsetsControllerCompat`, GATT/OTA) | `Apache-2.0` |
 
-As versões exatas e checksums SHA-256 de todas as dependências transitivas estão registrados em `Cargo.lock`, `src-tauri/Cargo.lock` e `package-lock.json`.
+As versões exatas e checksums SHA-256 de todas as dependências transitivas estão registrados em `Cargo.lock` e `package-lock.json`.

@@ -132,8 +132,8 @@ describe('captura profissional única', () => {
     for (const locale of ['pt-BR', 'en-US']) {
       const step = localizeGuideStep(raw, locale);
       const shipped = [step.why, step.how, step.toolTip].join('\n');
-      assert.match(shipped, /ordem do percurso/);
-      assert.match(shipped, /ângulo real/);
+      assert.match(shipped, locale === 'pt-BR' ? /ordem do percurso/ : /route order/);
+      assert.match(shipped, locale === 'pt-BR' ? /ângulo real/ : /actual angle/);
       assert.doesNotMatch(
         shipped,
         /Guiado|Lista livre|\bLista\b|modo Medir|\bMedir\b|Modo Profissional/

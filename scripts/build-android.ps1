@@ -238,6 +238,10 @@ if ($preGit.dirty -and !$AllowDirtyDevBuild) {
 }
 $commitSha = if ($preGit.dirty -or $AllowDirtyDevBuild) { '' } else { [string]$preGit.head }
 
+$prevCargoTargetDir = $env:CARGO_TARGET_DIR
+$prevReleasePanic = $env:CARGO_PROFILE_RELEASE_PANIC
+$env:CARGO_TARGET_DIR = Join-Path $repoRoot 'src-tauri\target'
+$env:CARGO_PROFILE_RELEASE_PANIC = 'abort'
 Push-Location $repoRoot
 try {
     Write-Host "[asbuildo-ota] Preparando dist-tauri verificado (v$expectedVersionName, versionCode $expectedVersionCode)..." -ForegroundColor Cyan
@@ -408,5 +412,7 @@ try {
 
     Write-Host "[asbuildo-ota] APK pronto: $finalApk ($apkSize bytes, SHA-256: $apkSha256)" -ForegroundColor Green
 } finally {
+    $env:CARGO_TARGET_DIR = $prevCargoTargetDir
+    $env:CARGO_PROFILE_RELEASE_PANIC = $prevReleasePanic
     Pop-Location
 }

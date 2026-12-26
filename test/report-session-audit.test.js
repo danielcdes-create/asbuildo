@@ -105,7 +105,7 @@ describe('prumo — proveniência e faixa', () => {
     assert.match(guideView, /isPlumbDeviationMeasureId/);
     assert.match(guideView, /plumbMeasureCollectsMinPosition/);
     assert.match(guideView, /plumb-min-position/);
-    const handlers = readFileSync(join(ROOT, 'js/app/shell/guideHandlers.js'), 'utf8');
+    const handlers = readFileSync(join(ROOT, 'js/app/shell/guideReadingDraft.js'), 'utf8');
     assert.match(handlers, /plumb-min-position/);
     assert.match(handlers, /minPosition/);
   });

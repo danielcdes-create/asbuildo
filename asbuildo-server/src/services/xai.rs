@@ -103,7 +103,7 @@ impl Default for XaiClient {
 
 impl XaiClient {
     pub fn new() -> Self {
-        let http = Client::builder()
+        let http = asbuildo_core::http_client::client_builder()
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(15))
             .build()

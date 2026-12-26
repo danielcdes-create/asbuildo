@@ -49,7 +49,7 @@ async fn run_health_check(args: &[String]) -> ExitCode {
         })
         .unwrap_or_else(|| "127.0.0.1".to_string());
 
-    let client = match reqwest::Client::builder()
+    let client = match asbuildo_core::http_client::client_builder()
         .timeout(Duration::from_secs(10))
         .build()
     {

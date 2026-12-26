@@ -1,5 +1,7 @@
 pub mod ai;
 pub mod geometry;
+#[cfg(feature = "http-client")]
+pub mod http_client;
 pub mod local_store;
 pub mod measure_ids;
 pub mod media;

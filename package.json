@@ -1,14 +1,14 @@
 {
   "name": "asbuildo",
-  "version": "2.3.5",
+  "version": "2.3.6",
   "description": "Guia de as-built para leigos — marcenaria de precisão (Mileseey D9 Pro + trena 5 m)",
   "type": "module",
   "scripts": {
     "start": "cargo run --release -p asbuildo-server",
     "dev": "cargo run -p asbuildo-server",
     "start:node": "node scripts/dev-server.mjs",
-    "rust:test": "cargo test --workspace",
-    "rust:clippy": "cargo clippy --workspace --all-targets -- -D warnings",
+    "rust:test": "cargo test --locked",
+    "rust:clippy": "cargo clippy --locked --all-targets -- -D warnings",
     "rust:fmt": "cargo fmt --all -- --check",
     "test": "node --test --test-concurrency=2 test/**/*.test.js",
     "test:unit": "node scripts/run-tests.mjs --mode=unit",

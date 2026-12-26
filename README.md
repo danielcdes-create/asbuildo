@@ -34,7 +34,7 @@ Corpo, projeção, rodapé interferente e largura externa (`obstacle_extent`: co
 
 ---
 
-O [dossiê da auditoria v2.3.4](docs/audit/v2.3.4-definitiva/README.md) registra a linha de base e consolida as auditorias anteriores. Consulte a [remediação na v2.3.5](docs/audit/v2.3.4-definitiva/REMEDIACAO.md) para conferir as mudanças e pendências.
+O [dossiê da auditoria v2.3.4](docs/audit/v2.3.4-definitiva/README.md) registra a linha de base e consolida as auditorias anteriores. A [matriz de remediação](docs/audit/v2.3.4-definitiva/REMEDIACAO.md) acompanha as mudanças entregues na v2.3.5 e na v2.3.6.
 
 ## Início rápido
 
@@ -72,7 +72,7 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.3.5`)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.3.6`)
 
 Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
 
@@ -182,8 +182,8 @@ node scripts/run-tests.mjs --mode=e2e --shard=1/8                  # 1/8 balance
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace   # testes unitários + contratos HTTP/Mongo/PWA do servidor Rust
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked   # testes unitários + contratos HTTP/Mongo/PWA do servidor Rust
 npm test                 # suíte completa (domínio + integração + E2E Playwright)
 npm run test:recovery    # regressões adversariais consolidadas, incluindo invariantes e falhas concorrentes
 npm run audit            # mega-auditoria de consistência
@@ -276,7 +276,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.3.5 (LTO + strip + unused_qualifications)
+├── Cargo.toml            # Workspace Rust v2.3.6 (LTO + strip + unused_qualifications)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -284,14 +284,14 @@ asbuildo/
 ├── js/app.js             # Composition root (~96 linhas)
 ├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
 ├── js/ui/                # 37 views puras — intake/guia/revisão + ícones SVG Breeze + seções recolhíveis + hierarquia + appModal + lightbox + overlay + recuperação
-├── js/domain/            # 104 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/domain/            # 119 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 48 ilustrações SVG do guia
 ├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
 └── docs/                 # Documentação viva e notas técnicas (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (104 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (119 módulos de domínio + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 

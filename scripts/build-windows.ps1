@@ -88,6 +88,10 @@ if ($rootCargoRaw -notmatch "(?m)^\s*version\s*=\s*`"$([regex]::Escape($expected
     throw "Cargo.toml / src-tauri\Cargo.toml divergem da versão v$expectedVersionName declarada em package.json."
 }
 
+$prevCargoTargetDir = $env:CARGO_TARGET_DIR
+$prevReleasePanic = $env:CARGO_PROFILE_RELEASE_PANIC
+$env:CARGO_TARGET_DIR = Join-Path $repoRoot 'src-tauri\target'
+$env:CARGO_PROFILE_RELEASE_PANIC = 'abort'
 Push-Location $repoRoot
 try {
     Write-Host "[asbuildo-win] Preparando dist-tauri verificado (v$expectedVersionName)..." -ForegroundColor Cyan
@@ -168,5 +172,7 @@ try {
     Write-Host "[asbuildo-win] EXE nativo assinado pronto: $finalExe ($exeSize bytes, SHA-256: $exeSha256, Signer: $certSha256)" -ForegroundColor Green
 } finally {
     if ($null -ne $otaCert) { $otaCert.Dispose() }
+    $env:CARGO_TARGET_DIR = $prevCargoTargetDir
+    $env:CARGO_PROFILE_RELEASE_PANIC = $prevReleasePanic
     Pop-Location
 }

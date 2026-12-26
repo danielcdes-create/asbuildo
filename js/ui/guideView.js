@@ -249,12 +249,16 @@ export function renderGuideStage(ctx) {
       ? contextHelpHtml(
           ctx.proFieldPosition
             ? `Referência do rebaixo · etapa ${ctx.proFieldPosition.index} de ${ctx.proFieldPosition.total}`
-            : 'Como medir este trecho de gesso',
+            : uiText(
+                'Como medir este trecho de gesso',
+                'How to measure this drywall section',
+                s.locale
+              ),
           `<p>${escapeHtml(step.how)}</p>`
         )
       : '';
     if (position) {
-      dropReference.innerHTML = positionReferenceHtml(position, escapeHtml);
+      dropReference.innerHTML = positionReferenceHtml(position, escapeHtml, s.locale);
       dropReference.querySelectorAll('select').forEach((select) =>
         select.addEventListener('change', () => {
           const reference = /** @type {HTMLSelectElement} */ (

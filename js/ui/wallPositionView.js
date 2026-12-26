@@ -1,6 +1,7 @@
 // @ts-check
 import { isLightThemeActive } from '../domain/fieldPrefs.js';
 import { uiText } from '../domain/uiSystemText.js';
+import { guideCatalogEnglish } from '../domain/guideEnglishCatalog.js';
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
 import { infoTipPair } from './infoTips.js';
@@ -17,6 +18,8 @@ import {
   positionMm,
 } from '../domain/wallPosition.js';
 import { fitTransform, toSvg } from '../domain/floorPlanView.js';
+
+const positionText = (text, locale) => uiText(text, guideCatalogEnglish(text) ?? text, locale);
 
 /** @param {any} ctx @param {string} itemId @param {string|null} [detail] */
 export function wallPositionCardHtml(ctx, itemId, detail = null) {
@@ -62,11 +65,11 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     const mm = positionMm(ctx.session.measures, c.measureId);
     return (
       '<div class="pro-position-axis"><strong>' +
-      POSITION_AXIS_LABELS[axis] +
+      positionText(POSITION_AXIS_LABELS[axis], ctx.session.settings?.locale) +
       '</strong><p>' +
-      e(POSITION_REFERENCES[axis][c.reference]) +
+      e(positionText(POSITION_REFERENCES[axis][c.reference], ctx.session.settings?.locale)) +
       ' → ' +
-      e(POSITION_ANCHORS[axis][c.anchor]) +
+      e(positionText(POSITION_ANCHORS[axis][c.anchor], ctx.session.settings?.locale)) +
       '</p><button type="button" class="pro-chip-edit" data-edit-id="' +
       e(c.measureId) +
       '">' +
@@ -108,12 +111,20 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     tr('Posição X / Y / Z', 'X / Y / Z position') +
     (box.missing.length ? tr(' · falta medir', ' · readings pending') : '') +
     '</summary>' +
-    contextHelpHtml('Referência da posição', '<p>' + WALL_FRONT_HELP + '</p>') +
+    contextHelpHtml(
+      tr('Referência da posição', 'Position reference'),
+      '<p>' + e(positionText(WALL_FRONT_HELP, ctx.session.settings?.locale)) + '</p>'
+    ) +
     '<div class="pro-position-axes">' +
     rows +
     '</div>' +
     (position.referenceMigrated
-      ? '<p class="alert warn">Referência X importada do percurso e convertida para o lado correspondente da vista frontal. Confira se a sua leitura partiu do lado indicado acima.</p>'
+      ? '<p class="alert warn">' +
+        tr(
+          'Referência X importada do percurso e convertida para o lado correspondente da vista frontal. Confira se a sua leitura partiu do lado indicado acima.',
+          'The route’s X reference was converted to the matching side in the front view. Check that you measured from the side shown above.'
+        ) +
+        '</p>'
       : '') +
     box.issues.map((text) => '<p class="alert warn">' + e(text) + '</p>').join('') +
     (distances
@@ -128,15 +139,20 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
       ? (() => {
           const adoptTip = infoTipPair(
             'info-adopt-left-' + e(itemId) + '-' + e(detail || 'main'),
-            'Ajuda: referência pela esquerda',
-            'Ajusta o lado e a borda correspondentes, mantendo as leituras.'
+            tr('Ajuda: referência pela esquerda', 'Help: Left reference'),
+            tr(
+              'Ajusta o lado e a borda correspondentes, mantendo as leituras.',
+              'Sets the corresponding side and edge while keeping the readings.'
+            )
           );
           return (
             '<div class="label-with-info"><button type="button" class="pro-chip-edit" data-adopt-front-left' +
             data +
-            '>Minha leitura de ' +
+            '>' +
+            tr('Minha leitura de ', 'My reading of ') +
             e(ctx.fmt(positionMm(ctx.session.measures, position.x.measureId))) +
-            ' partiu da esquerda</button>' +
+            tr(' partiu da esquerda', ' started on the left') +
+            '</button>' +
             adoptTip.btn +
             '</div>' +
             adoptTip.panel
@@ -222,7 +238,12 @@ function sideViewHtml(ctx, box, wallHeight, typeId, itemId = 'pos') {
     sideTip.btn +
     '</div>' +
     sideTip.panel +
-    '<svg viewBox="0 0 320 220" role="img" aria-label="Posição lateral em relação à face da parede e ao piso"><line x1="' +
+    '<svg viewBox="0 0 320 220" role="img" aria-label="' +
+    tr(
+      'Posição lateral em relação à face da parede e ao piso',
+      'Side view of the position relative to the wall face and floor'
+    ) +
+    '"><line x1="' +
     floor.x.toFixed(1) +
     '" y1="' +
     floor.y.toFixed(1) +
@@ -247,23 +268,29 @@ function sideViewHtml(ctx, box, wallHeight, typeId, itemId = 'pos') {
     (floor.x + 10).toFixed(1) +
     '" y="' +
     floor.y.toFixed(1) +
-    '" fill="currentColor" font-size="12">Piso</text>' +
+    '" fill="currentColor" font-size="12">' +
+    tr('Piso', 'Floor') +
+    '</text>' +
     '<text x="' +
     (ceiling.x + 10).toFixed(1) +
     '" y="' +
     ceiling.y.toFixed(1) +
-    '" fill="currentColor" font-size="12">Teto alto</text>' +
-    '</svg><p>Face da parede → alvo: ' +
+    '" fill="currentColor" font-size="12">' +
+    tr('Teto alto', 'Upper ceiling') +
+    '</text>' +
+    '</svg><p>' +
+    tr('Face da parede → alvo: ', 'Wall face → target: ') +
     ctx.escapeHtml(ctx.fmt(box.target.z)) +
-    ' · Piso → alvo: ' +
+    tr(' · Piso → alvo: ', ' · Floor → target: ') +
     ctx.escapeHtml(ctx.fmt(box.target.y)) +
     '.</p></div>'
   );
 }
-/** Reference choices are shown beside the readings, including on small screens. @param {any} found @param {(s:string)=>string} escapeHtml */
-export function positionReferenceHtml(found, escapeHtml) {
+/** Reference choices are shown beside the readings. @param {any} found @param {(s:string)=>string} escapeHtml @param {string} [locale] */
+export function positionReferenceHtml(found, escapeHtml, locale) {
   const axis = found.axis;
   const e = escapeHtml;
+  const tr = (pt, en) => uiText(pt, en, locale);
   const options = (values, current) =>
     Object.entries(values)
       .map(
@@ -273,25 +300,39 @@ export function positionReferenceHtml(found, escapeHtml) {
           '"' +
           (current === value ? ' selected' : '') +
           '>' +
-          e(label) +
+          e(positionText(label, locale)) +
           '</option>'
       )
       .join('');
   return (
     '<strong>' +
-    POSITION_AXIS_LABELS[axis] +
-    ' · posição ' +
+    positionText(POSITION_AXIS_LABELS[axis], locale) +
+    tr(' · posição ', ' · position ') +
     (POSITION_AXIS_ORDER.indexOf(axis) + 1) +
-    ' de 3 · ' +
+    tr(' de 3 · ', ' of 3 · ') +
     e(found.label) +
-    '</strong><div class="pro-position-reference-fields"><label>Medir a partir de<select id="position-reference">' +
+    '</strong><div class="pro-position-reference-fields"><label>' +
+    tr('Medir a partir de', 'Measure from') +
+    '<select id="position-reference">' +
     options(POSITION_REFERENCES[axis], found.config.reference) +
-    '</select></label><label>Até qual parte?<select id="position-anchor">' +
+    '</select></label><label>' +
+    tr('Até qual parte?', 'To which part?') +
+    '<select id="position-anchor">' +
     options(POSITION_ANCHORS[axis], found.config.anchor) +
     '</select></label></div>' +
     contextHelpHtml(
-      'Como usar estas referências',
-      '<p>Olhe a parede de frente pelo interior. Origem: canto inferior esquerdo.</p><p>Trocar a referência pede nova leitura apenas deste eixo. Use distâncias positivas; 0 é permitido.</p>'
+      tr('Como usar estas referências', 'How to use these references'),
+      '<p>' +
+        tr(
+          'Olhe a parede de frente pelo interior. Origem: canto inferior esquerdo.',
+          'Face the wall from inside the room. The origin is the lower-left corner.'
+        ) +
+        '</p><p>' +
+        tr(
+          'Trocar a referência pede nova leitura apenas deste eixo. Use distâncias positivas; 0 é permitido.',
+          'When you change the reference, retake the reading for this axis. Use a positive distance or 0.'
+        ) +
+        '</p>'
     )
   );
 }

@@ -12,8 +12,9 @@ set "URL=http://127.0.0.1:%PORT%/"
 set "RUST_BIN=%~dp0target\release\asbuildo-server.exe"
 set "NATIVE_EXE_ART=%~dp0artifacts\asbuildo-windows-x64.exe"
 set "NATIVE_EXE_TAURI=%~dp0src-tauri\target\release\asbuildo.exe"
+if not exist "%NATIVE_EXE_TAURI%" set "NATIVE_EXE_TAURI=%~dp0target\release\asbuildo.exe"
 
-title Asbuildo v2.3.5 (Aplicativo Nativo Windows / Rust)
+title Asbuildo v2.3.6 (Aplicativo Nativo Windows / Rust)
 color 07
 
 if "%~1"=="" (
@@ -29,7 +30,7 @@ if "%~1"=="" (
 
 echo.
 echo  ==============================================================
-echo   Asbuildo v2.3.5 — Servidor / Relay Auxiliar em Rust
+echo   Asbuildo v2.3.6 — Servidor / Relay Auxiliar em Rust
 echo  ==============================================================
 echo.
 

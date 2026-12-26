@@ -1,6 +1,6 @@
 # Remediação da auditoria v2.3.4
 
-A linha de base continua em [Achados](ACHADOS.md). A coluna de implementação descreve as mudanças preparadas para a v2.3.5.
+A linha de base continua em [Achados](ACHADOS.md). A matriz registra a remediação da v2.3.5 e o fechamento dos três itens complementares na v2.3.6.
 
 | Achado | Implementação |
 | --- | --- |
@@ -19,7 +19,7 @@ A linha de base continua em [Achados](ACHADOS.md). A coluna de implementação d
 | ASB-24-13 | A limpeza cancela a geração de conexão BLE em curso. A checagem física com a trena continua em aberto. |
 | ASB-24-14 | Operações Pro, alterações de escopo selecionadas, controles do guia e ações auditadas da Revisão tratam falha de gravação com rollback. |
 | ASB-24-15 | O texto do runtime, da atualização e da tela cheia acompanha o runtime e o idioma. |
-| ASB-24-16 | Ajuda, referências da D9, miniaturas e controles de campo receberam versões em inglês. Algumas descrições técnicas vindas dos catálogos do guia ainda usam o texto original em português. |
+| ASB-24-16 | Ajuda, referências da D9, miniaturas e controles de campo receberam versões em inglês na v2.3.5. A v2.3.6 inclui textos técnicos do guia, perfis, papéis dimensionais, peças da pia, contatos e referências de posicionamento. As variantes numeradas usam modelos comuns e preservam siglas, unidades e fórmulas. |
 | ASB-24-17 | Os controles de coleta, o autosave, as alterações Pro e as ações auditadas da Revisão preservam o documento congelado até a reabertura explícita. |
 | ASB-24-18 | O Compose usa `.env` e os defaults da imagem. [Precedência no Docker Compose](https://docs.docker.com/compose/how-tos/environment-variables/envvars-precedence/) |
 | ASB-24-19 | O pacote de auditoria inclui os caminhos vigentes, o dossiê completo e falha antes de copiar quando falta um arquivo obrigatório. |
@@ -29,11 +29,11 @@ A linha de base continua em [Achados](ACHADOS.md). A coluna de implementação d
 | ASB-24-23 a 25 | Ajustes de área segura e alvo tátil, varredura de temporários em falhas de leitura e limite de 500 caracteres em notas livres. |
 | ASB-24-26 e 27 | Referências históricas redirecionadas para a consolidação. O modelo de dados distingue limite de consulta, retenção ativa e marcadores. |
 | ASB-24-28 | `checkJs` ativo por padrão. Efeitos de tema, áudio e tela usam o adaptador. Exceções ESLint restritas aos globais de imagem usados. |
-| ASB-24-29 | Stub de anotação raster, seu teste e função Python sem chamadores removidos. A reorganização dos módulos maiores fica pendente. |
+| ASB-24-29 | Stub de anotação raster, seu teste e função Python sem chamadores removidos na v2.3.5. A v2.3.6 divide os nove módulos identificados na auditoria. As separações abrangem catálogos, exportação ilustrada e DXF, planicidade, percurso, etapas de projeto, avaliação de medidas, rascunhos de coleta, recuperação, sincronização e controles OTA. |
 | ASB-24-30 | Merge de escopo por campo e rollback das imagens novas em transferência de projeto. |
-| ASB-24-31 | O probe percorre o grafo estático completo do frontend. A cobertura opcional por camada preserva os pisos do domínio. Os lockfiles ainda divergem. O app nativo usa diretamente `reqwest 0.12.28` e o Tauri depende também de `0.13.5`. |
+| ASB-24-31 | O probe percorre o grafo estático completo do frontend e a cobertura opcional por camada preserva os pisos do domínio. Na v2.3.6, servidor, núcleo e Tauri compartilham o lockfile raiz e resolvem uma única versão de `reqwest`. Os clientes HTTP mantêm a mesma cadeia de confiança WebPKI. [Workspace Cargo](https://doc.rust-lang.org/cargo/reference/workspaces.html) |
 
-## Verificações da candidata
+## Verificações da v2.3.5
 
 - `check:fast`, 2.058 testes unitários, `audit`, `review` e `probe` passaram. Cobertura do domínio de 94,71% em linhas, 80,60% em ramos e 98,20% em funções.
 - Clippy passou com `-D warnings` no workspace e no Tauri. Passaram 57 testes Rust no workspace e cinco no Tauri.
@@ -42,6 +42,14 @@ A linha de base continua em [Achados](ACHADOS.md). A coluna de implementação d
 - `npm audit --audit-level=moderate` encontrou zero vulnerabilidades. O pacote de auditoria reuniu 114 arquivos. O Compose foi validado na VPS com a configuração da candidata.
 - A integração em um banco temporário do Atlas passou em 22 cenários. A leitura de produção antes do deploy encontrou nove coleções e zero documentos inválidos. Havia um índice novo por aplicar, uma referência histórica sem mídia e quatro imagens pendentes.
 - O teste de paleta agora instala o adaptador de tema, os testes de recuperação simulam cursores MongoDB e o teste de Revisão confirma o bloqueio e reabre o documento antes de editar. O job Kotlin gera as classes de atividade a partir dos templates Tauri e Wry fixados pelo lockfile. As três suítes passaram na repetição local após os ajustes apontados pela primeira execução do CI.
+
+## Verificações da v2.3.6
+
+- Passaram os cinco gates rápidos, 2.060 testes unitários, a auditoria, a revisão e o probe do grafo de módulos. Os nove arquivos identificados em ASB-24-29 ficaram abaixo de 2.300 linhas após a separação. O pacote de auditoria inclui os módulos extraídos e reuniu 144 arquivos sem faltas.
+- A cobertura por camada passou com os pisos do domínio ativos. O domínio atingiu 94,88% em linhas, 80,62% em ramos e 98,20% em funções. O manifesto PWA foi validado pelos geradores Node e Rust.
+- Clippy passou no núcleo e servidor e no Tauri. Passaram 57 testes Rust de núcleo e servidor e cinco do aplicativo nativo. A resolução do Cargo apresenta apenas uma versão de reqwest, 0.13.5. O Compose da candidata foi validado na VPS.
+- Passaram 46 testes direcionados de navegador, recuperação e servidor, incluindo posicionamento, coleta da pia, biblioteca, percurso Pro, Revisão, temas e português e inglês.
+- O teste de localização verifica cobertura das etapas do guia, referências de medição, a fórmula de inclinação e os identificadores de componentes da pia. A auditoria npm encontrou zero vulnerabilidades.
 
 ## Validação externa pendente
 

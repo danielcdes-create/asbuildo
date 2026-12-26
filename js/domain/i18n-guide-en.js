@@ -1,6 +1,8 @@
 // @ts-check
+import { guideCatalogEnglish } from './guideEnglishCatalog.js';
+
 /**
- * Tradução mecânica pt→en para catálogo do guia (158 etapas).
+ * Consulta o catálogo em inglês e mantém a tradução de rótulos gerados fora dele.
  * Preserva lexicon NPA / Int / Ext / Lint / Lext / Aint / Dint e IDs técnicos.
  */
 
@@ -45,6 +47,8 @@ export function guideEnFromPt(pt) {
   // Match whole authored titles before preserving their technical symbols.
   const roomDiagonal = /^Diagonal ([12]) do ambiente \(Dint\)$/.exec(pt);
   if (roomDiagonal) return `Room diagonal ${roomDiagonal[1]} (Dint)`;
+  const catalog = guideCatalogEnglish(pt);
+  if (catalog) return catalog;
   /** @type {string[]} */
   const vault = [];
   const seal = (token) => {

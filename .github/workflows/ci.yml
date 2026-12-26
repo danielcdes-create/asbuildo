@@ -341,13 +341,12 @@ jobs:
 
       - name: Cargo clippy (-D warnings)
         run: |
-          cargo metadata --format-version 1 --locked >/dev/null
-          cargo clippy --workspace --all-targets -- -D warnings
+          cargo metadata --format-version 1 --filter-platform x86_64-unknown-linux-gnu --locked >/dev/null
+          cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Pre-compile & run Cargo workspace tests
+      - name: Run core and server tests
         run: |
-          cargo test --workspace --locked --no-run
-          cargo test --workspace --locked
+          cargo test --locked
 
   rust-musl-build:
     name: Build Static Linux musl Binary & VPS Package
@@ -524,7 +523,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: src-tauri
           shared-key: win-rust-tauri
           cache-all-crates: 'true'
           cache-on-failure: 'true'
@@ -537,7 +535,7 @@ jobs:
 
       - name: Cargo clippy (-D warnings, src-tauri)
         run: |
-          $null = cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 --locked
+          $null = cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 --filter-platform x86_64-pc-windows-msvc --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
