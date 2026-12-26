@@ -1,5 +1,6 @@
 // @ts-check
 import { isLightThemeActive } from '../domain/fieldPrefs.js';
+import { uiText } from '../domain/uiSystemText.js';
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
 import { infoTipPair } from './infoTips.js';
@@ -22,6 +23,7 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
   const found = findPositionSubject(ctx.session, itemId, detail);
   if (!found) return '';
   const e = ctx.escapeHtml;
+  const tr = (pt, en) => uiText(pt, en, ctx.session.settings?.locale);
   const data =
     ' data-position-item="' + e(itemId) + '" data-position-detail="' + e(detail || '') + '"';
   const position = found.subject.position3d;
@@ -29,10 +31,17 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     return (
       '<div class="pro-position-start"><button type="button" class="pro-chip-edit" data-start-position' +
       data +
-      '>Posicionar em X, Y e Z</button>' +
+      '>' +
+      tr('Posicionar em X, Y e Z', 'Set X, Y and Z position') +
+      '</button>' +
       contextHelpHtml(
-        'Como posicionar o elemento',
-        '<p>Escolha canto esquerdo/direito, piso/teto e a face da parede. Serão coletadas 3 posições; as medidas originais ficam preservadas.</p>'
+        tr('Como posicionar o elemento', 'How to position the element'),
+        '<p>' +
+          tr(
+            'Escolha canto esquerdo/direito, piso/teto e a face da parede. Serão coletadas 3 posições; as medidas originais ficam preservadas.',
+            'Choose the left or right corner, floor or ceiling and wall face. Collect three positions. The original measurements are preserved.'
+          ) +
+          '</p>'
       ) +
       '</div>'
     );
@@ -61,29 +70,31 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
       '</p><button type="button" class="pro-chip-edit" data-edit-id="' +
       e(c.measureId) +
       '">' +
-      (mm == null ? 'Medir posição' : e(ctx.fmt(mm)) + ' · editar') +
+      (mm == null
+        ? tr('Medir posição', 'Measure position')
+        : e(ctx.fmt(mm)) + tr(' · editar', ' · edit')) +
       '</button></div>'
     );
   }).join('');
   const distances = [
-    ['X · alvo desde canto esquerdo', box.target.x],
-    ['Y · alvo desde piso', box.target.y],
-    ['Z · alvo desde face da parede', box.target.z],
-    ['Esquerda → borda esquerda', box.base.x],
+    [tr('X · alvo desde canto esquerdo', 'X · target from left corner'), box.target.x],
+    [tr('Y · alvo desde piso', 'Y · target from floor'), box.target.y],
+    [tr('Z · alvo desde face da parede', 'Z · target from wall face'), box.target.z],
+    [tr('Esquerda → borda esquerda', 'Left corner → left edge'), box.base.x],
     [
-      'Borda direita → direita',
+      tr('Borda direita → direita', 'Right edge → right corner'),
       box.base.x != null && shape.width != null && width != null
         ? width - box.base.x - shape.width
         : null,
     ],
-    ['Piso → base', box.base.y],
+    [tr('Piso → base', 'Floor → base'), box.base.y],
     [
-      'Topo → teto alto',
+      tr('Topo → teto alto', 'Top → upper ceiling'),
       box.base.y != null && shape.height != null && height != null
         ? height - box.base.y - shape.height
         : null,
     ],
-    ['Face da parede → traseira (Z)', box.base.z],
+    [tr('Face da parede → traseira (Z)', 'Wall face → rear face (Z)'), box.base.z],
   ]
     .filter(([, value]) => value != null)
     .map(
@@ -93,8 +104,9 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
   return (
     '<details class="pro-position-card"' +
     (box.missing.length ? ' open' : '') +
-    '><summary>Posição X / Y / Z' +
-    (box.missing.length ? ' · falta medir' : '') +
+    '><summary>' +
+    tr('Posição X / Y / Z', 'X / Y / Z position') +
+    (box.missing.length ? tr(' · falta medir', ' · readings pending') : '') +
     '</summary>' +
     contextHelpHtml('Referência da posição', '<p>' + WALL_FRONT_HELP + '</p>') +
     '<div class="pro-position-axes">' +
@@ -106,7 +118,7 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     box.issues.map((text) => '<p class="alert warn">' + e(text) + '</p>').join('') +
     (distances
       ? contextHelpHtml(
-          'Referências calculadas',
+          tr('Referências calculadas', 'Calculated references'),
           '<dl class="pro-position-distances">' + distances + '</dl>'
         )
       : '') +
@@ -145,6 +157,7 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
 }
 /** @param {any} ctx @param {ReturnType<typeof resolveWallPosition>} box @param {number|null} wallHeight */
 function sideViewHtml(ctx, box, wallHeight, typeId, itemId = 'pos') {
+  const tr = (pt, en) => uiText(pt, en, ctx.session.settings?.locale);
   const theme = isLightThemeActive() ? 'sun' : 'dark';
   const color = drawingColor(typeId, theme);
   const y = box.base.z ?? box.target.z;
@@ -172,10 +185,16 @@ function sideViewHtml(ctx, box, wallHeight, typeId, itemId = 'pos') {
     depth != null && h != null && depth > 0 && h > 0 && box.base.z != null && box.base.y != null;
   const sideTip = infoTipPair(
     'info-side-view-' + ctx.escapeHtml(itemId),
-    'Ajuda: Vista lateral',
+    tr('Ajuda: Vista lateral', 'Help: Side view'),
     rect
-      ? 'Contorno em escala; o círculo destaca peças pequenas.'
-      : 'Símbolo de posição; tamanho da peça ainda não medido.'
+      ? tr(
+          'Contorno em escala; o círculo destaca peças pequenas.',
+          'Outline to scale. The circle highlights small components.'
+        )
+      : tr(
+          'Símbolo de posição; tamanho da peça ainda não medido.',
+          'Position marker. Component size is still unmeasured.'
+        )
   );
   const shape = rect
     ? '<rect x="' +
@@ -197,7 +216,9 @@ function sideViewHtml(ctx, box, wallHeight, typeId, itemId = 'pos') {
       color +
       '"/>';
   return (
-    '<div class="pro-position-side"><div class="label-with-info"><strong>Vista lateral · profundidade e altura</strong>' +
+    '<div class="pro-position-side"><div class="label-with-info"><strong>' +
+    tr('Vista lateral · profundidade e altura', 'Side view · depth and height') +
+    '</strong>' +
     sideTip.btn +
     '</div>' +
     sideTip.panel +

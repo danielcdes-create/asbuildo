@@ -1580,8 +1580,10 @@ button.danger {
   right: -0.35rem;
   z-index: 2;
   margin: 0;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 999px;
   font-size: 1.35rem;
@@ -6043,20 +6045,20 @@ input.sr-only[type='text'] {
 }
 .measurement-photo-header {
   position: sticky;
-  top: -12px;
+  top: calc(-0.75rem - var(--safe-top));
   z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 6px 0;
+  padding: calc(6px + var(--safe-top)) 0 6px;
   background: var(--bg);
 }
 .measurement-photo-editor .measurement-photo-quick {
   position: sticky;
-  bottom: -12px;
+  bottom: calc(-0.75rem - var(--safe-bottom));
   z-index: 2;
   background: var(--bg);
-  padding: 6px 0;
+  padding: 6px 0 calc(6px + var(--safe-bottom));
 }
 .measurement-photo-editor .measurement-photo-toolbar {
   flex-wrap: wrap;

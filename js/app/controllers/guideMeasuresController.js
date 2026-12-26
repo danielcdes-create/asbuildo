@@ -156,6 +156,7 @@ export function createGuideMeasuresController(store, deps) {
 
   function onSaveMeasure() {
     const state = store.getState();
+    if (state.session.documentStatus === 'frozen') return { ok: false, reason: 'frozen' };
     const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return { ok: false, reason: 'not_measure' };
     const owner = $('guide-step-view')?.dataset;
@@ -475,6 +476,7 @@ export function createGuideMeasuresController(store, deps) {
     const stepView = $('guide-step-view');
     if (
       state.session?.stage !== 'guided_measure' ||
+      state.session.documentStatus === 'frozen' ||
       (stepView ? stepView.classList.contains('hidden') : false)
     ) {
       return { ok: true, skipped: true };

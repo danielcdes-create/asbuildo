@@ -515,7 +515,11 @@ export function createLibraryController(store, deps) {
   async function importSessionFile(file, opts = {}) {
     opts.persistIntakeDraftNow?.();
     const origin = store.getState().session;
-    const changed = () => store.getState().session !== origin;
+    const startWipe = store.getState().wipeEpoch || 0;
+    const changed = () =>
+      store.getState().session !== origin ||
+      (store.getState().wipeEpoch || 0) !== startWipe ||
+      Boolean(store.getState().wipeInProgress);
     const stale = () => ({
       ok: false,
       cancelled: true,
@@ -527,6 +531,7 @@ export function createLibraryController(store, deps) {
     if (!parsed.ok) return { ok: false, error: parsed.error };
     // PRIV-EXIF: reencode/strip antes de gravar (import só validava isSafeImageDataUrl).
     const imported = await sanitizeSessionMedia(parsed.session);
+    if (changed()) return stale();
     await prepareLegacyMedia(imported);
     if (changed()) return stale();
     const mode = opts.mode === 'replace' || opts.mode === 'merge' ? opts.mode : 'new';
@@ -786,6 +791,8 @@ export function createLibraryController(store, deps) {
         return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
       // PRIV-EXIF: mesmo reencode/strip do import de sessão única.
       const clean = await sanitizeSessionMedia(s);
+      if (isWiped())
+        return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
       await prepareLegacyMedia(clean);
       if (isWiped())
         return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
@@ -1309,6 +1316,8 @@ export function createLibraryController(store, deps) {
         return { ok: false, error: 'ID recebido não corresponde ao cômodo solicitado.' };
       }
       const imported = await sanitizeSessionMedia(parsed.session);
+      if (isWiped())
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       await prepareLegacyMedia(imported);
       if (isWiped())
         return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
@@ -1741,6 +1750,7 @@ export function createLibraryController(store, deps) {
           continue;
         }
         const imported = await sanitizeSessionMedia(parsed.session);
+        if (isWiped()) return { ok: false, cancelled: true, pulled };
         await prepareLegacyMedia(imported);
         if (isWiped()) return { ok: false, cancelled: true, pulled };
         if (loadDeletedSessionIds(tokenStore).includes(entry.id)) continue;
@@ -1757,6 +1767,7 @@ export function createLibraryController(store, deps) {
           imported,
           (body.envelope || body).serverRevision
         );
+        if (isWiped()) return { ok: false, cancelled: true, pulled };
         rememberSyncedSession(entry.id, saved.session || imported);
         missingAssets.push(...(mediaSyncResult(body).missingAssets || []));
         if (entry.title) deps.storage.renameLibraryEntry(imported.id, entry.title);
@@ -1824,14 +1835,18 @@ export function createLibraryController(store, deps) {
    * @param {number} [startWipe]
    */
   async function syncSnapshots(token, startWipe = store.getState().wipeEpoch || 0) {
-    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
+    const isWiped = () =>
+      (store.getState().wipeEpoch || 0) !== startWipe || Boolean(store.getState().wipeInProgress);
+    if (isWiped()) return { ok: false, cancelled: true };
     if (!deps.network?.fetchSyncSnapshots || !deps.network?.putSyncSnapshot) return { ok: true };
     if (typeof deps.storage.listSessionSnapshots !== 'function') return { ok: true };
     const deletionState = deps.storage.checkSnapshotDeletionState?.();
     if (deletionState?.ok === false) return { ok: false, error: deletionState.error };
     try {
       for (const id of deps.storage.loadPendingDeletedSnapshotIds?.() || []) {
-        if (!(await flushDeletedSnapshot(id, token)).ok)
+        const flushed = await flushDeletedSnapshot(id, token);
+        if (isWiped()) return { ok: false, cancelled: true };
+        if (!flushed.ok)
           return {
             ok: false,
             error: 'Exclusão de snapshot pendente. Tente sincronizar novamente.',
@@ -1844,7 +1859,9 @@ export function createLibraryController(store, deps) {
       for (const snap of local) {
         try {
           const res = await deps.network.putSyncSnapshot(snap.id, snap, { token });
+          if (isWiped()) return { ok: false, cancelled: true };
           const body = await readSyncJson(res);
+          if (isWiped()) return { ok: false, cancelled: true };
           if (res.status === 410 && body.code === 'SNAPSHOT_DELETED') {
             const removed = deps.storage.deleteSessionSnapshot(snap.id);
             if (!removed.ok) {
@@ -1874,13 +1891,16 @@ export function createLibraryController(store, deps) {
             }
           }
         } catch {
+          if (isWiped()) return { ok: false, cancelled: true };
           if (!firstSnapFailure) {
             firstSnapFailure = { error: 'Não foi possível enviar os snapshots de recuperação.' };
           }
         }
       }
       const res = await deps.network.fetchSyncSnapshots(token);
+      if (isWiped()) return { ok: false, cancelled: true };
       const body = await readSyncJson(res);
+      if (isWiped()) return { ok: false, cancelled: true };
       if (!res.ok || body.ok !== true || !Array.isArray(body.items)) {
         return {
           ok: false,
@@ -2026,6 +2046,19 @@ export function createLibraryController(store, deps) {
 
   async function moveProjectBetweenRooms(sourceRoomId, targetRoomId, projectId, opts = {}) {
     const active = store.getState().session;
+    const startWipe = store.getState().wipeEpoch || 0;
+    const isWiped = () =>
+      (store.getState().wipeEpoch || 0) !== startWipe || Boolean(store.getState().wipeInProgress);
+    const copiedAssets = [];
+    const rollbackAssets = async () => {
+      if (isWiped()) return;
+      const liveTarget = deps.storage.loadSessionById(targetRoomId);
+      await Promise.allSettled(
+        copiedAssets
+          .filter((id) => !liveTarget?.measurementPhotoAssets?.[id])
+          .map((id) => deps.storage.deleteSessionAsset?.(targetRoomId, id))
+      );
+    };
     const sourceSession =
       active?.id === sourceRoomId ? active : deps.storage.loadSessionById(sourceRoomId);
     const targetSession =
@@ -2043,6 +2076,7 @@ export function createLibraryController(store, deps) {
       };
     }
     if (!transfer.ok) return transfer;
+    if (isWiped()) return { ok: false, cancelled: true };
 
     if (transfer.transferredAssetIds?.length && deps.storage.copySessionAssets) {
       try {
@@ -2051,9 +2085,12 @@ export function createLibraryController(store, deps) {
             id: sourceSession.id,
             measurementPhotoAssets: transfer.transferredAssets || {},
           },
-          targetSession.id
+          targetSession.id,
+          { onCreated: (id) => copiedAssets.push(id) }
         );
+        if (isWiped()) return { ok: false, cancelled: true };
         if (copy?.missing?.length) {
+          await rollbackAssets();
           return {
             ok: false,
             error:
@@ -2061,6 +2098,7 @@ export function createLibraryController(store, deps) {
           };
         }
       } catch (cause) {
+        await rollbackAssets();
         return {
           ok: false,
           error:
@@ -2073,12 +2111,14 @@ export function createLibraryController(store, deps) {
 
     const savedSource = deps.storage.replaceSessionInLibrary(transfer.sourceSession);
     if (!savedSource?.ok) {
+      await rollbackAssets();
       return { ok: false, error: savedSource?.error || 'Falha ao atualizar cômodo de origem.' };
     }
     const savedTarget = deps.storage.replaceSessionInLibrary(transfer.targetSession);
     if (!savedTarget?.ok) {
       // Reverte origem para preservar atomicidade local
       deps.storage.replaceSessionInLibrary(sourceSession);
+      await rollbackAssets();
       return { ok: false, error: savedTarget?.error || 'Falha ao atualizar cômodo de destino.' };
     }
 

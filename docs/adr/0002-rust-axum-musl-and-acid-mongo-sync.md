@@ -9,7 +9,7 @@ O servidor de produção compartilha uma instância VPS Linux restrita (`1 vCPU 
 
 ## Decisão
 
-1. Compilar `asbuildo-server` (`axum` + `tokio` + `mongodb` + `rustls`) como binário estático `x86_64-unknown-linux-musl` em container `alpine:3.21` sob `mem_limit: 192m`, reduzindo o consumo em repouso de ~110 MiB (Node.js) para ~3,3 MiB.
+1. Compilar `asbuildo-server` (`axum` + `tokio` + `mongodb` + `rustls`) como binário estático `x86_64-unknown-linux-musl` em container `alpine:3.21`. O Compose vigente tem `mem_limit: 384m`. A medição histórica registrou redução de ~110 MiB (Node.js) para ~3,3 MiB em repouso.
 2. Persistir no database `asbuildo` (DDL v7, 9 coleções com `$jsonSchema` idêntico entre Rust e Node) usando transações ACID (`ReadConcern::snapshot`, `WriteConcern::majority`) condicionadas por `expectedServerRevision` (`409 VERSION_CONFLICT`), separando rasters binários em `media` + `mediaChunks` (`<= 2 MiB`) e governando exclusões por tombstones monotônicos.
 3. No conflito `409`, o cliente busca o envelope remoto completo com `?includePhoto=1` e reconcilia em 3 vias contra a base ancestral (`syncBases`) com `mediaSyncMode: 'merge'`, preservando fotos enviadas por outros dispositivos.
 4. Quando `MONGO_URI` está definida, bloquear fallback silencioso para disco no boot (*fail-fast*), salvo flag explícita de emergência `ASBUILDO_ALLOW_DISK_FALLBACK=1`.

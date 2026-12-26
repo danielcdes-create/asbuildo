@@ -243,19 +243,7 @@ export function configureFieldEffectsAdapter(adapter) {
  * @returns {boolean}
  */
 export function systemPrefersDark() {
-  if (activeFieldEffectsAdapter?.systemPrefersDark) {
-    return activeFieldEffectsAdapter.systemPrefersDark();
-  }
-  try {
-    const win = /** @type {any} */ (globalThis).window;
-    return Boolean(
-      win &&
-      typeof win.matchMedia === 'function' &&
-      win.matchMedia('(prefers-color-scheme: dark)').matches
-    );
-  } catch {
-    return true;
-  }
+  return activeFieldEffectsAdapter?.systemPrefersDark?.() ?? false;
 }
 
 /**
@@ -290,16 +278,7 @@ export function resolveEffectiveTheme(opts = {}) {
  * @returns {boolean}
  */
 export function isLightThemeActive() {
-  if (activeFieldEffectsAdapter?.isLightThemeActive) {
-    return activeFieldEffectsAdapter.isLightThemeActive();
-  }
-  const doc = /** @type {any} */ (globalThis).document;
-  if (!doc) return false;
-  return Boolean(
-    doc.body?.classList?.contains('sun-mode') ||
-    doc.documentElement?.classList?.contains('sun-mode') ||
-    doc.documentElement?.dataset?.theme === 'light'
-  );
+  return activeFieldEffectsAdapter?.isLightThemeActive?.() ?? false;
 }
 
 /**
@@ -308,29 +287,7 @@ export function isLightThemeActive() {
  */
 export function applyDocumentTheme(opts = {}) {
   const resolved = resolveEffectiveTheme(opts);
-  if (activeFieldEffectsAdapter?.applyResolvedThemeToDom) {
-    activeFieldEffectsAdapter.applyResolvedThemeToDom(resolved);
-    return resolved;
-  }
-  const doc = /** @type {any} */ (globalThis).document;
-  if (doc) {
-    const root = doc.documentElement;
-    if (root) {
-      root.dataset.theme = resolved.effectiveTheme;
-      root.dataset.themeMode = resolved.themeMode;
-      root.classList.toggle('sun-mode', resolved.sunMode);
-    }
-    if (doc.body) {
-      doc.body.classList.toggle('sun-mode', resolved.sunMode);
-    }
-    const meta =
-      typeof doc.querySelector === 'function'
-        ? doc.querySelector('meta[name="theme-color"]')
-        : null;
-    if (meta) {
-      meta.setAttribute('content', resolved.metaThemeColor);
-    }
-  }
+  activeFieldEffectsAdapter?.applyResolvedThemeToDom?.(resolved);
   return resolved;
 }
 
@@ -440,97 +397,31 @@ export function shouldRemindBackup({ entryCount, lastBackupAt, now, maxAgeDays =
   return now - lastBackupAt > maxAgeDays * 86_400_000;
 }
 
-/** @type {any} */
-let fallbackWakeLockSentinel = null;
-
 /**
  * Tenta manter a tela acesa (Wake Lock API via adapter injetado). No-op se indisponível.
  * @returns {Promise<{ ok: boolean, active: boolean, error?: string }>}
  */
 export async function requestWakeLock() {
-  if (activeFieldEffectsAdapter?.requestWakeLock) {
-    return activeFieldEffectsAdapter.requestWakeLock();
-  }
-  try {
-    const win = /** @type {any} */ (globalThis).window;
-    if (win && typeof win.__ASBUILDO_ANDROID__?.setKeepScreenOn === 'function') {
-      win.__ASBUILDO_ANDROID__.setKeepScreenOn(true);
-      return { ok: true, active: true };
-    }
-    const nav = /** @type {any} */ (globalThis).navigator;
-    if (!nav?.wakeLock?.request) {
-      return { ok: false, active: false, error: 'unsupported' };
-    }
-    if (fallbackWakeLockSentinel) return { ok: true, active: true };
-    fallbackWakeLockSentinel = await nav.wakeLock.request('screen');
-    fallbackWakeLockSentinel.addEventListener('release', () => {
-      fallbackWakeLockSentinel = null;
-    });
-    return { ok: true, active: true };
-  } catch (e) {
-    fallbackWakeLockSentinel = null;
-    return {
+  return (
+    activeFieldEffectsAdapter?.requestWakeLock?.() ?? {
       ok: false,
       active: false,
-      error: e instanceof Error ? e.message : String(e),
-    };
-  }
+      error: 'unsupported',
+    }
+  );
 }
 
 /**
  * @returns {Promise<void>}
  */
 export async function releaseWakeLock() {
-  if (activeFieldEffectsAdapter?.releaseWakeLock) {
-    return activeFieldEffectsAdapter.releaseWakeLock();
-  }
-  try {
-    const win = /** @type {any} */ (globalThis).window;
-    if (win && typeof win.__ASBUILDO_ANDROID__?.setKeepScreenOn === 'function') {
-      win.__ASBUILDO_ANDROID__.setKeepScreenOn(false);
-    }
-    if (fallbackWakeLockSentinel) {
-      await fallbackWakeLockSentinel.release();
-      fallbackWakeLockSentinel = null;
-    }
-  } catch {
-    fallbackWakeLockSentinel = null;
-  }
+  await activeFieldEffectsAdapter?.releaseWakeLock?.();
 }
-
-/** @type {any} */
-let fallbackAudioCtx = null;
 
 /**
  * Beep curto sintético ao confirmar uma medida. Best-effort: nunca lança.
  * @returns {void}
  */
 export function playConfirmSound() {
-  if (activeFieldEffectsAdapter?.playConfirmSound) {
-    activeFieldEffectsAdapter.playConfirmSound();
-    return;
-  }
-  try {
-    const win = /** @type {any} */ (globalThis).window;
-    if (!win) return;
-    const Ctx = win.AudioContext || win.webkitAudioContext;
-    if (!Ctx) return;
-    if (!fallbackAudioCtx) fallbackAudioCtx = new Ctx();
-    const ctx = fallbackAudioCtx;
-    if (ctx.state === 'suspended') void ctx.resume();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 880;
-    const now = ctx.currentTime;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.2, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.13);
-  } catch {
-    /* best-effort — nunca bloqueia a confirmação da medida */
-  }
+  activeFieldEffectsAdapter?.playConfirmSound?.();
 }

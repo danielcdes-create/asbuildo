@@ -376,7 +376,10 @@ export function createReviewUi(api) {
       api.showStorageFailedMsg?.();
       return;
     }
-    renderReview();
+    if (session.stage === 'guided_measure') {
+      api.setStageVisibility?.();
+      api.renderGuidePanel?.();
+    } else renderReview();
     api.renderScopeControls?.();
     api.updateAppChrome?.();
   }
@@ -682,6 +685,7 @@ export function createReviewUi(api) {
       session: getSession(),
       escapeHtml,
       onSession: (next) => {
+        if (api.allowSurveyEdit?.() === false) return;
         const prev = getSession();
         const nextInvalidated =
           next !== prev ? invalidateFrozenDocument(next, 'spatial_layout') : next;
@@ -711,6 +715,7 @@ export function createReviewUi(api) {
         renderPlanningZones();
       },
       onSave: (partial) => {
+        if (api.allowSurveyEdit?.() === false) return;
         const sessionNow = getSession();
         const activeProjId = activeSurveyProject(sessionNow)?.id || 'whole';
         const prevDraft = planningZoneDraft;
@@ -798,6 +803,7 @@ export function createReviewUi(api) {
         renderReview();
       },
       onDelete: (zoneId) => {
+        if (api.allowSurveyEdit?.() === false) return;
         const sessionNow = getSession();
         const prevDraft = planningZoneDraft;
         pushSessionSnapshot(sessionNow, { reason: 'remove_planning_zone' });
@@ -1632,6 +1638,16 @@ export function createReviewUi(api) {
       if (aiBtn) aiBtn.disabled = aiDiagBusy;
       aiBtn?.addEventListener('click', async () => {
         if (aiDiagBusy) return;
+        const origin = store.getState();
+        const isStale = () => {
+          const live = store.getState();
+          return (
+            live.wipeInProgress ||
+            live.wipeEpoch !== origin.wipeEpoch ||
+            live.sessionEpoch !== origin.sessionEpoch
+          );
+        };
+        if (isStale()) return;
         const msgEl = $('ai-diagnostics-msg');
         if (!hasAiPhotoConsent()) {
           const granted = api.privacyAi?.ensureAiPhotoConsent
@@ -1645,6 +1661,7 @@ export function createReviewUi(api) {
                 })
               )
             : false;
+          if (isStale() || aiDiagBusy) return;
           if (!granted || !granted.ok || !granted.granted) {
             if (msgEl) {
               msgEl.textContent = uiText(
@@ -1673,6 +1690,7 @@ export function createReviewUi(api) {
             { token }
           );
           const data = resp ? await resp.json().catch(() => ({})) : {};
+          if (isStale()) return;
           if (!resp?.ok || !data?.ok || !data?.executiveSummary) {
             if (msgEl) {
               msgEl.textContent =
@@ -1751,6 +1769,12 @@ export function createReviewUi(api) {
    */
   function saveReviewDesignMeasure(stepId, input) {
     const current = getSession();
+    if (current.documentStatus === 'frozen')
+      return uiText(
+        'Abra uma nova revisão para editar a cota.',
+        'Open a new revision to edit the dimension.',
+        loc()
+      );
     const parsed = input.trim() ? parseUserLinear(input, current.settings) : null;
     if (parsed && (!parsed.ok || parsed.mm < 0)) {
       return uiText(
@@ -1773,15 +1797,19 @@ export function createReviewUi(api) {
   }
 
   function keepAlertReference(stepId) {
+    if (api.allowSurveyEdit?.() === false) return;
     const prev = getSession();
     const ack = acknowledgeReviewAlert(prev, stepId, measureStepsForSession(prev));
     if (!ack.ok) return;
     const originSessionId = prev.id;
     const originSessionEpoch = store.getState().sessionEpoch;
     const originWipeEpoch = store.getState().wipeEpoch || 0;
-    pushSessionSnapshot(prev);
     store.setState({ session: ack.session });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session: prev });
+      return;
+    }
+    pushSessionSnapshot(prev);
     renderReview();
     api.toast?.showUndoToast?.({
       message: uiText(
@@ -1800,22 +1828,26 @@ export function createReviewUi(api) {
           return;
         }
         store.setState({ session: prev });
-        api.persist();
+        if (api.persist()?.ok === false) store.setState({ session: live.session });
         renderReview();
       },
     });
   }
 
   function discardAlertMeasure(stepId) {
+    if (api.allowSurveyEdit?.() === false) return;
     const prev = getSession();
     if (!prev.measures?.[stepId]) return;
     const originSessionId = prev.id;
     const originSessionEpoch = store.getState().sessionEpoch;
     const originWipeEpoch = store.getState().wipeEpoch || 0;
-    pushSessionSnapshot(prev);
     const nextSession = discardMeasureReadings(prev, stepId);
     store.setState({ session: nextSession });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session: prev });
+      return;
+    }
+    pushSessionSnapshot(prev);
     renderReview();
     api.toast?.showUndoToast?.({
       message: uiText('Leitura descartada.', 'Reading discarded.', prev.settings?.locale),
@@ -1830,7 +1862,7 @@ export function createReviewUi(api) {
           return;
         }
         store.setState({ session: prev });
-        api.persist();
+        if (api.persist()?.ok === false) store.setState({ session: live.session });
         renderReview();
       },
     });
@@ -1915,6 +1947,7 @@ export function createReviewUi(api) {
   }
 
   function onAddSlope() {
+    if (api.allowSurveyEdit?.() === false) return;
     const session = getSession();
     const pts = listCeilingHeights(session, measureStepsForSession(session));
     const id1 = /** @type {HTMLSelectElement|null} */ ($('slope-p1'))?.value;
@@ -1942,7 +1975,10 @@ export function createReviewUi(api) {
       return;
     }
     store.setState({ session: added.session });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session });
+      return;
+    }
     msg.className = 'alert success';
     msg.textContent = `i = ${added.entry.percent}% · ${added.entry.ratioLabel} · θ ≈ ${added.entry.degrees}°.`;
     msg.classList.remove('hidden');

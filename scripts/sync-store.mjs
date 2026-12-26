@@ -101,6 +101,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   const journalPath = path.join(root, 'session-commit-journal.json');
   const snapshotTombstonesDir = path.join(root, 'snapshot-tombstones');
   let queue = Promise.resolve();
+  let lastAssetSweepAt = 0;
   /** @type {Map<string, any>} */
   const mutationCache = new Map();
   function extractClientMutationId(body) {
@@ -480,15 +481,14 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     rawSession = applyDeletedMedia(rawSession, previous?.mediaTombstones);
     const merge = opts.mediaSyncMode === 'merge';
     const prune = !merge && shouldPruneStoredMedia(rawSession, opts);
-    const mergedRaw = mergeStoredSessionMedia(
-      rawSession,
-      applyDeletedMedia(previous, rawSession.mediaTombstones),
-      { prune, merge }
+    const previousBody = applyDeletedMedia(previous, rawSession.mediaTombstones);
+    const mergedRaw = mergeStoredSessionMedia(rawSession, previousBody, { prune, merge });
+    const session = hydrateSession(
+      applyDeletedMedia(
+        { ...mergedRaw, ...mergeMeasurementPhotoState(previousBody || {}, mergedRaw) },
+        rawSession.mediaTombstones
+      )
     );
-    const session = hydrateSession({
-      ...mergedRaw,
-      ...mergeMeasurementPhotoState(previous || {}, mergedRaw),
-    });
     const envelope = {
       ...buildSessionFile(session, { includePhoto: true }),
       serverRevision: revision + 1,
@@ -806,6 +806,47 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     }
   }
 
+  async function sweepStagedAssets() {
+    const now = Date.now();
+    if (now - lastAssetSweepAt < 3_600_000) return;
+    const cutoff = now - 86_400_000;
+    let removed = 0;
+    const rooms = await fs.opendir(assetsDir);
+    for await (const room of rooms) {
+      if (!room.isDirectory() || !isSafeSessionId(room.name)) continue;
+      const sid = room.name;
+      const dir = sessionAssetDir(sid);
+      let references;
+      const entries = await fs.opendir(dir);
+      for await (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.meta')) continue;
+        const sidecar = path.join(dir, entry.name);
+        if ((await fs.stat(sidecar)).mtimeMs >= cutoff) continue;
+        const meta = JSON.parse(await fs.readFile(sidecar, 'utf8'));
+        if (
+          meta?.sessionId !== sid ||
+          !isPhotoId(meta.assetId) ||
+          meta.state !== 'staged' ||
+          (meta.addedAt && !(Date.parse(meta.addedAt) < cutoff)) ||
+          assetMetaPath(sid, meta.assetId) !== sidecar
+        )
+          continue;
+        references ??= await fs
+          .readFile(sessionPath(sid), 'utf8')
+          .then((text) => JSON.parse(text).session?.measurementPhotoAssets || {})
+          .catch((error) => {
+            if (error.code === 'ENOENT') return {};
+            throw error;
+          });
+        if (Object.hasOwn(references, meta.assetId)) continue;
+        await fs.rm(assetPath(sid, meta.assetId), { force: true });
+        await fs.rm(sidecar, { force: true });
+        if (++removed >= 16) return;
+      }
+    }
+    lastAssetSweepAt = now;
+  }
+
   async function putMeasurementAsset(sid, aid, body) {
     if (await isSessionDeleted(sid)) return deletedSessionResult();
     let row;
@@ -814,6 +855,8 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     } catch (error) {
       return { ok: false, status: 400, error: error.message };
     }
+    await fs.mkdir(assetsDir, { recursive: true });
+    await sweepStagedAssets().catch(() => {});
     try {
       const old = await readStoredAssetRow(sid, aid);
       return old.sha256 === row.sha256 && old.kind === row.kind
@@ -823,10 +866,11 @@ export function createSyncStore(rootDir, storeOpts = {}) {
       if (error.code !== 'ENOENT') throw error;
     }
     await fs.mkdir(sessionAssetDir(sid), { recursive: true });
-    await atomicWriteText(assetPath(sid, aid), JSON.stringify(row));
+    const addedAt = new Date().toISOString();
+    await atomicWriteText(assetPath(sid, aid), JSON.stringify({ ...row, addedAt }));
     await atomicWriteText(
       assetMetaPath(sid, aid),
-      JSON.stringify({ sessionId: sid, assetId: aid, sha256: row.sha256, state: 'staged' })
+      JSON.stringify({ sessionId: sid, assetId: aid, sha256: row.sha256, state: 'staged', addedAt })
     );
     return { ok: true, id: aid, state: 'staged', sha256: row.sha256 };
   }

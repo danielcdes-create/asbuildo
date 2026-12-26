@@ -307,9 +307,19 @@ export function createMeasurementPhotoController({
         info = await inspectMeasurementBlob(blob),
         id = 'ma_' + intent.requestId;
       const applied = current(sessionId).measurementPhotoAssets[id];
-      if (applied) {
+      const finish = async () => {
+        ensureNotWiped();
         await media.putIntent({ ...intent, state: 'ready_for_review' });
+        ensureNotWiped();
+        try {
+          await network.ackMeasurementPhotoJob?.(sessionId, intent.requestId, token);
+        } catch {
+          // O croqui já foi gravado. A retenção do servidor serve como contingência.
+        }
         return id;
+      };
+      if (applied) {
+        return finish();
       }
       const derived = {
         ...info,
@@ -358,8 +368,7 @@ export function createMeasurementPhotoController({
         },
         photoDimensions: dimensions,
       });
-      await media.putIntent({ ...intent, state: 'ready_for_review' });
-      return id;
+      return finish();
     },
     /** @param {{sessionId:string,measureId:string,dataUrl:string,fileName:string,attachmentId?:string|null,caption?:string}} options */
     async capture({ sessionId, measureId, dataUrl, fileName, attachmentId = null, caption = '' }) {

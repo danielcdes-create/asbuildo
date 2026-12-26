@@ -157,7 +157,8 @@ export async function buildPrecacheManifest(opts = {}) {
   const lazyFiles = new Set();
   for (const asset of await listFilesRecursive(path.resolve(root, 'assets'))) {
     const lowerName = path.basename(asset).toLowerCase();
-    if (lowerName.endsWith('.md') || lowerName.endsWith('.license')) continue;
+    if (lowerName.endsWith('.md') || lowerName.endsWith('.license') || lowerName.endsWith('.d.ts'))
+      continue;
     const relPosix = toPosix(path.relative(root, asset));
     if (LAZY_VENDOR_REL_PATHS.has(relPosix)) {
       files.delete(asset);

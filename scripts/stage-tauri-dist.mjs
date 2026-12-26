@@ -7,10 +7,7 @@ export const MANDATORY_STAGE_FILES = ['index.html', 'manifest.webmanifest', 'asb
 export const OPTIONAL_STAGE_FILES = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
 export const MANDATORY_STAGE_DIRS = ['css', 'js', 'assets'];
 /** Server/Node-only or test-only shims never loaded by the browser ESM graph (`js/app.js`). */
-export const EXCLUDED_STAGE_REL_PATHS = new Set([
-  'js/domain/xaiClient.js',
-  'js/ui/photoAnnotator.js',
-]);
+export const EXCLUDED_STAGE_REL_PATHS = new Set(['js/domain/xaiClient.js']);
 
 /**
  * Sincroniza `dist-tauri` em 3 fases estritas:

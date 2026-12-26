@@ -47,6 +47,7 @@ import {
 } from '../../domain/sessionHistory.js';
 import { prepareLegacyMedia } from './legacyMediaAdapter.js';
 import { copyMeasurementSessionAssets } from './measurementPhotoTransfer.js';
+import { getDefaultMeasurementMediaAdapter } from './measurementMediaAdapter.js';
 import { checkSessionDeletionState } from '../../domain/sessionSync.js';
 
 export function createStorageAdapter(deps = {}) {
@@ -101,7 +102,10 @@ export function createStorageAdapter(deps = {}) {
       }),
     mergeImportedSession: (localSession, imported) => mergeImportedSession(localSession, imported),
     replaceSessionInLibrary: (session, store) => replaceSessionInLibrary(session, store ?? local),
-    copySessionAssets: (source, targetId) => copyMeasurementSessionAssets(source, targetId),
+    copySessionAssets: (source, targetId, options) =>
+      copyMeasurementSessionAssets(source, targetId, undefined, options),
+    deleteSessionAsset: (sessionId, assetId) =>
+      getDefaultMeasurementMediaAdapter().deleteAsset(sessionId, assetId),
     importSessionAsNew: async (session, store, opts = {}) => {
       const target = store ?? local ?? globalThis.localStorage;
       let id = opts.id;

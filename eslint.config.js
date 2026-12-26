@@ -144,16 +144,16 @@ export default [
     rules: sharedRules,
   },
   {
-    files: [
-      'js/domain/aiConfig.js',
-      'js/domain/heicPhoto.js',
-      'js/domain/photo.js',
-      'js/domain/xaiClient.js',
-    ],
+    files: ['js/domain/heicPhoto.js', 'js/domain/photo.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
-      globals: testGlobals,
+      globals: {
+        ...domainGlobals,
+        document: 'readonly',
+        Image: 'readonly',
+        File: 'readonly',
+      },
     },
     rules: sharedRules,
   },

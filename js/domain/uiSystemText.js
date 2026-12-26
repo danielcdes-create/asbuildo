@@ -1,6 +1,12 @@
 // @ts-check
 /** Explicit system messages only. Never pass descriptions, notes, names or annotation text here. */
 const EN = {
+  Traseira: 'Rear',
+  Dianteira: 'Front',
+  Tripé: 'Tripod',
+  'Foto geral do ambiente': 'Overview photo of the room',
+  'Levantamento congelado.': 'Survey frozen.',
+  'Abrir croqui': 'Open sketch',
   'Hierarquia: Obra › Cômodo › Projeto. Cada projeto é um trabalho de medição com nome, objetivo e situação próprios. Crie um novo projeto ou abra um já iniciado para continuar suas medidas.':
     'Hierarchy: Property › Room › Project. Each project is a measurement task with its own name, purpose and status. Create a new project or open an existing one to continue its measurements.',
   'Escopo de medidas ainda a definir.': 'Measurement scope still needs to be defined.',

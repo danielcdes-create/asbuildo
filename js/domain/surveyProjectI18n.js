@@ -1,6 +1,8 @@
 // @ts-check
 /** Project UI catalogue. User-entered content is never translated. */
 const en = {
+  Diminuir: 'Decrease',
+  Aumentar: 'Increase',
   Iniciado: 'Started',
   'Em andamento': 'In progress',
   Concluído: 'Completed',

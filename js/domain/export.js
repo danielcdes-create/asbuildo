@@ -81,7 +81,7 @@ import {
   formatSurveyDocumentHeader,
   listInterferences,
 } from './surveyDocument.js';
-import { ownerProjectIdForMeasureId } from './documentState.js';
+import { measureBelongsToActiveExportScope } from './documentState.js';
 import { evaluateFabricationReadiness } from './geometricIntelligence.js';
 import { formatSoffitCornerLines, applyFieldControls } from './openingControl.js';
 import { withPublicationMeasures } from './measureAvailability.js';
@@ -198,20 +198,6 @@ function publicationSession(session) {
       };
   }
   return applyFieldControls({ ...session, measures });
-}
-
-/**
- * Escopo de pertencimento de uma medida ao projeto ativo (evita vazar irmãos/cômodo).
- * @param {import('./session.js').Session} session
- * @param {string} measureId
- */
-function measureBelongsToActiveExportScope(session, measureId) {
-  const activeProj = session ? activeSurveyProject(session) : null;
-  const activeProjId = activeProj?.id || 'whole';
-  if (isFocusedProject(session)) {
-    return ownerProjectIdForMeasureId(measureId, session) === activeProjId;
-  }
-  return !String(measureId || '').startsWith('target_');
 }
 
 /**
@@ -905,7 +891,9 @@ export function exportHumanReport(session, steps) {
 
   const sinkText = focusedReport
     ? ''
-    : sinkAssembliesReportText(session, (mm) => formatLinear(mm, s));
+    : sinkAssembliesReportText(session, (mm) =>
+        formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true })
+      );
   if (sinkText) lines.push('', '--- Conjuntos de pia · ficha detalhada ---', sinkText);
   return lines.join('\n');
 }
@@ -3470,7 +3458,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   ${groupsHtml}
   ${projectSteps(session) && (floorPlanHtml || slopesHtml || planningZonesHtml) ? '<h2>Referências compartilhadas do local</h2><p>A geometria abaixo pertence ao local. A tabela de medidas acima pertence ao projeto selecionado.</p>' : ''}
   ${focused && floorPlanHtml ? '<section class="section"><h2>Legenda de cores dos desenhos</h2>' + drawingLegendListHtml('sun') + '</section>' + floorPlanHtml : ''}
-  ${!focused ? sinkAssembliesReportHtml(session, escapeHtml, (mm) => formatLinear(mm, s)).replace(/<details(?=\s|>)/g, '<details open') : ''}
+  ${!focused ? sinkAssembliesReportHtml(session, escapeHtml, (mm) => formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true })).replace(/<details(?=\s|>)/g, '<details open') : ''}
   ${slopesHtml}
   ${floorLevelHtml}
   ${wallPlumbHtml}

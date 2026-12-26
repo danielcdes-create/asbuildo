@@ -1,6 +1,6 @@
 # Documentação Asbuildo
 
-Índice canônico da documentação viva e das notas técnicas preservadas (`v2.3.1` — 08/12/2026).
+Índice canônico da documentação viva e das notas técnicas preservadas após a auditoria da `v2.3.4`.
 
 ## Referência do produto e contratos vigentes
 
@@ -32,8 +32,7 @@
 | **[ENSAIO-D9-XAI-2026-09-13.md](./ENSAIO-D9-XAI-2026-09-13.md)** | Relatório de ensaio físico com hardware real (Mileseey D9 Pro BLE + Grok Imagine xAI) e evidências em `artifacts/ensaio-d9-xai/` |
 | **[AVALIACAO-NOTA-LEVANTAMENTO-DIMENSIONAL.md](./AVALIACAO-NOTA-LEVANTAMENTO-DIMENSIONAL.md)** | Avaliação comparativa do protocolo dimensional de alta precisão contra o domínio implementado |
 | **[../nota_tecnica_deploy_vps.md](../nota_tecnica_deploy_vps.md)** | Arquitetura de produção e runbook operacional na VPS Linux (`alpine:3.21` + `musl` + Tailscale Serve + canal OTA SHA-256) |
-| **[audit/2026-12-04.md](./audit/2026-12-04.md)** | Relatório da auditoria adversarial autônoma full-stack (`AUDIT-01`..`AUDIT-22`), plano de remediação e evidências de smoke real (`v2.2.0`) |
-| **[audit/2026-12-07-v2.3.0/07_EXECUTIVE_SUMMARY.md](./audit/2026-12-07-v2.3.0/07_EXECUTIVE_SUMMARY.md)** | Relatório completo (10 entregáveis) da auditoria técnica exaustiva e adversarial sobre a `v2.3.0` (`ASB-2026-R2-01`..`ASB-2026-R2-24`, remediados na `v2.3.1`) |
+| **[audit/v2.3.4-definitiva/README.md](./audit/v2.3.4-definitiva/README.md)** | Dossiê definitivo da auditoria técnica, funcional, de segurança e produto da `v2.3.4` (`ASB-24-01`..`ASB-24-31` e [consolidação integral do legado](./audit/v2.3.4-definitiva/CONSOLIDACAO-LEGADO.md)) |
 | `Asbuildo_Nota_Tecnica_Checklist_Adaptativo_Grok_Build_v1.docx` | Documento de referência original do checklist adaptativo por intervenção |
 
 ## Como interpretar documentos datados

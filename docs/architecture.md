@@ -1,4 +1,4 @@
-# Arquitetura de Sistema — Asbuildo (`v2.3.2`)
+# Arquitetura de Sistema — Asbuildo
 
 Documento de referência arquitetural consolidado para engenharia, auditoria de segurança e operações SRE. Complementa [DOCUMENTACAO.md](./DOCUMENTACAO.md) e [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 

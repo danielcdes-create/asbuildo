@@ -133,20 +133,24 @@ export function renderInterventionPanelHtml(project, tr, esc, measures = null) {
  * @param {string} id
  * @param {string} label
  * @param {number} value
+ * @param {(text: string) => string} [tr]
  * @returns {string}
  */
-export function renderCountStepperHtml(id, label, value) {
+export function renderCountStepperHtml(id, label, value, tr = (text) => text) {
   const shown = Math.max(0, Math.min(12, Math.floor(Number(value) || 0)));
-  const safeLabel = String(label)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  const escape = (text) =>
+    String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  const safeLabel = escape(label);
   return `<div class="count-stepper">
       <span class="count-stepper-label" id="${id}-label">${safeLabel}</span>
       <div class="count-stepper-controls" role="group" aria-labelledby="${id}-label">
-        <button type="button" class="count-stepper-btn" data-count-target="${id}" data-count-delta="-1" aria-label="Diminuir">−</button>
+        <button type="button" class="count-stepper-btn" data-count-target="${id}" data-count-delta="-1" aria-label="${escape(tr('Diminuir'))}">−</button>
         <output id="${id}-value" class="count-stepper-value" for="${id}">${shown}</output>
-        <button type="button" class="count-stepper-btn" data-count-target="${id}" data-count-delta="1" aria-label="Aumentar">+</button>
+        <button type="button" class="count-stepper-btn" data-count-target="${id}" data-count-delta="1" aria-label="${escape(tr('Aumentar'))}">+</button>
       </div>
       <input id="${id}" class="sr-only" type="text" inputmode="none" tabindex="-1" aria-hidden="true" value="${shown}" />
     </div>`;
@@ -362,9 +366,9 @@ export function renderSurveyProjectPanelHtml(params) {
         ${
           steps
             ? `<div class="label-with-info"><span class="field-group-label">${tr('Vãos e obstáculos no trecho')}</span>${openingsHelp.btn}</div>${openingsHelp.panel}<div class="survey-project-grid">
-          ${renderCountStepperHtml('survey-project-openings', tr('Portas / janelas no trecho'), p.openingCount)}
-          ${renderCountStepperHtml('survey-project-obstacles', tr('Obstáculos no trecho'), p.obstacleCount)}
-          ${['wall', 'niche'].includes(p.kind) ? renderCountStepperHtml('survey-project-electrical', tr('Pontos elétricos / dados no trecho'), effectiveElectricalCount(p)) : ''}
+          ${renderCountStepperHtml('survey-project-openings', tr('Portas / janelas no trecho'), p.openingCount, tr)}
+          ${renderCountStepperHtml('survey-project-obstacles', tr('Obstáculos no trecho'), p.obstacleCount, tr)}
+          ${['wall', 'niche'].includes(p.kind) ? renderCountStepperHtml('survey-project-electrical', tr('Pontos elétricos / dados no trecho'), effectiveElectricalCount(p), tr) : ''}
         </div>`
             : ''
         }

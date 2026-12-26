@@ -246,7 +246,8 @@ describe('dev-server static allowlist', () => {
   });
 
   it('Tailscale Serve: Origin https://*.ts.net com Host igual é same-origin', async () => {
-    const server = createAsbuildoServer();
+    const token = 'asbuildo-sync-serve-static-token';
+    const server = createAsbuildoServer({ syncToken: token });
     const origin = await listenRandomLoopback(server);
     try {
       const tsHost = 'danie-pc.tailxyz.ts.net';
@@ -258,11 +259,13 @@ describe('dev-server static allowlist', () => {
         'Sec-Fetch-Mode': 'cors',
       });
       assert.equal(ok.status, 200);
+      assert.equal(ok.headers['set-cookie'], undefined);
 
       const cookieProbe = await rawGet(origin, '/', {
         Host: tsHost,
         Origin: `https://${tsHost}`,
         'X-Forwarded-Proto': 'https',
+        Authorization: `Bearer ${token}`,
       });
       assert.equal(cookieProbe.status, 200);
       const setCookie = String(

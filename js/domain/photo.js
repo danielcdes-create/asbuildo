@@ -16,11 +16,12 @@ import { isLocalMediaRef } from './localMediaCodec.js';
  * Remove APP1–APP15 e COM (0xFFFE) de um JPEG (EXIF/GPS/IPTC/XMP/comentários).
  * Mantém SOI + APP0 JFIF + corpo. Em caso de truncamento, preserva `bytes` intacto.
  * @param {Uint8Array} bytes
- * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ * @param {boolean} [strict]
+ * @returns {{ bytes: Uint8Array, stripped: boolean, invalid?: boolean }}
  */
-export function stripJpegAppSegments(bytes) {
+export function stripJpegAppSegments(bytes, strict = false) {
   if (!bytes || bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-    return { bytes: bytes || new Uint8Array(), stripped: false };
+    return { bytes: bytes || new Uint8Array(), stripped: false, invalid: true };
   }
   /** @type {number[]} */
   const out = [0xff, 0xd8];
@@ -29,6 +30,7 @@ export function stripJpegAppSegments(bytes) {
   let terminatedCleanly = false;
   while (i < bytes.length - 1) {
     if (bytes[i] !== 0xff) {
+      if (strict) return { bytes, stripped: false, invalid: true };
       for (let j = i; j < bytes.length; j++) out.push(bytes[j]);
       terminatedCleanly = true;
       break;
@@ -40,7 +42,8 @@ export function stripJpegAppSegments(bytes) {
       const hadTrailingBytes = i < bytes.length;
       while (i < bytes.length - 1 && bytes[i] === 0x00) i += 1;
       if (i + 1 < bytes.length && bytes[i] === 0xff && bytes[i + 1] === 0xd8) {
-        const sub = stripJpegAppSegments(bytes.subarray(i));
+        const sub = stripJpegAppSegments(bytes.subarray(i), strict);
+        if (sub.invalid) return { bytes, stripped: false, invalid: true };
         for (let k = 0; k < sub.bytes.length; k++) out.push(sub.bytes[k]);
         if (sub.stripped) stripped = true;
       } else if (hadTrailingBytes) {
@@ -51,12 +54,14 @@ export function stripJpegAppSegments(bytes) {
     }
     if (marker === 0xda) {
       if (i + 3 >= bytes.length) {
+        if (strict) return { bytes, stripped: false, invalid: true };
         return stripped
           ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
           : { bytes, stripped: false };
       }
       const sosLen = (bytes[i + 2] << 8) | bytes[i + 3];
       if (sosLen < 2 || i + 2 + sosLen > bytes.length) {
+        if (strict) return { bytes, stripped: false, invalid: true };
         return stripped
           ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
           : { bytes, stripped: false };
@@ -72,7 +77,7 @@ export function stripJpegAppSegments(bytes) {
         if (i + 1 >= bytes.length) {
           out.push(0xff);
           i += 1;
-          terminatedCleanly = true;
+          terminatedCleanly = !strict;
           break;
         }
         const nextM = bytes[i + 1];
@@ -88,7 +93,7 @@ export function stripJpegAppSegments(bytes) {
         }
         break;
       }
-      if (i >= bytes.length) terminatedCleanly = true;
+      if (i >= bytes.length && !strict) terminatedCleanly = true;
       continue;
     }
     if (marker === 0x00 || marker === 0xff) {
@@ -102,12 +107,14 @@ export function stripJpegAppSegments(bytes) {
       continue;
     }
     if (i + 3 >= bytes.length) {
+      if (strict) return { bytes, stripped: false, invalid: true };
       return stripped
         ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
         : { bytes, stripped: false };
     }
     const len = (bytes[i + 2] << 8) | bytes[i + 3];
     if (len < 2 || i + 2 + len > bytes.length) {
+      if (strict) return { bytes, stripped: false, invalid: true };
       return stripped
         ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
         : { bytes, stripped: false };
@@ -122,6 +129,7 @@ export function stripJpegAppSegments(bytes) {
     i += 2 + len;
   }
   if (!terminatedCleanly) {
+    if (strict) return { bytes, stripped: false, invalid: true };
     return stripped
       ? { bytes: new Uint8Array([...out, 0xff, 0xd9]), stripped: true }
       : { bytes, stripped: false };
@@ -134,12 +142,13 @@ export function stripJpegAppSegments(bytes) {
  * tIME, caBX — podem carregar EXIF/GPS/C2PA/comentários). Mantém IHDR/PLTE/IDAT/IEND e
  * demais chunks críticos intocados. Se truncado antes de IEND, devolve `bytes` intacto.
  * @param {Uint8Array} bytes
- * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ * @param {boolean} [strict]
+ * @returns {{ bytes: Uint8Array, stripped: boolean, invalid?: boolean }}
  */
-export function stripPngMetadataChunks(bytes) {
+export function stripPngMetadataChunks(bytes, strict = false) {
   const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (!bytes || bytes.length < 8 || !SIG.every((b, i) => bytes[i] === b)) {
-    return { bytes: bytes || new Uint8Array(), stripped: false };
+    return { bytes: bytes || new Uint8Array(), stripped: false, invalid: true };
   }
   const STRIP_TYPES = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME', 'caBX']);
   /** @type {number[]} */
@@ -152,6 +161,7 @@ export function stripPngMetadataChunks(bytes) {
       ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3]) >>> 0;
     const chunkEnd = i + 12 + len; // length(4) + type(4) + data(len) + crc(4)
     if (chunkEnd > bytes.length) {
+      if (strict) return { bytes, stripped: false, invalid: true };
       if (!stripped) return { bytes, stripped: false };
       break;
     }
@@ -164,11 +174,14 @@ export function stripPngMetadataChunks(bytes) {
     for (let j = i; j < chunkEnd; j++) out.push(bytes[j]);
     i = chunkEnd;
     if (type === 'IEND') {
+      if (strict && (len !== 0 || i !== bytes.length))
+        return { bytes, stripped: false, invalid: true };
       sawIend = true;
       break;
     }
   }
   if (!sawIend) {
+    if (strict) return { bytes, stripped: false, invalid: true };
     if (!stripped) return { bytes, stripped: false };
     out.push(0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82);
     return { bytes: new Uint8Array(out), stripped: true };
@@ -180,9 +193,10 @@ export function stripPngMetadataChunks(bytes) {
  * Remove chunks RIFF 'EXIF'/'XMP ' de um WebP. Mantém VP8/VP8L/VP8X/ANIM/etc.,
  * limpa as flags EXIF/XMP em VP8X e recalcula o tamanho total do RIFF.
  * @param {Uint8Array} bytes
- * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ * @param {boolean} [strict]
+ * @returns {{ bytes: Uint8Array, stripped: boolean, invalid?: boolean }}
  */
-export function stripWebpMetadataChunks(bytes) {
+export function stripWebpMetadataChunks(bytes, strict = false) {
   const isRiffWebp =
     bytes &&
     bytes.length >= 12 &&
@@ -194,7 +208,12 @@ export function stripWebpMetadataChunks(bytes) {
     bytes[9] === 0x45 &&
     bytes[10] === 0x42 &&
     bytes[11] === 0x50; // 'WEBP'
-  if (!isRiffWebp) return { bytes: bytes || new Uint8Array(), stripped: false };
+  if (!isRiffWebp) return { bytes: bytes || new Uint8Array(), stripped: false, invalid: true };
+  if (
+    strict &&
+    new DataView(bytes.buffer, bytes.byteOffset, 12).getUint32(4, true) + 8 !== bytes.length
+  )
+    return { bytes, stripped: false, invalid: true };
   const STRIP_FOURCC = new Set(['EXIF', 'XMP ']);
   /** @type {number[]} */
   const out = [...bytes.slice(0, 12)];
@@ -208,6 +227,7 @@ export function stripWebpMetadataChunks(bytes) {
     const padded = size + (size % 2); // chunks RIFF são alinhados a 2 bytes
     const chunkEnd = i + 8 + padded;
     if (chunkEnd > bytes.length) {
+      if (strict) return { bytes, stripped: false, invalid: true };
       if (!stripped) return { bytes, stripped: false };
       break;
     }
@@ -222,6 +242,7 @@ export function stripWebpMetadataChunks(bytes) {
     for (let j = i; j < chunkEnd; j++) out.push(bytes[j]);
     i = chunkEnd;
   }
+  if (strict && i !== bytes.length) return { bytes, stripped: false, invalid: true };
   if (!stripped) return { bytes, stripped: false };
   if (vp8xFlagsOffset >= 0 && vp8xFlagsOffset < out.length) {
     out[vp8xFlagsOffset] &= ~0x0c; // bit 3 = EXIF, bit 2 = XMP
@@ -238,9 +259,10 @@ export function stripWebpMetadataChunks(bytes) {
  * Remove blocos de extensão de comentário (0x21 0xFE) e XMP/aplicação não-NETSCAPE (0x21 0xFF)
  * de imagens GIF87a/GIF89a.
  * @param {Uint8Array} bytes
- * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ * @param {boolean} [strict]
+ * @returns {{ bytes: Uint8Array, stripped: boolean, invalid?: boolean }}
  */
-export function stripGifMetadataExtensions(bytes) {
+export function stripGifMetadataExtensions(bytes, strict = false) {
   const isGif =
     bytes &&
     bytes.length >= 13 &&
@@ -250,14 +272,15 @@ export function stripGifMetadataExtensions(bytes) {
     bytes[3] === 0x38 &&
     (bytes[4] === 0x37 || bytes[4] === 0x39) &&
     bytes[5] === 0x61;
-  if (!isGif) return { bytes: bytes || new Uint8Array(), stripped: false };
+  if (!isGif) return { bytes: bytes || new Uint8Array(), stripped: false, invalid: true };
   const packed = bytes[10];
   const gctSize = packed & 0x80 ? 3 * (1 << ((packed & 0x07) + 1)) : 0;
   let i = 13 + gctSize;
-  if (i > bytes.length) return { bytes, stripped: false };
+  if (i > bytes.length) return { bytes, stripped: false, invalid: true };
   /** @type {number[]} */
   const out = [...bytes.subarray(0, i)];
   let stripped = false;
+  let sawTrailer = false;
   const skipSubBlocks = (pos, copyToOut) => {
     let p = pos;
     while (p < bytes.length) {
@@ -276,6 +299,8 @@ export function stripGifMetadataExtensions(bytes) {
   while (i < bytes.length) {
     const intro = bytes[i];
     if (intro === 0x3b) {
+      if (strict && i + 1 !== bytes.length) return { bytes, stripped: false, invalid: true };
+      sawTrailer = true;
       out.push(0x3b);
       break;
     }
@@ -285,6 +310,7 @@ export function stripGifMetadataExtensions(bytes) {
         const nextPos = skipSubBlocks(i + 2, false);
         stripped = true;
         if (nextPos < 0) {
+          if (strict) return { bytes, stripped: false, invalid: true };
           out.push(0x3b);
           return { bytes: new Uint8Array(out), stripped: true };
         }
@@ -300,6 +326,7 @@ export function stripGifMetadataExtensions(bytes) {
             const nextPos = skipSubBlocks(i + 3 + hdrLen, false);
             stripped = true;
             if (nextPos < 0) {
+              if (strict) return { bytes, stripped: false, invalid: true };
               out.push(0x3b);
               return { bytes: new Uint8Array(out), stripped: true };
             }
@@ -328,15 +355,17 @@ export function stripGifMetadataExtensions(bytes) {
     for (let k = i; k < bytes.length; k++) out.push(bytes[k]);
     break;
   }
+  if (strict && !sawTrailer) return { bytes, stripped: false, invalid: true };
   return { bytes: stripped ? new Uint8Array(out) : bytes, stripped };
 }
 
 /**
  * Remove metadados (EXIF/GPS/XMP/comentários) conforme o formato (JPEG/UltraHDR, PNG, WebP e GIF).
  * @param {string} dataUrl
+ * @param {boolean} [strict]
  * @returns {{ dataUrl: string, stripped: boolean }}
  */
-export function stripImageMetadataFromDataUrl(dataUrl) {
+export function stripImageMetadataFromDataUrl(dataUrl, strict = false) {
   const inspected = inspectImageDataUrl(dataUrl, {
     maxBytes: Number.MAX_SAFE_INTEGER,
   });
@@ -347,11 +376,12 @@ export function stripImageMetadataFromDataUrl(dataUrl) {
     'image/gif': stripGifMetadataExtensions,
   };
   const stripFn = inspected.ok ? strippers[inspected.mime] : null;
+  const invalid = () => ({ dataUrl: strict ? '' : String(dataUrl || ''), stripped: false });
   if (!stripFn) {
-    return { dataUrl: String(dataUrl || ''), stripped: false };
+    return invalid();
   }
   const comma = String(dataUrl).indexOf(',');
-  if (comma < 0) return { dataUrl: String(dataUrl), stripped: false };
+  if (comma < 0) return invalid();
   const b64 = String(dataUrl).slice(comma + 1);
   const NodeBuffer = /** @type {any} */ (globalThis).Buffer;
   let raw;
@@ -363,12 +393,13 @@ export function stripImageMetadataFromDataUrl(dataUrl) {
       raw = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
     } else {
-      return { dataUrl: String(dataUrl), stripped: false };
+      return invalid();
     }
   } catch {
-    return { dataUrl: String(dataUrl), stripped: false };
+    return invalid();
   }
-  const { bytes, stripped } = stripFn(raw);
+  const { bytes, stripped, invalid: broken } = stripFn(raw, strict);
+  if (broken) return invalid();
   if (!stripped) return { dataUrl: String(dataUrl), stripped: false };
   let outB64;
   if (typeof NodeBuffer !== 'undefined') {
@@ -382,6 +413,11 @@ export function stripImageMetadataFromDataUrl(dataUrl) {
     dataUrl: `data:${inspected.ok ? inspected.mime : 'image/jpeg'};base64,${outB64}`,
     stripped: true,
   };
+}
+
+/** @param {string} dataUrl */
+export function stripImageMetadataChecked(dataUrl) {
+  return stripImageMetadataFromDataUrl(dataUrl, true);
 }
 
 /** Lado maior máximo (px). */
@@ -454,16 +490,20 @@ export function compressPhotoDataUrlPure(dataUrl, opts = {}) {
   }
   if (originalChars <= maxChars && inspected.byteLength <= MAX_SAFE_IMAGE_BYTES) {
     // PRIV-EXIF: mesmo sem canvas, JPEG perde APP1–APP15 (GPS/EXIF).
-    const cleaned = stripImageMetadataFromDataUrl(dataUrl);
+    const cleaned = stripImageMetadataChecked(dataUrl);
     return {
-      ok: true,
+      ok: Boolean(cleaned.dataUrl),
       dataUrl: cleaned.dataUrl,
       width: 0,
       height: 0,
       compressed: cleaned.stripped,
       originalChars,
       finalChars: cleaned.dataUrl.length,
-      warning: cleaned.stripped ? 'Metadados EXIF/GPS removidos da foto.' : undefined,
+      warning: cleaned.stripped
+        ? 'Metadados EXIF/GPS removidos da foto.'
+        : cleaned.dataUrl
+          ? undefined
+          : 'Estrutura da imagem truncada ou corrompida.',
     };
   }
   // Failure must never substitute a different photograph and report success.
@@ -524,16 +564,20 @@ export async function compressPhotoDataUrl(dataUrl, opts = {}) {
   try {
     const { img, width: w0, height: h0 } = await loadImage(dataUrl);
     if (w0 <= 0 || h0 <= 0) {
-      const cleaned = stripImageMetadataFromDataUrl(dataUrl);
+      const cleaned = stripImageMetadataChecked(dataUrl);
       return {
-        ok: true,
+        ok: Boolean(cleaned.dataUrl),
         dataUrl: cleaned.dataUrl,
         width: w0,
         height: h0,
         compressed: cleaned.stripped,
         originalChars,
         finalChars: cleaned.dataUrl.length,
-        warning: cleaned.stripped ? 'Metadados EXIF/GPS removidos da foto.' : undefined,
+        warning: cleaned.stripped
+          ? 'Metadados EXIF/GPS removidos da foto.'
+          : cleaned.dataUrl
+            ? undefined
+            : 'Estrutura da imagem truncada ou corrompida.',
       };
     }
 
@@ -629,14 +673,12 @@ export async function sanitizeSessionMedia(session) {
     if (!dataUrl || typeof dataUrl !== 'string') return null;
     if (isLocalMediaRef(dataUrl)) return dataUrl;
     // An already sanitized base is immutable across sync/import; do not recompress it.
-    const inspected = inspectImageDataUrl(dataUrl);
-    if (inspected.ok && !stripImageMetadataFromDataUrl(dataUrl).stripped) return dataUrl;
+    const stripped = stripImageMetadataChecked(dataUrl);
+    if (!stripped.dataUrl) return null;
+    const inspected = inspectImageDataUrl(stripped.dataUrl);
+    if (inspected.ok) return stripped.dataUrl;
     const r = await compressPhotoDataUrl(dataUrl);
-    if (r.ok === false || !r.dataUrl) {
-      const stripped = stripImageMetadataFromDataUrl(dataUrl);
-      return inspectImageDataUrl(stripped.dataUrl).ok ? stripped.dataUrl : null;
-    }
-    return r.dataUrl;
+    return r.ok && r.dataUrl ? r.dataUrl : null;
   }
 
   const widePhotos = [];
@@ -703,18 +745,6 @@ export function readAndCompressImageFile(file, opts = {}) {
       .catch((error) => ({ ok: false, error: 'Não foi possível importar HEIC: ' + error.message }));
   }
   return new Promise((resolve) => {
-    const mime = file?.type === 'image/jpg' ? 'image/jpeg' : String(file?.type || '').toLowerCase();
-    const allowMagicFallback =
-      (mime === '' || mime === 'application/octet-stream') &&
-      /\.(jpe?g|png|webp|gif)$/i.test(String(file?.name || ''));
-    if (!file || (!SAFE_IMAGE_MIME_TYPES.includes(mime) && !allowMagicFallback)) {
-      resolve({
-        ok: false,
-        error: 'Selecione uma imagem JPEG, PNG, WebP ou GIF.',
-      });
-      return;
-    }
-    const reader = new FileReader();
     const sweepAndroidCameraTmp = () => {
       try {
         /** @type {any} */ (globalThis).__ASBUILDO_ANDROID__?.sweepCameraTempFiles?.();
@@ -722,6 +752,19 @@ export function readAndCompressImageFile(file, opts = {}) {
         /* non-Android or bridge unavailable */
       }
     };
+    const mime = file?.type === 'image/jpg' ? 'image/jpeg' : String(file?.type || '').toLowerCase();
+    const allowMagicFallback =
+      (mime === '' || mime === 'application/octet-stream') &&
+      /\.(jpe?g|png|webp|gif)$/i.test(String(file?.name || ''));
+    if (!file || (!SAFE_IMAGE_MIME_TYPES.includes(mime) && !allowMagicFallback)) {
+      sweepAndroidCameraTmp();
+      resolve({
+        ok: false,
+        error: 'Selecione uma imagem JPEG, PNG, WebP ou GIF.',
+      });
+      return;
+    }
+    const reader = new FileReader();
     reader.onload = async () => {
       sweepAndroidCameraTmp();
       let raw = String(reader.result || '');
@@ -776,7 +819,16 @@ export function readAndCompressImageFile(file, opts = {}) {
         });
       }
     };
-    reader.onerror = () => resolve({ ok: false, error: 'Não foi possível ler a foto.' });
-    reader.readAsDataURL(file);
+    const readFailed = () => {
+      sweepAndroidCameraTmp();
+      resolve({ ok: false, error: 'Não foi possível ler a foto.' });
+    };
+    reader.onerror = readFailed;
+    reader.onabort = readFailed;
+    try {
+      reader.readAsDataURL(file);
+    } catch {
+      readFailed();
+    }
   });
 }

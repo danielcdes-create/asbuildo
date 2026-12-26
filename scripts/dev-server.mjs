@@ -28,7 +28,7 @@ import { mergeAnalysisIntoScope } from '../js/domain/aiScope.js';
 import { MAX_WIDE_PHOTOS } from '../js/domain/session.js';
 import { normalizeDeletedMedia, parseSessionFile } from '../js/domain/sessionFile.js';
 import { imageValidationMessage, inspectImageDataUrl } from '../js/domain/mediaPolicy.js';
-import { stripImageMetadataFromDataUrl } from '../js/domain/photo.js';
+import { stripImageMetadataChecked } from '../js/domain/photo.js';
 import {
   createSyncStore,
   DEFAULT_SYNC_DIR,
@@ -609,7 +609,14 @@ function requireSafeRequestImages(raw) {
     if (!inspected.ok) {
       throw new RequestBodyError(imageValidationMessage(inspected), 400, 'INVALID_IMAGE');
     }
-    return stripImageMetadataFromDataUrl(inspected.dataUrl).dataUrl;
+    const stripped = stripImageMetadataChecked(inspected.dataUrl).dataUrl;
+    if (!stripped)
+      throw new RequestBodyError(
+        'Estrutura da imagem truncada ou corrompida.',
+        400,
+        'INVALID_IMAGE'
+      );
+    return stripped;
   });
 }
 
@@ -1688,6 +1695,30 @@ export function createAsbuildoServer(opts = {}) {
     )
     .filter(Boolean);
   const tsPolicy = { expectedHost: tailscaleHost, allowedUsers: tailscaleAllowedUsers };
+  const aiNetworkRejection = (req) => {
+    if (req.headers['tailscale-funnel-request'])
+      return 'Acesso público via Tailscale Funnel bloqueado.';
+    if (!isAllowedGeneralPeer(req.socket.remoteAddress, lanMode))
+      return 'Recurso disponível somente na própria máquina.';
+    const forwarded = hasProxyForwardingHeaders(req);
+    const directLoopback =
+      isLoopbackAddress(req.socket.remoteAddress) &&
+      isLoopbackHttpHost(req.headers.host) &&
+      !forwarded;
+    const requiresIdentityOrToken =
+      !lanMode ||
+      forwarded ||
+      isTailscaleHost(req.headers.host) ||
+      tailscaleAllowedUsers.length > 0;
+    if (
+      requiresIdentityOrToken &&
+      !directLoopback &&
+      !isTrustedTailscaleUserRequest(req, tsPolicy) &&
+      !syncTokenMatches(syncTokenFromRequest(req), syncToken)
+    )
+      return 'IA pelo Tailscale exige o token de sync (⚙ Ajustes → Sincronização).';
+    return null;
+  };
   const buckets = new Map();
   const syncUnauthBuckets = new Map();
   const consumeFromMap = (map, bucketKey, limit) => {
@@ -1811,42 +1842,10 @@ export function createAsbuildoServer(opts = {}) {
       // chega como socket loopback + Host *.ts.net — exige o token de sync
       // (o WebAPK já o tem). Ver docs/D-S5-SYNC-LAN.md.
       if (url === '/api/session' || url.startsWith('/api/ai')) {
-        if (req.headers['tailscale-funnel-request']) {
-          sendJson(res, 403, {
-            ok: false,
-            error: 'Acesso público via Tailscale Funnel bloqueado.',
-          });
+        const error = aiNetworkRejection(req);
+        if (error) {
+          sendJson(res, 403, { ok: false, error });
           return;
-        }
-        if (!isAllowedGeneralPeer(req.socket.remoteAddress, lanMode)) {
-          sendJson(res, 403, {
-            ok: false,
-            error: 'Recurso disponível somente na própria máquina.',
-          });
-          return;
-        }
-        const directUnproxiedLoopback =
-          isLoopbackAddress(req.socket.remoteAddress) &&
-          isLoopbackHttpHost(req.headers.host) &&
-          !hasProxyForwardingHeaders(req);
-        const requiresIdentityOrToken =
-          !lanMode ||
-          hasProxyForwardingHeaders(req) ||
-          isTailscaleHost(req.headers.host) ||
-          Boolean(req.headers['tailscale-user-login']) ||
-          (tailscaleAllowedUsers.length > 0 && !directUnproxiedLoopback);
-        if (
-          requiresIdentityOrToken &&
-          !directUnproxiedLoopback &&
-          !isTrustedTailscaleUserRequest(req, tsPolicy)
-        ) {
-          if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
-            sendJson(res, 403, {
-              ok: false,
-              error: 'IA pelo Tailscale exige o token de sync (⚙ Ajustes → Sincronização).',
-            });
-            return;
-          }
         }
       }
 
@@ -1954,15 +1953,9 @@ export function createAsbuildoServer(opts = {}) {
           tailscaleAllowedUsers,
           checkSyncUnauthRateLimit: (r) => {
             const addr = String(r.socket?.remoteAddress || 'local');
-            let key = `sync_unauth:${addr}`;
-            if (isLoopbackAddress(addr)) {
-              const xff = String(r.headers?.['x-forwarded-for'] || '')
-                .split(',')[0]
-                .trim();
-              const tsLogin = String(r.headers?.['tailscale-user-login'] || '').trim();
-              if (xff && xff.length <= 64) key = `sync_unauth:${addr}:xff:${xff}`;
-              else if (tsLogin && tsLogin.length <= 120) key = `sync_unauth:${addr}:ts:${tsLogin}`;
-            }
+            const key = isTrustedTailscaleUserRequest(r, tsPolicy)
+              ? `ts:${String(r.headers['tailscale-user-login']).trim().toLowerCase()}`
+              : addr;
             return consumeFromMap(syncUnauthBuckets, key, rateLimit);
           },
           diskFallbackActive,
@@ -2029,16 +2022,7 @@ export function createAsbuildoServer(opts = {}) {
         });
         return;
       }
-      const hasTsLogin = Boolean(req.headers['tailscale-user-login']);
-      const tsTrusted = isTrustedTailscaleUserRequest(req, tsPolicy);
-      const pinnedTsPolicy =
-        tailscaleAllowedUsers.length > 0 &&
-        (isTailscaleHost(req.headers.host) || hasProxyForwardingHeaders(req));
-      const shouldIssueCookie =
-        (url === '/' || url === '/index.html') &&
-        !hasFunnel &&
-        (!hasTsLogin || tsTrusted) &&
-        (!pinnedTsPolicy || tsTrusted);
+      const shouldIssueCookie = (url === '/' || url === '/index.html') && !aiNetworkRejection(req);
       await serveStatic(req, res, {
         sessionCookie: shouldIssueCookie ? cookieFor(req) : null,
       });

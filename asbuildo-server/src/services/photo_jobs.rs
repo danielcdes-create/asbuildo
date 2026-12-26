@@ -907,18 +907,25 @@ impl MeasurementPhotoJobs {
         expired_entries.truncate(max_batch.max(1));
         let mut expired_count = 0;
         for ((sid, rid), _) in expired_entries {
-            idx.ready_deadlines.remove(&(sid.clone(), rid.clone()));
-            let _ = self.remove_rasters(&sid, &rid, &["source", "result"]).await;
-            if let Ok(Some(mut j)) = self.read_record(&mut idx, &sid, &rid).await {
-                if j.state == "ready" {
+            if self
+                .remove_rasters(&sid, &rid, &["source", "result"])
+                .await
+                .is_err()
+            {
+                continue;
+            }
+            match self.read_record(&mut idx, &sid, &rid).await {
+                Ok(Some(mut j)) if j.state == "ready" => {
                     j.state = "expired".to_string();
-                    let _ = self.write_record(&mut idx, &j).await;
-                    expired_count += 1;
-                } else {
+                    if self.write_record(&mut idx, &j).await.is_ok() {
+                        expired_count += 1;
+                    }
+                }
+                Ok(_) => {
+                    idx.ready_deadlines.remove(&(sid, rid));
                     let _ = self.persist_active_index(&idx).await;
                 }
-            } else {
-                let _ = self.persist_active_index(&idx).await;
+                Err(_) => {}
             }
         }
         // AF-22: Prune terminal expired/acknowledged/cancelled/failed .json job records older than 7 days

@@ -372,6 +372,7 @@ export const INDEXES = {
     { key: { sessionId: 1, savedAt: -1 }, name: 'snapshots_session_saved' },
     { key: { savedAt: -1 }, name: 'snapshots_savedAt' },
     { key: { 'deletedSnapshot.version': 1, savedAt: -1 }, name: 'snapshots_active_saved' },
+    { key: { 'deletedSnapshot.expireAt': 1 }, name: 'snapshots_unseen_ttl', expireAfterSeconds: 0 },
   ],
   [COLLECTIONS.catalog]: [],
 };

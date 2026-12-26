@@ -39,7 +39,13 @@ const CONTEXT = [
   'docs/D-S5-SYNC-LAN.md',
   'docs/VALIDACAO-CAMPO-A11Y.md',
   'docs/GUIA-DE-CAMPO.md',
-  'docs/audit/2026-12-04.md',
+  'docs/audit/v2.3.4-definitiva/README.md',
+  'docs/audit/v2.3.4-definitiva/ACHADOS.md',
+  'docs/audit/v2.3.4-definitiva/CONSOLIDACAO-LEGADO.md',
+  'docs/audit/v2.3.4-definitiva/PLANO-REMEDIACAO.md',
+  'docs/audit/v2.3.4-definitiva/REMEDIACAO.md',
+  'docs/audit/v2.3.4-definitiva/REVISAO-ADVERSARIAL-E-COBERTURA.md',
+  'docs/audit/v2.3.4-definitiva/findings.json',
 ];
 
 /** Superfície de ataque / rede / mídia (inclui produção Rust, Tauri e Android Kotlin) */
@@ -49,18 +55,22 @@ const SECURITY = [
   'asbuildo-server/src/routes/sync.rs',
   'asbuildo-server/src/routes/ai.rs',
   'asbuildo-server/src/services/xai.rs',
-  'asbuildo-server/src/photo_jobs.rs',
+  'asbuildo-server/src/services/photo_jobs.rs',
+  'asbuildo-server/src/routes/ota.rs',
   'asbuildo-server/src/db.rs',
+  'asbuildo-server/src/mongo_docs.rs',
   'asbuildo-server/src/disk_store.rs',
   'crates/asbuildo-core/src/ai.rs',
   'crates/asbuildo-core/src/media.rs',
   'src-tauri/src/lib.rs',
   'src-tauri/src/http_bridge.rs',
-  'src-tauri/src/local_store.rs',
+  'crates/asbuildo-core/src/local_store.rs',
+  'crates/asbuildo-core/src/ota.rs',
+  'crates/asbuildo-core/src/tuya_ble.rs',
   'src-tauri/src/ble_engine.rs',
-  'src-tauri/src/tuya_crypto.rs',
-  'src-tauri/gen/android/app/src/main/java/com/asbuildo/field/AsbuildoAndroidBridge.kt',
-  'src-tauri/gen/android/app/src/main/java/com/asbuildo/field/MainActivity.kt',
+  'src-tauri/src/winrt_ble.rs',
+  'src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt',
+  'src-tauri/gen/android/app/src/main/java/com/asbuildo/app/MainActivity.kt',
   'scripts/dev-server.mjs',
   'js/domain/aiConfig.js',
   'js/domain/xaiClient.js',
@@ -296,20 +306,17 @@ async function main() {
   );
   const wantZip = !cliFlag('--no-zip');
   const wanted = filesForProfile(profile);
+  const paths = await Promise.all(wanted.map(async (rel) => ({ rel, found: await exists(rel) })));
+  const missing = paths.filter(({ found }) => !found).map(({ rel }) => rel);
+  if (missing.length) throw new Error(`Arquivos obrigatórios ausentes:\n${missing.join('\n')}`);
 
   await fs.rm(outDir, { recursive: true, force: true });
   await fs.mkdir(outDir, { recursive: true });
 
   /** @type {string[]} */
   const copied = [];
-  /** @type {string[]} */
-  const missing = [];
 
   for (const rel of wanted) {
-    if (!(await exists(rel))) {
-      missing.push(rel);
-      continue;
-    }
     const dest = path.join(outDir, rel);
     await fs.mkdir(path.dirname(dest), { recursive: true });
     await fs.copyFile(path.join(ROOT, rel), dest);

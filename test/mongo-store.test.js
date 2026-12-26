@@ -4,9 +4,11 @@ import { revisionAwareStore } from './helpers/revisionAwareStore.js';
  */
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createSession, recordTripleMeasure, addWidePhoto } from '../js/domain/session.js';
 import { buildSessionFile } from '../js/domain/sessionFile.js';
 import { createMongoStore } from '../scripts/mongo-store.mjs';
+import { nextPhotoVersion } from '../js/domain/photoDimensionMerge.js';
 
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -17,6 +19,9 @@ const TINY_PNG_B =
 function matchFilter(filter, doc) {
   if (!filter || Object.keys(filter).length === 0) return true;
   if (filter.sessionId !== undefined && doc.sessionId !== filter.sessionId) return false;
+  if (filter.state !== undefined && doc.state !== filter.state) return false;
+  if (filter.addedAt?.$lt && !(doc.addedAt instanceof Date && doc.addedAt < filter.addedAt.$lt))
+    return false;
   if (filter.kind && typeof filter.kind === 'object' && filter.kind.$in) {
     if (!filter.kind.$in.includes(doc.kind)) return false;
   } else if (filter.kind && typeof filter.kind === 'object' && filter.kind.$nin) {
@@ -466,6 +471,66 @@ describe('mongo-store CRUD', () => {
 });
 
 describe('mongo-store atomicidade e metadados', () => {
+  it('ASB-24-03: exclusão de foto cotada sobrevive à mesclagem e o tipo do asset é imutável', async () => {
+    const store = await createMongoStore({ db: memoryDb() });
+    const session = createSession();
+    const bytes = Buffer.from(TINY_PNG.split(',')[1], 'base64');
+    const createdAt = '2026-12-01T00:00:00.000Z';
+    const asset = {
+      id: 'asset_regression',
+      photoId: 'photo_regression',
+      kind: 'original',
+      mime: 'image/png',
+      width: 1,
+      height: 1,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      byteLength: bytes.length,
+      createdAt,
+    };
+    assert.equal(
+      (await store.putMeasurementAsset(session.id, asset.id, { ...asset, dataUrl: TINY_PNG })).ok,
+      true
+    );
+    const conflicting = await store.putMeasurementAsset(session.id, asset.id, {
+      ...asset,
+      dataUrl: TINY_PNG,
+      kind: 'imagine',
+      generation: {
+        provider: 'xai',
+        requestId: 'request_regression',
+        sourceAssetId: 'source_regression',
+        sourceSha256: asset.sha256,
+        modelRequested: 'mock',
+      },
+    });
+    assert.equal(conflicting.status, 409);
+    const photo = {
+      id: asset.photoId,
+      ownerStepId: 'wall_1_length',
+      originalAssetId: asset.id,
+      activeBaseId: asset.id,
+      baseIds: [asset.id],
+      caption: '',
+      createdAt,
+      version: nextPhotoVersion(null, 'writer', 'add_photo'),
+      deleted: false,
+    };
+    const envelope = buildSessionFile({
+      ...session,
+      measurementPhotos: { [photo.id]: photo },
+      measurementPhotoAssets: { [asset.id]: asset },
+    });
+    assert.equal((await store.putSession({ ...envelope, expectedServerRevision: 0 })).ok, true);
+    const deleted = await store.putSession(
+      { ...envelope, expectedServerRevision: 1 },
+      { mediaSyncMode: 'merge', deletedMedia: [{ id: asset.id, kind: 'measurementOriginal' }] }
+    );
+    assert.equal(deleted.ok, true);
+    const loaded = await store.getSession(session.id);
+    assert.equal(loaded.envelope.session.measurementPhotos[photo.id], undefined);
+    assert.equal(loaded.envelope.session.measurementPhotoAssets[asset.id], undefined);
+    assert.deepEqual(deleted.measurementMediaAvailability, {});
+  });
   it('falha de mídia desfaz sessão, fotos e resumo da obra', async () => {
     const db = memoryDb({ transactional: true });
     const store = revisionAwareStore(await createMongoStore({ db }));

@@ -1,6 +1,6 @@
 {
   "name": "asbuildo",
-  "version": "2.3.4",
+  "version": "2.3.5",
   "description": "Guia de as-built para leigos — marcenaria de precisão (Mileseey D9 Pro + trena 5 m)",
   "type": "module",
   "scripts": {
@@ -48,7 +48,7 @@
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "heic-to": "1.5.2",
-    "mongodb": "^6.21.0",
+    "mongodb": "^7.10.1",
     "playwright": "^1.61.1",
     "prettier": "^3.9.6",
     "typescript": "^7.0.2"

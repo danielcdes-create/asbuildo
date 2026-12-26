@@ -1,6 +1,6 @@
 # Modelo de dados MongoDB — Asbuildo
 
-Revisado em 08/12/2026 (`v2.3.1`, DDL v7). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
+Revisado após a auditoria da `v2.3.4` (DDL v7). O banco de produção é `asbuildo`. O servidor Rust e os scripts Node aceitam esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão usa `MONGO_URI` do `.env` ignorado pelo Git.
 
 O aplicativo trabalha primeiro localmente (`localStorage` + `IndexedDB` no navegador/PWA, ou `NativeLocalStore` atômico nos apps nativos Tauri v2). O cliente acessa `/api/sync/*` no `asbuildo-server` (autenticado via identidade verificada `Tailscale-User-Login` ou `X-Asbuildo-Sync-Token`); somente o servidor conecta ao MongoDB. A biblioteca local, o banco MongoDB e o armazenamento em `.asbuildo-data/` são armazenamentos distintos. Quando `MONGO_URI` está configurada, o `asbuildo-server` recusa fallback silencioso em disco no boot (prevenindo *split-brain*, salvo `ASBUILDO_ALLOW_DISK_FALLBACK=1` explícito); sem `MONGO_URI`, opera em `.asbuildo-data/`.
 
@@ -79,7 +79,7 @@ Referências sem bytes usam `dataUrl: ''`. Elas sobrevivem à leitura e à escri
 
 Cada snapshot contém `_id`, `sessionId`, `savedAt` como BSON Date, título, motivo, descrição, quantidade de medidas e `session` sem bytes. A gravação exige identidade coerente entre `sessionId` e `session.id`; a quantidade é derivada do corpo normalizado.
 
-A consulta aplica ordenação e limite de 32 no banco. Esse limite é de leitura, não de retenção: não há TTL nem descarte automático dos registros antigos. O aparelho mantém até oito snapshots. A exclusão de um cômodo mantém seus snapshots para recuperação; isso não constitui referência órfã indevida.
+A consulta retorna até 32 snapshots ativos. Após gravação, o servidor retém até 40 ativos e poda os mais antigos. O aparelho mantém até oito. A exclusão de um cômodo preserva seus snapshots para recuperação. O índice `snapshots_unseen_ttl` expira após 30 dias os marcadores criados para IDs que o servidor ainda desconhecia. A exclusão de um snapshot já recebido conserva o marcador e seu corpo histórico. O índice `snapshots_savedAt` atende à ordenação global quando o filtro de ativos usa desigualdade no campo da versão do marcador.
 
 ### Perfis — `catalog`
 

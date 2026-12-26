@@ -2,7 +2,7 @@ use crate::{
     geometry::round_tenth_mm,
     is_forbidden_key,
     measure_ids::{migrate_measure_ids, resolve_canonical_measure_id},
-    media::{is_local_media_ref, is_stored_image_payload, raster_content_hash},
+    media::{is_local_media_ref, is_stored_image_payload, raster_content_hash, stable_photo_json},
     profiles::{create_survey_scope, normalize_survey_scope},
     DomainError, MAX_STEP_ATTACHMENTS, MAX_WIDE_PHOTOS, SESSION_SCHEMA_VERSION,
 };
@@ -755,12 +755,164 @@ fn measure_entry_has_evidence(v: &Value) -> bool {
         || v.get("notes")
             .and_then(Value::as_str)
             .is_some_and(|s| !s.trim().is_empty())
+        || v.get("evidenceRef")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+        || v.get("attachments")
+            .and_then(Value::as_array)
+            .is_some_and(|attachments| !attachments.is_empty())
         || v.get("status")
             .and_then(Value::as_str)
             .is_some_and(|s| matches!(s, "ok" | "absent" | "unmeasured" | "recollect" | "later"))
 }
 
-fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
+fn completion_evidence(value: &Value, depth: usize, remove_transport_fields: bool) -> Value {
+    if depth > 64 {
+        return Value::Null;
+    }
+    match value {
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|v| completion_evidence(v, depth + 1, remove_transport_fields))
+                .collect(),
+        ),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(key, item)| {
+                    !(item.is_null()
+                        || (remove_transport_fields
+                            && matches!(
+                                key.as_str(),
+                                "updatedAt" | "addedAt" | "dataUrl" | "attachments"
+                            ))
+                        || (key.as_str() == "notes" && item.as_str() == Some(""))
+                        || (key.as_str() == "finalMm"
+                            && item.as_f64().is_some()
+                            && item.as_f64() == map.get("asBuiltMm").and_then(Value::as_f64)))
+                })
+                .map(|(key, value)| {
+                    (
+                        key.clone(),
+                        completion_evidence(value, depth + 1, remove_transport_fields),
+                    )
+                })
+                .collect(),
+        ),
+        Value::Number(n) => {
+            let number = n.as_f64().unwrap_or(0.0);
+            let bits = if number == 0.0 { 0 } else { number.to_bits() };
+            json!({ "$number": format!("{bits:016x}") })
+        }
+        _ => value.clone(),
+    }
+}
+
+fn project_completion_signature(
+    raw: &Value,
+    project: &Map<String, Value>,
+    project_ids: &[String],
+) -> String {
+    let id = project["id"].as_str().unwrap_or("whole");
+    let is_room = project["kind"].as_str() == Some("room");
+    let prefix = format!("target_{id}::");
+    let owns = |mid: &str| {
+        if is_room {
+            !mid.starts_with("target_")
+        } else {
+            mid.starts_with(&prefix)
+        }
+    };
+    let measures = raw
+        .get("measures")
+        .and_then(Value::as_object)
+        .map(|entries| {
+            migrate_legacy_target_measure_keys(entries, project_ids)
+                .into_iter()
+                .filter(|(key, _)| owns(key))
+                .map(|(key, value)| json!([key, completion_evidence(&value, 0, true)]))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let conflicts = raw
+        .get("measureConflicts")
+        .and_then(Value::as_object)
+        .map(|entries| {
+            entries
+                .values()
+                .filter(|conflict| {
+                    conflict
+                        .get("measureId")
+                        .and_then(Value::as_str)
+                        .is_some_and(owns)
+                })
+                .map(|conflict| completion_evidence(conflict, 0, true))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let count = |key: &str| {
+        project
+            .get(key)
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .floor()
+            .clamp(0.0, 12.0)
+    };
+    let mounting = project
+        .get("mounting")
+        .and_then(Value::as_str)
+        .filter(|value| matches!(*value, "inside" | "outside" | "ceiling"))
+        .unwrap_or("unknown");
+    let intervention = project
+        .get("intervention")
+        .filter(|value| value.is_object())
+        .cloned()
+        .unwrap_or(Value::Null);
+    let electrical = count("electricalCount");
+    let mut payload = completion_evidence(
+        &json!({
+            "kind": project["kind"],
+            "ceiling": project["ceiling"],
+            "mounting": mounting,
+            "openingCount": count("openingCount"),
+            "obstacleCount": count("obstacleCount"),
+            "electricalCount": if electrical == 0.0 && intervention["electrical"] == "yes" { 1.0 } else { electrical },
+            "notes": clamp_survey_text(project.get("notes"), 4000),
+            "reviewedShared": clamp_survey_text(project.get("reviewedShared"), 20000),
+            "installationVerified": project.get("installationVerified").and_then(Value::as_bool) == Some(true),
+            "intervention": intervention,
+        }),
+        0,
+        false,
+    );
+    payload["measures"] = json!(measures);
+    payload["conflicts"] = json!(conflicts);
+    if is_room {
+        payload["proSequence"] = completion_evidence(
+            raw.get("proSequence")
+                .filter(|value| value.is_array())
+                .unwrap_or(&json!([])),
+            0,
+            true,
+        );
+    }
+    let mut hashes = [2166136261_u32, 2246822507, 3266489909, 668265263];
+    for unit in stable_photo_json(&payload, 0).encode_utf16() {
+        for (index, hash) in hashes.iter_mut().enumerate() {
+            *hash = (*hash ^ u32::from(unit)).wrapping_mul(16777619 + 2 * index as u32);
+        }
+    }
+    format!(
+        "v3:{:08x}{:08x}{:08x}{:08x}",
+        hashes[0], hashes[1], hashes[2], hashes[3]
+    )
+}
+
+fn normalize_survey_projects(
+    session_obj: &Map<String, Value>,
+    raw: &Value,
+    project_ids: &[String],
+) -> Vec<Value> {
     let re = safe_survey_project_re();
     let valid_kinds = ["room", "niche", "wall", "sink", "curtain", "blind"];
     let valid_ceilings = ["unknown", "none", "lining", "recess", "planned"];
@@ -791,6 +943,9 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
     }
 
     let measures = session_obj.get("measures").and_then(Value::as_object);
+    let conflicts = session_obj
+        .get("measureConflicts")
+        .and_then(Value::as_object);
     let has_room_evidence = !whole_tombstoned
         && (session_obj
             .get("proSequence")
@@ -893,10 +1048,11 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
                 .get("electricalCount")
                 .and_then(Value::as_i64)
                 .is_some_and(|n| n > 0)
-            || pobj
-                .get("openingCount")
-                .and_then(Value::as_i64)
-                .is_some_and(|n| n > 0)
+            || is_whole
+                && pobj
+                    .get("openingCount")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|n| n > 0)
             || pobj.get("installationVerified").and_then(Value::as_bool) == Some(true)
             || pobj
                 .get("reviewedShared")
@@ -904,19 +1060,40 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
                 .is_some_and(|a| !a.is_empty())
             || pobj
                 .get("reviewedShared")
-                .and_then(Value::as_object)
-                .is_some_and(|m| !m.is_empty());
-        let has_proj_evidence = if is_whole {
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
+        let has_conflict = conflicts.is_some_and(|entries| {
+            entries.values().any(|conflict| {
+                conflict
+                    .get("measureId")
+                    .and_then(Value::as_str)
+                    .is_some_and(|mid| {
+                        if is_whole {
+                            !mid.starts_with("target_")
+                        } else {
+                            mid.starts_with(&prefix)
+                        }
+                    })
+            })
+        });
+        let has_measure_evidence = if is_whole {
             has_room_evidence
         } else {
             measures.is_some_and(|m| {
                 m.iter()
                     .any(|(k, v)| k.starts_with(&prefix) && measure_entry_has_evidence(v))
-            }) || ceiling != "unknown"
-                || mounting != "unknown"
-                || has_intervention
-                || has_counts_or_flags
+            })
         };
+        let has_proj_evidence = has_measure_evidence
+            || has_conflict
+            || ceiling != "unknown"
+            || mounting != "unknown"
+            || has_intervention
+            || has_counts_or_flags
+            || pobj
+                .get("notes")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
 
         let raw_status = pobj.get("status").and_then(Value::as_str).unwrap_or("");
         let explicit = matches!(raw_status, "started" | "in_progress" | "completed")
@@ -959,6 +1136,18 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
                 _ => {
                     clean.remove(opt_key);
                 }
+            }
+        }
+        if status == "completed" {
+            let signature = project_completion_signature(raw, &clean, project_ids);
+            match clean.get("completionSignature").and_then(Value::as_str) {
+                Some(previous) if previous.starts_with("v3:") && previous != signature => {
+                    clean.insert("status".into(), json!("in_progress"));
+                }
+                None => {
+                    clean.insert("completionSignature".into(), json!(signature));
+                }
+                _ => {}
             }
         }
         out.push(Value::Object(clean));
@@ -1221,6 +1410,7 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
                 && !is_unmeasured_or_later
                 && has_all_readings
                 && valid_min_mm.is_some()
+                && mobj.get("spreadAccepted").and_then(Value::as_bool) == Some(true)
             {
                 let min_mm = valid_min_mm.unwrap_or(0.0);
                 if is_signed_measure_id(&mkey) {
@@ -1266,6 +1456,32 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
         normalized_measures.insert(mkey, Value::Object(mobj));
     }
     obj.insert("measures".into(), Value::Object(normalized_measures));
+    if let Some(conflicts) = obj
+        .get_mut("measureConflicts")
+        .and_then(Value::as_object_mut)
+    {
+        conflicts.retain(|_, conflict| {
+            let id = conflict
+                .get("measureId")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if id.starts_with("target_") {
+                return !is_measure_tombstoned_by_project(id, conflict, &survey_proj_removed, None);
+            }
+            !survey_proj_removed.contains("whole")
+                && whole_reset_ms.is_none_or(|reset| {
+                    conflict
+                        .get("variants")
+                        .and_then(Value::as_array)
+                        .is_some_and(|variants| {
+                            variants.iter().all(|variant| {
+                                parse_optional_rfc3339_ms(variant.get("updatedAt"))
+                                    .is_some_and(|stamp| stamp > reset)
+                            })
+                        })
+                })
+        });
+    }
 
     // Normalize widePhotos & clarifiedPhotos
     let mut wide_out = Vec::new();
@@ -1385,7 +1601,7 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
     }
     obj.insert("clarifiedPhotos".into(), Value::Array(clarified_out));
 
-    let projects = normalize_survey_projects(&obj);
+    let projects = normalize_survey_projects(&obj, &cleaned, &known_proj_ids);
     obj.insert("surveyProjects".into(), Value::Array(projects));
 
     if survey_proj_removed.contains("whole") || !obj.get("proSequence").is_some_and(Value::is_array)
@@ -1891,87 +2107,95 @@ pub fn effective_safe_mm(entry: &Map<String, Value>, id: &str) -> Option<f64> {
     {
         return None;
     }
-    let field = id.split("::").last().unwrap_or(id);
-    if field == "electrical_function"
-        || (field.ends_with("_function") && field.contains("electrical_"))
-    {
-        return None;
-    }
-    let r1 = entry
-        .get("reading1")
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite());
-    let r2 = entry
-        .get("reading2")
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite());
-    let r3 = entry
-        .get("reading3")
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite());
-    let has_all_three = r1.is_some() && r2.is_some() && r3.is_some();
     let is_recollect = entry.get("needsRecollect").and_then(Value::as_bool) == Some(true)
         || entry.get("status").and_then(Value::as_str) == Some("recollect");
-    if is_recollect && !has_all_three {
+    if is_recollect && entry.get("spreadAccepted").and_then(Value::as_bool) != Some(true) {
         return None;
     }
-    let safe_raw = entry
-        .get("safeMm")
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite());
-    let as_built_opt = entry
-        .get("asBuiltMm")
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite());
-    let fallback_ref = as_built_opt.or(safe_raw).or(r1)?;
-    if is_geometric_deviation_measure_id(id) {
-        let mut max_mag = fallback_ref.abs();
-        for key in [
-            "reading1",
-            "reading2",
-            "reading3",
-            "minMm",
-            "maxMm",
-            "safeMm",
-            "asBuiltMm",
-        ] {
-            if let Some(v) = entry.get(key).and_then(Value::as_f64) {
-                if v.is_finite() && v.abs() > max_mag {
-                    max_mag = v.abs();
-                }
-            }
-        }
-        return Some(round_tenth_mm(max_mag));
-    }
-    if is_signed_position_measure_id(id) {
-        return Some(round_tenth_mm(safe_raw.unwrap_or(fallback_ref)));
-    }
+    let mm = |key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite())
+    };
+    let safe = mm("safeMm")?;
+    let as_built = mm("asBuiltMm");
+    let field = id.rsplit("::").next().unwrap_or(id);
     let is_ext_appliance = (field.starts_with("washer_") || field.starts_with("stove_"))
         && matches!(
             field.rsplit('_').next().unwrap_or(""),
             "width" | "depth" | "height"
         )
         && entry.get("face").and_then(Value::as_str) == Some("ext");
-    if is_ext_appliance || is_obstacle_extent_measure_id(id) {
-        let mut max_obs = fallback_ref;
-        for key in ["maxMm", "reading1", "reading2", "reading3", "asBuiltMm"] {
-            if let Some(v) = entry.get(key).and_then(Value::as_f64) {
-                if v.is_finite() && v > max_obs {
-                    max_obs = v;
-                }
-            }
+    let role = match entry.get("geometricRole").and_then(Value::as_str) {
+        Some(
+            role @ ("qualitative"
+            | "geometric_deviation"
+            | "obstacle_extent"
+            | "position"
+            | "clearance"
+            | "other"),
+        ) => role,
+        _ if field.contains("electrical_") && field.ends_with("_function") => "qualitative",
+        _ if is_geometric_deviation_measure_id(id) => "geometric_deviation",
+        _ if is_ext_appliance || is_obstacle_extent_measure_id(id) => "obstacle_extent",
+        _ if field.ends_with("ceiling_drop_start")
+            || field.contains("_position_")
+            || is_signed_position_measure_id(id) =>
+        {
+            "position"
         }
-        return Some(round_tenth_mm(max_obs));
-    }
-    let mut min_obs = safe_raw.unwrap_or(fallback_ref);
-    for key in ["minMm", "asBuiltMm", "reading1", "reading2", "reading3"] {
-        if let Some(v) = entry.get(key).and_then(Value::as_f64) {
-            if v.is_finite() && v < min_obs {
-                min_obs = v;
-            }
+        _ if [
+            "width",
+            "height",
+            "length",
+            "depth",
+            "clearance",
+            "diagonal",
+            "opening",
+            "underside_corner",
+        ]
+        .iter()
+        .any(|token| field.contains(token)) =>
+        {
+            "clearance"
         }
+        _ => "other",
+    };
+    let readings: Vec<_> = ["reading1", "reading2", "reading3"]
+        .into_iter()
+        .filter_map(mm)
+        .collect();
+    let extreme = |reducer: fn(f64, f64) -> f64, fallback: &str| {
+        readings
+            .iter()
+            .copied()
+            .reduce(reducer)
+            .or_else(|| mm(fallback))
+            .or(as_built)
+    };
+    match role {
+        "qualitative" => None,
+        "obstacle_extent" => Some(extreme(f64::max, "maxMm").unwrap_or(safe)),
+        "geometric_deviation" => {
+            let observed = if readings.is_empty() {
+                [mm("minMm"), mm("maxMm"), as_built]
+                    .into_iter()
+                    .flatten()
+                    .map(f64::abs)
+                    .reduce(f64::max)
+            } else {
+                readings.iter().copied().map(f64::abs).reduce(f64::max)
+            };
+            Some(observed.unwrap_or(safe))
+        }
+        _ if role == "clearance"
+            || (role == "position" && field.ends_with("ceiling_drop_start")) =>
+        {
+            Some(safe.min(extreme(f64::min, "minMm").unwrap_or(safe)))
+        }
+        _ => Some(safe),
     }
-    Some(floor_tenth_mm(min_obs))
 }
 
 fn floor_tenth_mm(v: f64) -> f64 {
@@ -2005,10 +2229,20 @@ fn is_signed_measure_id(id: &str) -> bool {
 }
 
 fn is_obstacle_extent_measure_id(id: &str) -> bool {
+    let id = id.rsplit("::").next().unwrap_or(id);
     if id.contains("_underside") || id.contains("_inner_") || id.contains("_cutout_") {
         return false;
     }
-    let field = id.split("::").last().unwrap_or(id);
+    let field = id;
+    static EXTENT_FIELDS: OnceLock<Regex> = OnceLock::new();
+    if EXTENT_FIELDS.get_or_init(|| Regex::new(concat!(
+        r"(?:^sink_\d+_outer|^pro_counter_\d+_slab_thickness",
+        r"|^(?:drain|gas_valve|water_valve|water_tap|other)_\d+_(?:width|depth|diameter)",
+        r"|^pro_(?:drain_point|gas_valve|water_valve|water_tap|other)_\d+_(?:width|height|depth|diameter)",
+        r"|^pro_sink_\d+_(?:backsplash|rim|apron|faucet|obstacle|wall_support|drain_point|water_point)(?:_[a-z0-9]+)*_(?:width|height|depth|thickness|section_width|section_thickness))$",
+    )).unwrap()).is_match(field) {
+        return true;
+    }
     if field.starts_with("threshold_")
         && matches!(field.rsplit('_').next().unwrap_or(""), "height" | "depth")
     {
@@ -2246,6 +2480,58 @@ pub fn parse_rfc3339_or_now(raw: Option<&Value>) -> DateTime<Utc> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_completion_matches_js_and_reopens_after_a_reading_changes() {
+        let id = "target_p_focused::width_1";
+        let raw = json!({
+            "id": "sess_completion_contract",
+            "activeProjectId": "p_focused",
+            "surveyProjects": [{
+                "id": "p_focused", "kind": "curtain", "name": "Cortina",
+                "openingCount": 1, "status": "completed",
+                "completionSignature": "v3:9db6a56e80c092f627574b02ad94384e"
+            }],
+            "measures": { (id): { "id": id, "status": "ok", "asBuiltMm": 1200.1, "safeMm": 1200.1 } }
+        });
+        let hydrated = hydrate_session(&raw).unwrap();
+        assert_eq!(
+            list_survey_projects(&hydrated, false)[0]["status"],
+            "completed"
+        );
+        let mut changed = hydrated.clone();
+        changed["measures"][id]["asBuiltMm"] = json!(1198.1);
+        assert_eq!(
+            list_survey_projects(&hydrate_session(&changed).unwrap(), false)[0]["status"],
+            "in_progress"
+        );
+        let mut started = raw.clone();
+        started["surveyProjects"][0]["status"] = json!("started");
+        started["measures"] = json!({});
+        assert_eq!(
+            list_survey_projects(&hydrate_session(&started).unwrap(), false)[0]["status"],
+            "started"
+        );
+    }
+
+    #[test]
+    fn rejected_spread_with_three_readings_keeps_safe_mm_empty() {
+        let id = "target_p_wall::pro_pillar_1_width";
+        let raw = json!({
+            "id": "sess_recollect_contract",
+            "measures": { (id): {
+                "status": "recollect", "needsRecollect": true, "reading1": 20,
+                "reading2": 24, "reading3": 31, "minMm": 20, "safeMm": 20
+            }}
+        });
+        let hydrated = hydrate_session(&raw).unwrap();
+        assert!(hydrated["measures"][id]["safeMm"].is_null());
+        assert_eq!(
+            effective_safe_mm(hydrated["measures"][id].as_object().unwrap(), id),
+            None
+        );
+        assert!(is_obstacle_extent_measure_id(id));
+    }
 
     #[test]
     fn session_envelope_roundtrip_and_schema_gate() {

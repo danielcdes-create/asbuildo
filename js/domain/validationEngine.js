@@ -26,7 +26,10 @@ import {
   resolveEffectivePlumbSpanMm,
 } from './plumb.js';
 import { OPENING_DIAGONAL_SPREAD_MM, listOpeningSquareProofs } from './openingSquare.js';
-import { computeFabricationContentSignature } from './documentState.js';
+import {
+  computeFabricationContentSignature,
+  measureBelongsToActiveExportScope,
+} from './documentState.js';
 import { parseCountableStep, normalizeSurveyScope } from './profiles.js';
 import { activeSurveyProject, projectSteps } from './surveyProjects.js';
 import { synthesizeProjectAxes, applyFieldControls } from './openingControl.js';
@@ -1261,13 +1264,7 @@ export function reportedQuantities(session) {
   const out = {};
   const scope = normalizeSurveyScope(session?.surveyScope);
   const q = scope.quantities || {};
-  const projectsById = new Map(
-    (Array.isArray(session?.surveyProjects) ? session.surveyProjects : []).map((p) => [p.id, p])
-  );
   const activeProj = activeSurveyProject(session);
-  if (activeProj?.id && !projectsById.has(activeProj.id)) {
-    projectsById.set(activeProj.id, activeProj);
-  }
   /** @type {Record<string, Set<string>>} */
   const confirmedEntities = Object.fromEntries(QTY_KINDS.map((k) => [k, new Set()]));
   /** @type {Record<string, Set<string>>} */
@@ -1280,6 +1277,7 @@ export function reportedQuantities(session) {
   };
 
   for (const [id, m] of Object.entries(session?.measures || {})) {
+    if (!measureBelongsToActiveExportScope(session, id, activeProj)) continue;
     if (!m || m.notApplicable || m.status === 'absent') continue;
     const isCollected =
       !m.needsRecollect &&
@@ -1312,12 +1310,11 @@ export function reportedQuantities(session) {
       continue;
     }
 
-    const targetMatch = /^target_([A-Za-z0-9_-]+)(?:::|_)(.+)$/.exec(id);
-    if (targetMatch) {
-      const projId = targetMatch[1];
-      const field = targetMatch[2];
-      const proj = projectsById.get(projId) || activeProj;
-      const projKind = proj?.kind || '';
+    if (activeProj.kind !== 'room') {
+      const projId = activeProj.id;
+      const suffix = id.slice(`target_${projId}`.length);
+      const field = suffix.startsWith('::') ? suffix.slice(2) : suffix.slice(1);
+      const projKind = activeProj.kind;
       const wMatch = /^width_([123])$/.exec(field);
       if (wMatch) {
         addEntity('width', `target:${projId}:width_${wMatch[1]}`, true);
@@ -1987,8 +1984,13 @@ export function collectRuleResults(session) {
  * @param {object} session
  */
 export function existingSemanticSections(session) {
-  const measures =
-    session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  const project = activeSurveyProject(session);
+  const measures = Object.entries(session?.measures || {}).filter(([id]) =>
+    measureBelongsToActiveExportScope(session, id, project)
+  );
+  const prefix = `target_${project.id}`;
+  const field = (id) =>
+    project.kind === 'room' ? id : id.slice(prefix.length).replace(/^(?:::|_)/, '');
   const scope = normalizeSurveyScope(session?.surveyScope);
   const hasRecordedSignal = (m) =>
     Boolean(
@@ -1997,11 +1999,11 @@ export function existingSemanticSections(session) {
       !['absent', 'later'].includes(m.status) &&
       (m.asBuiltMm != null || m.reading1 != null || m.reading2 != null || m.reading3 != null)
     );
-  const diagonals = Object.entries(measures).filter(
-    ([id, m]) => /diagonal/.test(id) && hasRecordedSignal(m)
+  const diagonals = measures.filter(
+    ([id, m]) => /diagonal/.test(field(id)) && hasRecordedSignal(m)
   );
-  const plumbs = Object.entries(measures).filter(
-    ([id, m]) => (/plumb/.test(id) || /delta_x$/.test(id)) && hasRecordedSignal(m)
+  const plumbs = measures.filter(
+    ([id, m]) => (/plumb/.test(field(id)) || /delta_x$/.test(id)) && hasRecordedSignal(m)
   );
   return {
     diagonals: {

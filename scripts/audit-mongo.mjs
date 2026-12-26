@@ -112,12 +112,11 @@ export async function auditMongo(db) {
     collections: {},
     findings: [],
   };
-  const rows = {};
+  const present = new Set();
   for (const name of Object.values(COLLECTIONS)) {
     const info = await db.listCollections({ name }).toArray();
     if (!info.length) {
       report.findings.push({ kind: 'missing_collection', collection: name });
-      rows[name] = [];
       continue;
     }
     if (info[0].type && info[0].type !== 'collection') {
@@ -126,10 +125,10 @@ export async function auditMongo(db) {
         collection: name,
         type: info[0].type,
       });
-      rows[name] = [];
       continue;
     }
     const collection = db.collection(name);
+    present.add(name);
     const indexes = await collection.listIndexes().toArray();
     const options = info[0].options || {};
     const invalidFilter = { $nor: [VALIDATORS[name]] };
@@ -190,13 +189,9 @@ export async function auditMongo(db) {
         });
       }
     }
-    rows[name] =
-      name === 'mediaChunks'
-        ? await collection.find({}, { projection: { payload: 0 } }).toArray()
-        : name === 'media'
-          ? await collection.find({}, { projection: { dataUrl: 0 } }).toArray()
-          : await collection.find({}).toArray();
   }
+  const scan = (name, options = {}) =>
+    present.has(name) ? db.collection(name).find({}, { batchSize: 8, ...options }) : [];
   const mediaCol = db.collection('media');
   const mediaChunksCol = db.collection('mediaChunks');
   const fetchAssetChunks = async (sessionId, assetId) =>
@@ -211,22 +206,41 @@ export async function auditMongo(db) {
     const hit = docs.find((d) => isRecord(d) && d._id === row._id);
     return hit?.dataUrl;
   };
-  const sessions = new Map(rows.sessions.filter(isRecord).map((row) => [row._id, row]));
-  const media = new Map(rows.media.filter(isRecord).map((row) => [row._id, row]));
+  const sessions = new Map();
+  const sessionsByProject = new Map();
+  const media = new Map();
+  const mediaBySession = new Map();
+  const tombstones = new Set();
+  for await (const row of scan('sessionTombstones', { projection: { _id: 1 } }))
+    if (isRecord(row)) tombstones.add(row._id);
+  for await (const row of scan('media', { projection: { dataUrl: 0 } })) {
+    if (!isRecord(row)) continue;
+    media.set(row._id, row);
+    if (!mediaBySession.has(row.sessionId))
+      mediaBySession.set(row.sessionId, { rows: [], assets: new Map() });
+    const room = mediaBySession.get(row.sessionId);
+    room.rows.push(row);
+    if (row.assetId) room.assets.set(row.assetId, row);
+  }
   const referenced = new Set();
-  for (const session of sessions.values()) {
+  for await (const session of scan('sessions')) {
+    if (!isRecord(session)) continue;
+    const { _id, projectId, measureCount, stage, title } = session;
+    sessions.set(_id, { _id, projectId, measureCount, stage, title });
+    if (projectId) {
+      if (!sessionsByProject.has(projectId)) sessionsByProject.set(projectId, []);
+      sessionsByProject.get(projectId).push(_id);
+    }
     if (!isRecord(session.body)) {
       report.findings.push({ kind: 'unreadable_session', id: session._id });
       continue;
     }
     if (valueHasDataImage(session.body.measureConflicts))
       report.findings.push({ kind: 'embedded_conflict_media', id: session._id });
-    if ((rows.sessionTombstones || []).some((t) => t._id === session._id))
+    if (tombstones.has(session._id))
       report.findings.push({ kind: 'deleted_session_resurrected', id: session._id });
     for (const asset of Object.values(session.body.measurementPhotoAssets || {})) {
-      const row = [...media.values()].find(
-        (m) => m.sessionId === session._id && m.assetId === asset.id
-      );
+      const row = mediaBySession.get(session._id)?.assets.get(asset.id);
       if (row) {
         referenced.add(row._id);
         let bytesHash;
@@ -287,14 +301,13 @@ export async function auditMongo(db) {
         expected: split.sessionDoc.measureCount,
         actual: session.measureCount,
       });
-    const rawOwnMedia = [...media.values()].filter((row) => row.sessionId === session._id);
-    const ownMedia = await Promise.all(
-      rawOwnMedia.map(async (row) =>
-        row.storage === 'chunks-v1' || row.dataUrl !== undefined
-          ? row
-          : { ...row, dataUrl: await fetchInlineDataUrl(row) }
-      )
-    );
+    const ownMedia = [];
+    for (const row of mediaBySession.get(session._id)?.rows || []) {
+      if (row.assetId) continue;
+      ownMedia.push(
+        row.dataUrl !== undefined ? row : { ...row, dataUrl: await fetchInlineDataUrl(row) }
+      );
+    }
     const ownMediaById = new Map(ownMedia.map((row) => [row._id, row]));
     let joined = null;
     try {
@@ -375,10 +388,9 @@ export async function auditMongo(db) {
       }
     }
   }
-  for (const chunk of (rows.mediaChunks || []).filter(isRecord)) {
-    const parent = [...media.values()].find(
-      (row) => row.sessionId === chunk.sessionId && row.assetId === chunk.assetId
-    );
+  for await (const chunk of scan('mediaChunks', { projection: { payload: 0 } })) {
+    if (!isRecord(chunk)) continue;
+    const parent = mediaBySession.get(chunk.sessionId)?.assets.get(chunk.assetId);
     if (!parent)
       report.findings.push({
         kind: 'orphan_media_chunk',
@@ -387,9 +399,12 @@ export async function auditMongo(db) {
         assetId: chunk.assetId,
       });
   }
-  const projects = new Map(rows.projects.filter(isRecord).map((row) => [row._id, row]));
-  for (const project of projects.values()) {
-    const expected = [...sessions.values()].filter((session) => session.projectId === project._id);
+  const projects = new Set();
+  for await (const project of scan('projects')) {
+    if (!isRecord(project)) continue;
+    projects.add(project._id);
+    const expected = sessionsByProject.get(project._id) || [];
+    const expectedIds = new Set(expected);
     const expectedCapped = Math.min(expected.length, 2000);
     const actual = Array.isArray(project.rooms) ? project.rooms.filter(isRecord) : [];
     if (!Array.isArray(project.rooms) || actual.length !== project.rooms.length)
@@ -407,9 +422,9 @@ export async function auditMongo(db) {
     if (
       actual.length !== new Set(actual.map((row) => row.sessionId)).size ||
       (expected.length <= 2000 &&
-        expected.some((row) => !actual.some((room) => room.sessionId === row._id))) ||
+        expected.some((id) => !actual.some((room) => room.sessionId === id))) ||
       (expected.length > 2000 && actual.length !== 2000) ||
-      actual.some((row) => !expected.some((room) => room._id === row.sessionId))
+      actual.some((row) => !expectedIds.has(row.sessionId))
     )
       report.findings.push({ kind: 'project_membership_mismatch', id: project._id });
     for (const room of actual) {
@@ -434,7 +449,8 @@ export async function auditMongo(db) {
         id: session._id,
         projectId: session.projectId,
       });
-  for (const snapshot of rows.snapshots.filter(isRecord)) {
+  for await (const snapshot of scan('snapshots')) {
+    if (!isRecord(snapshot)) continue;
     const deletion = snapshot.deletedSnapshot;
     if (
       deletion !== undefined &&

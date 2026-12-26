@@ -4,6 +4,23 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.3.5] - 2026-12-26
+
+- Isolamento de quantitativos, diagonais e prumos por projeto ativo. Alterações de circulação voltam a exigir revisão do documento congelado.
+- Correções de metrologia e conclusão de projetos no núcleo Rust, com assinatura de conclusão compatível com JavaScript.
+- Exclusões de fotos preservadas durante merge no Node, proteção contra gravações iniciadas antes da limpeza e encerramento de conexões BLE pendentes.
+- Ajustes de retenção de mídia, auditoria MongoDB com cursores, cookies de sessão restritos à política de acesso e janela de graça na rotação.
+- Aviso de revisão obrigatória antes de editar um levantamento congelado, rollback em falhas de gravação e relatório da pia com unidade configurada e precisão observada.
+- Referência dos achados, verificações e pendências em [Remediação da auditoria v2.3.4](docs/audit/v2.3.4-definitiva/REMEDIACAO.md).
+
+## [2.3.4]
+
+- Rascunhos de leitura são invalidados quando mudam as referências de observação.
+
+## [2.3.3]
+
+- Remediação da auditoria [ASB-01 a ASB-30](docs/audit/v2.3.4-definitiva/CONSOLIDACAO-LEGADO.md).
+
 ## [2.3.2] - 2026-12-08
 
 ### Security
@@ -153,7 +170,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **Transições de estado, Modo Sol WCAG e acessibilidade (`AUDIT-10`, `AUDIT-16`, `AUDIT-17`, `AUDIT-20`):** guardas de `wipeEpoch` em `pushActiveToSync`/`pullFromSync`/timers e geração atômica `save_config_if_unwiped` em `NativeLocalStore`, hidratação `camelCase` de `syncToken` na ponte Tauri, vínculo correto de `setup_photos` via `resolveActiveGuideStep`, contraste WCAG AA no Modo Sol (`var(--warn)` / `var(--danger)` e `--state-na: #8494ab`), alvos táteis `>= 44px`, `aria-labelledby` em `promptDialog`, travas *double-submit* em Sync/Backup/OTA e ancoragem de `/api/` ao escopo do Service Worker.
 
 ### Added
-- Documentação arquitetural e operacional consolidada: `LICENSE`, `CHANGELOG.md`, `docs/architecture.md`, `docs/runbook.md`, ADRs `0001`–`0004` em `docs/adr/` e relatório completo de auditoria adversarial `docs/audit/2026-12-04.md`.
+- Documentação arquitetural e operacional consolidada: `LICENSE`, `CHANGELOG.md`, `docs/architecture.md`, `docs/runbook.md`, ADRs `0001`–`0004` em `docs/adr/` e relatório de auditoria adversarial [incorporado à consolidação](docs/audit/v2.3.4-definitiva/CONSOLIDACAO-LEGADO.md).
 
 ## [2.1.19] - 2026-12-04
 

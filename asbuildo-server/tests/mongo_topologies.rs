@@ -86,6 +86,12 @@ fn default_mock_indexes(coll_name: &str) -> Vec<Document> {
                 "key": { "deletedSnapshot.version": 1_i32, "savedAt": -1_i32 },
                 "name": "snapshots_active_saved",
             },
+            doc! {
+                "v": 2_i32,
+                "key": { "deletedSnapshot.expireAt": 1_i32 },
+                "name": "snapshots_unseen_ttl",
+                "expireAfterSeconds": 0_i32,
+            },
         ],
         "sessionMutationGuards" => vec![doc! {
             "v": 2_i32,

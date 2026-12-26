@@ -261,6 +261,190 @@ const TOPICS = [
   },
 ];
 
+const EN_TOPICS = {
+  overview: [
+    'Start here: what the app does',
+    'Asbuildo organizes a survey into three screens. Scope identifies the site and what to measure. Measure records readings, photos and notes. Review groups checks, drawings, measurements and exports.',
+    'Create or open a room, add overview photos, choose a survey profile, follow the collection route and resolve pending items before exporting. The app saves progress in this browser.',
+    'Use Projects to switch properties or rooms, Settings to configure the app and ? for help. The “i” buttons explain individual fields. Use the three stage indicators to return to an unlocked screen.',
+  ],
+  library: [
+    'Properties, rooms and library',
+    'A property groups a client’s rooms. A room is the physical location. Each room can contain several survey projects, such as a wardrobe niche, TV wall, under-sink cabinet, curtain, blind or full survey. Each project has its own name and readings.',
+    'In Projects and rooms, choose New property to create a group or New room to start a survey. Opening a saved item restores its data. Renaming changes its identification. Deleting a room preserves its property. Back up important surveys.',
+    'Creating a room keeps the current one in the library. Full-room collection follows walls and angles. A focused survey records three readings or N/A for each point on its target and can proceed without the room perimeter.',
+    'Under Site scope, choose Whole property survey to work without separate rooms. This option does not combine existing rooms or calculate one plan from them. Keep rooms separate for room-by-room detail.',
+    'Choose the project objective at creation, including for the first project. A different objective needs a new project. Open, archive and restore individual projects under Projects at this site or in the property library. Archiving preserves its data and the other projects.',
+    'Overview photos and room geometry are shared. Focused readings use project-specific IDs. Open the full survey to correct shared measurements, then check them again in each focused project. Acknowledging the shared measurements records the current state. JSON backups include every project. Measurement exports follow the active project.',
+  ],
+  scope: [
+    'Scope: prepare the survey',
+    'Identify the surveyor, property and site scope, then name the site and add its evidence. For a single room, choose a project objective under Projects at this site. Without a focused project, the main button opens the full survey. A wardrobe niche does not by itself confirm a wall opening. For a whole property, choose separate rooms or one continuous plan. The queue preserves existing rooms. Continue measuring stays at the bottom. Open Adjust later for documents, notes, profiles and AI. Add floor thickness after selecting an unfinished floor, use − and + for obstacles, and mark pending finishes. In Survey document, identify the visit as preliminary, check or final.',
+    'Add one to five overview photos, starting at the entrance and moving counterclockwise if possible. Photos document the setting and can support suggestions. The site name and required evidence unlock collection.',
+    'Choose an initial profile, such as Essential, Kitchen, Bathroom, Drywall or Curtains. Adjust modules and quantities to add, omit or repeat items. Save as a profile to reuse the combination in another room.',
+    'The Scope sketch explains wall numbering. Review the summary and choose Continue measuring to start collecting the geometry.',
+    'A focused target has its own route. A confirmed wall opening needs its back depth. Cabinet niches in front of a wall do not. Surface regularity still matters. A 3×3 grid and diagonals are measurement methods. Include skirting that will remain and interfere. A column reaching an upper joint needs heights at that joint, including when the panel top is free. Record the actual height of each width station and the horizontal position of each height station. An affected electrical point needs its position, plate and known or unidentified function. Stale readings and N/A on critical fields do not complete the work. Under a sink, record clearance, underside, bowl, trap, pipes, supports and maintenance access. Take three real readings at each point.',
+    'For curtains and blinds, measure width, ceiling height, openings, indicated depths, existing mounting, offsets and retraction. Count obstacles such as TV panels, air conditioners, handles and furniture. Start at the finished floor and left edge when facing the target. Record positions, width, height, projection and the swing of leaves.',
+    'In Ceiling and curtain recess, choose unchecked, no suspended ceiling, a ceiling without a recess, an existing recess or a future recess. For an existing recess, measure floor to underside and clear dimensions at several stations. Note the accessible structural ceiling. Record future dimensions as PLANNED in the notes and verify after construction. Check inside, outside or ceiling mounting, reinforcement, control or motor, power and access. Plasterboard alone does not confirm mounting support.',
+    'Associate wall or project also offers the front of each focused project. Calibrate using its bottom width and left height on the same plane. Surfaces at another depth remain unscaled. Return to field collection for physical dimensions.',
+    'Check mounting, interference, control, power and maintenance, record the conclusions and acknowledge the mounting check. Changes to the ceiling or mounting require a new check. Focused review uses its own points and references and does not require a closed room plan.',
+  ],
+  modes: [
+    'Measure',
+    'Start with First wall, add walls and openings and enter their angles. Close the perimeter or finish an open plan such as an L, U or integrated room. Use the side list for columns, services and finishes off the route.',
+    'Each listed point accepts three readings or N/A. Add elements as you encounter them. A standalone wall, niche, sink, curtain or blind opens only the fields for that target without requiring the room perimeter.',
+  ],
+  ai: [
+    'AI suggestions and privacy',
+    'Photo suggestions can analyze overview photos, generate sketches and suggest profile modules. Analysis does not create measurements. Open Review suggestions, select the items you want and apply them.',
+    'Automatic analysis can start when a photo is added and the service is available. Review suggestions before changing the profile. Sketches are unscaled and can omit or alter details.',
+    'The Privacy center requests consent before sending selected photos to xAI. You can revoke consent to prevent future use. Revocation does not delete material already sent to the provider.',
+  ],
+  navigation: [
+    'Navigate during collection',
+    'The top of Measure shows progress. Choose Back to sequence on the room route, or Back to list and Next in list while measuring a listed point.',
+    'The drawing and instructions show where to place the tool, which reference to use and whether readings are repeated or taken at different positions. Tap “i” for the full explanation. Notes are saved with the point.',
+    'Complete, partial, pending, N/A and recollect indicate progress. Go to review to check the whole survey and Back to guide to resume saved work.',
+  ],
+  readings: [
+    'Record measurements and three readings',
+    'Enter readings in the unit chosen in Settings or append mm, cm or m. The app stores the physical value in millimeters and shows the display unit beside the field.',
+    'Follow the reading labels. Reading 1/2/3 repeats the same point. Bottom/Middle/Top or Left/Center/Right samples different positions. The app saves as-built, minimum, maximum, spread and safe value.',
+    'The as-built value is the mean, or the median for a clear outlier. For obstacles, use the maximum observed value for conservative occupancy. This covers hood body and projection, fridge body, panel outer width, bowl outer dimension and door, window and railing trim thickness. Stove clearance still uses the minimum. Excessive spread requires new readings. These values do not add fabrication or installation clearance.',
+    'A design dimension is optional and compares intended and measured values. It does not enter the three-reading calculation. Record the face, orientation, obstacle or conditions needed to reproduce the reading.',
+  ],
+  'capture-tools': [
+    'Tape, laser, voice and step photos',
+    'Type readings or use voice entry where available, after microphone consent. Check the recognized number before confirming. Clear last reading corrects the most recent entry.',
+    'The connected D9 Pro can fill readings. Set the reference shown on its display to Rear, Front or Tripod, hold the meter still and start Measure from app. Check the connection and emission status on the panel. Cancel and repeat if they differ.',
+    'Under Step photos, tap “i” for recommended views. Typical views are front and side for openings, origin and target for positions, the instrument for level or plumb, and underneath a sink. The indicator describes coverage. It does not approve the measurement or assess photo quality.',
+    'Add evidence from the camera or gallery. Images attach to the current step. For NOT MEASURED or a sink restriction, check the reference filled from the new photo name. Open a thumbnail to zoom, download, annotate, add dimensions or delete.',
+  ],
+  pending: [
+    'N/A, not measured, redo and pending items',
+    'Use N/A and Not present only for absent elements. Measure later leaves a pending item. NOT MEASURED records an existing or required item where access prevented collection.',
+    'Give a reason and identify a photo or point that shows the restriction. Leave inaccessible measurements pending until they can be measured.',
+    'Redo clears that field for another attempt. Accepting a spread records a deliberate exception for real, documented geometry. Review lists remaining actions.',
+  ],
+  axes: [
+    'Axes, origin and measurement direction',
+    'Look at each wall from inside the room. Its left edge, finished floor and face define its local reference.',
+    'Use finished faces. A position locates an edge, base or center. A dimension describes size. X is width, Y is height and Z is depth.',
+    'Follow left to right and bottom to top in the indicated view. The plan origin and a component’s local origin are distinct. The app converts local references to room coordinates.',
+  ],
+  walls: [
+    'Walls, openings and the front view',
+    'Start at the entrance and follow the route numbering. Regardless of clockwise or counterclockwise travel, face each wall from inside to identify left and right.',
+    'Check the host wall for doors, windows, electrical panels, outlets, switches, counters and skirting. Use the front view to check height and lateral position. Outlets and switches use their center from the left corner and finished floor, plus plate width, height, depth and service. Measuring the plate preserves the center.',
+    'The plan shows position in the room. The front view shows projection onto a selected wall. An item can still have a Z offset even if it looks aligned in front view.',
+    'Record opening position, width, height, sill or base and depth as requested. Internal and external faces have separate readings. A hinged opening uses its chosen width and swing direction. A sliding leaf has no swing arc.',
+  ],
+  anchors: [
+    'Edges, centers and alternate references',
+    'Read both measurement endpoints. A panel whose left edge is 113 mm from the left corner has X = 113 mm at its left-edge anchor. If it is 300 mm wide, its center is at 263 mm.',
+    'Where allowed, measure from the right wall or ceiling and choose an edge, base, top or center. Conversion needs the related reference dimensions to be measured.',
+    'Changing an anchor can require new readings. A reading to an edge, center, floor or ceiling is specific to that endpoint. Measure holes and connections marked CENTER to their center.',
+  ],
+  plan: [
+    'Floor, ceiling, plan and diagonals',
+    'Follow the plan reference and corner labels on the drawing.',
+    'Up on the floor or ceiling plan is the Z direction. Y measures height. A wall’s front view has its own local axis, which the app converts from the room orientation.',
+    'Identify the corner pair on the drawing before measuring each diagonal. Use the same endpoints on repeat readings.',
+    'A diagonal is the distance between two labeled corners. In irregular rooms, follow each step’s endpoints without assuming a right angle.',
+  ],
+  levels: [
+    'Finished floor, datum, heights and level differences',
+    'NPA is the finished-floor level. The datum is the marked reference for comparing heights. Use the project’s common floor reference for Y and identify it in photos and notes.',
+    'Record floor variation, wall plumb and ceiling height variation in their own steps. Use one Y datum even on an irregular floor. When using a different local level, record and convert the difference.',
+    'Height to base, height to top and component height are separate values. For a soffit, record its underside and the ceiling reference. Compare measured underside corners only. Positive Z goes into the room. Negative Z indicates recess into the wall where supported.',
+  ],
+  shared: [
+    'Elements, volumes and surfaces',
+    'Create one source element, then measure its position and occupied volume. The app projects its effects onto other surfaces. Edit the source instead of duplicating the element for each contact.',
+    'A soffit over a window on Wall 2 can appear on Wall 1 where its volume reaches the corner. Record the X endpoints, drop height and Z projection.',
+    'Counters, shafts and skirting follow the same rule when their geometry is available. A visible projection alone does not establish contact. Complete the dimensions and position before relying on interference results.',
+    'Record sections with different heights or depths separately. A local ceiling drop affects the area occupied by the element.',
+    'Use extra measurements for items outside the profile. Name the item, select its surface and document the reference. In Review, group work such as a cabinet, soffit or curtain as an intervention.',
+  ],
+  sink: [
+    'Sink assembly and its wall reference',
+    'The worktop has a wall position. Each component has a local X from the worktop origin, Y from the finished floor and Z from the wall face.',
+    'If the worktop starts at wall X = 213 mm and the component local X is 30 mm, its wall X is 243 mm. Moving the worktop X moves the assembly laterally. Y and Z retain their floor and wall references.',
+    'Collect the worktop, bowl, finishes, services and supports in the assembly steps. Identify and measure each bracket (MF-01, MF-02 and so on), shaft, trap, valve, connection and access area. Number supports left to right.',
+    'Record the actual occupied envelope: edges in X, bottom and top in Y, rear and front in Z. Measure hole and connection centers separately. Record maintenance clearance separately from obstacles.',
+    'Use one assembly per straight run. For an L or U, link each run to its wall and document the joint. Keep missing values pending and collect physical readings for precision cabinetry.',
+  ],
+  stone: [
+    'Worktop, backsplash, trim, apron and bowl',
+    'Measure worktop width, depth, actual thickness, wall position, top heights at left/center/right and underside. Record apron height separately from slab thickness.',
+    'A backsplash is an elevated piece against the wall or a return. Trim finishes an edge. An apron drops below the worktop edge. Record each present piece, its position, dimensions and a labeled photo.',
+    'A side return still uses the assembly axes. Its thickness can be along X and its length along Z.',
+    'Collect bowl outer and inner dimensions and the worktop cutout separately. Record a restriction if the bowl hides the cutout.',
+    'Photograph traps, shafts and brackets with scale in front and side views. Measure the occupied envelope, arms and accessible positions. Record the observed condition without assigning structural capacity.',
+  ],
+  photos: [
+    'Photos, Imagine sketches and original files',
+    'Use overview photos for context and detail photos for edges, connections and restrictions. Include scale and identify the point when needed. Link the image to its wall or step.',
+    'Use ← and → to move an overview photo one position. Start at the entrance and follow a counterclockwise order. × removes the photo and ⋯ opens editing and organization.',
+    'Tap a thumbnail to enlarge a photo or sketch. Use the arrows to navigate, × or Escape to close and Download image to save the displayed file. Under This photo documents, choose a step or the whole room. This affects evidence coverage without recording a reading.',
+    'Add dimension lists validated linear measurements for the active project and room. Values come from field readings. Confirm each dimension to add more. Delete dimension preserves the reading and photo. With missing readings, choose Collect or validate measurement. Under Links, background and files, edit or calibrate, relink, generate an Imagine sketch, save PNG/JPEG or a backup, and confirm photo or sketch deletion. If a download does not start, use Tap to save.',
+    'Imagine sketches can omit or alter details. Keep the original as evidence. Cropping, rotation, lens and tone adjustments and annotations are stored separately from the imported pixels.',
+    'Under Organize photo, mark a favorite, select the cover or exclude a photo from future uploads. Excluding uploads preserves copies already on the server. Add replacement photo creates another linked image and preserves the original.',
+    'When deleting an original with sketches, choose whether to keep or delete its derivatives. A saved deletion prevents stale sync from restoring deleted files. Step readings remain available.',
+  ],
+  'photo-editor': [
+    'Editor, alignment and image references',
+    'Open a photo or sketch and choose Annotate. On mobile, swipe across Tools to see all controls. Yellow indicates the active tool. Fill Text / label / NOT MEASURED before placing a named mark.',
+    'Use Pan to move the image, pinch to zoom and double-tap to toggle zoom. Pan can also reposition a point pin linked to a valid calibration.',
+    'A point pin uses one tap. Four-corner wall calibration estimates its X/Y location, pending review. Without that plane the pin is a visual marker.',
+    'Arrow uses a start and end tap. Dimension uses two endpoints and shows an estimate with valid calibration or a label without scale. Opening box uses opposite corners to outline a rectangle.',
+    'Text uses the label at the tapped point. Wall line connects two points. Crop uses opposite corners and preserves the original, while invalidating the previous calibration.',
+    'Rotate 90°, Mirror horizontally and Reset framing change the view and invalidate calibration. Undo and Redo work within the current editor session. Export PNG saves a copy of the visible result.',
+    'After reopening the editor, Reset to original clears saved crop, rotation, mirroring, lens and tone adjustments, alignment, calibration, marks and photo points. The original image and library preferences are preserved. The reset can be undone while the editor remains open.',
+    'Choose the wall before calibration. Calibrate skirting uses two points on the same line at the left and right corners. It estimates X using measured wall length and does not establish height or perspective.',
+    'Four-corner calibration requires validated width and height. Tap bottom left, bottom right, top right and top left. Crossed or degenerate corners are rejected. Changes to dimensions, lens or framing invalidate calibration.',
+    'Pins and dimensions on a calibrated plane remain photo estimates pending acceptance. They do not fill the three field readings. Without calibration, dimensions show a supplied label or NOT MEASURED.',
+    'Under Check sketch and original, compare side by side, adjust transparency or align by tapping four matching point pairs. Alignment from calibrations uses four valid corners of the same wall in both images. Accept as reference after alignment and association. This records a visual check and does not change dimensions. Changes to wall, alignment or framing require a new check.',
+    'Use Organize photo to mark favorites, set the cover, exclude future uploads or add a linked replacement without overwriting the original.',
+    'Ultra-wide lens / HDR tones provides radial correction, exposure, shadows, highlights and presets. Lens changes invalidate alignment and calibration. Tone controls cannot recover clipped detail. Reset lens and tones clears those adjustments. Reset to original clears all edits.',
+    'Annotations and links lists saved marks, supports removal and shows sync conflicts. Geometric reference explains the axes, walls and photo points. Choose Done after saving.',
+  ],
+  review: [
+    'Review the survey',
+    'Review has four groups: Checks, Drawings, Measurements and Export. Switch to the group you need.',
+    'Open a pending item to return to its collection step. The trade checklist covers planning evidence such as origin and site condition. Missing in red denotes a required item. Yellow denotes recommended checks. A focused wall or niche can recommend squareness diagonals and the third sampling station.',
+    'Review sections start collapsed and show counts and summaries. Open sections stay open during actions. Photo coverage distinguishes undocumented restrictions, recommended views and covered steps. Select a row to revisit it. New photos use the step name as their caption. Coverage organizes evidence without validating readings.',
+    'The measurements table compares design, as-built, difference, readings, spread, safe value, instrument and status. Audit fixes safe cases and leaves other alerts for review.',
+    'Check interference, openings, floor level, plumb and ceiling slope. A grid residual measures deviation from the fitted plane. It is separate from raw peak-to-peak and plumb. Grades A to D require combined uncertainty from the named model. New survey revision preserves history and opens a draft for editing.',
+  ],
+  drawings: [
+    'Plan, elevations, interventions and cut list',
+    'Drawings offers plan, front and side views for full and focused projects. Measured spans are drawn even for a single wall. The view remains empty when its axis is missing. A disconnected wall segment does not start at the first wall’s origin.',
+    'The 2D plan shows the measured shape and floor. Front views show length and height. Side views show height and measured Z depth. Openings need a host wall to be placed.',
+    'Interference flags overlapping volumes from available data. Use it during technical review. Opening squareness compares measured diagonals.',
+    'Interventions group work such as cabinets, soffits or curtains for installation planning. Review dimensions, material, thickness and edge banding before using a cut list or installation sheet.',
+  ],
+  exports: [
+    'Reports, files and exports',
+    'Illustrated report (PDF) can include photos, plans, cut lists, installation sheets and an informal signature. Use Save as PDF in the print dialog. The visual signature is not a certified digital signature.',
+    'Advanced exports include a human-readable report, spreadsheet CSV, CAD/BIM text and JSON and an R12 DXF with plan lines in millimeters and dimension text. Copy export sends text to the clipboard.',
+    'Download survey package (ZIP) includes the advanced formats. Download selected format saves one file. Android saves shared files in Downloads. Export PNG in the editor saves the visible image. Use the session file to resume work.',
+  ],
+  data: [
+    'Save, import, sync and recover',
+    'The app automatically saves room data in this browser and stores measurement photo files separately. Export session downloads JSON without media by default. Include media to move photos and sketches too. Import as New preserves the current room. Replace requires the same ID. Merge combines records and shows a summary.',
+    'Download backup in Settings includes all rooms. Select Include photos when needed. Restore backup creates new copies. The Recovery center keeps light snapshots and allows comparison and recovery without silently overwriting the current room.',
+    'In Atlas Sync, enter the token, check status and choose the remote room. Send active room publishes the current version. Pull as new creates a copy, and Pull and merge combines it with the active room. Photo sync is optional. Offline changes stay on this device until it reconnects.',
+    'The storage meter shows quota pressure. Back up large libraries regularly. Reindex library rebuilds the list when existing rooms are missing from it.',
+  ],
+  settings: [
+    'Settings, display and clearing data',
+    'Choose units, rounding, decimal separator, dimension order and reading tolerance. For cabinetry, set sheet and edge band thickness. Check these settings before exporting.',
+    'Experienced mode hides some collection guidance. Keep screen on helps prevent screen lock. Sun mode increases contrast and text size for bright conditions.',
+    'The Privacy center lets you revoke AI and voice consent. Clear all local data removes this browser’s library. Back up surveys you want to keep. Language and formatting change the display while stored physical values stay the same.',
+  ],
+};
+
 const escapeHtml = (value) =>
   String(value).replace(
     /[&<>"']/g,
@@ -290,14 +474,15 @@ export function renderHelpContent(host, locale = 'pt-BR') {
   <div class="help-search-row"><input id="help-search" type="search" placeholder="${escapeHtml(uiText('Ex.: começar, roteiro, laser, foto, backup', 'E.g.: start, profile, laser, photo, backup', locale))}" autocomplete="off" aria-controls="help-topics" />
     <button id="help-search-clear" class="secondary" type="button" hidden>${escapeHtml(uiText('Limpar', 'Clear', locale))}</button></div>
   <p id="help-search-status" class="help-search-status" role="status" aria-live="polite"></p>
-  <div id="help-topics">${TOPICS.map(
-    (
-      topic,
-      index
-    ) => `<details class="help-topic" id="help-topic-${topic.id}" ${index === 0 ? 'open' : ''}>
-    <summary>${escapeHtml(systemText(topic.title, locale))}</summary><div class="help-topic-body">${topic.paragraphs.map((p) => `<p>${escapeHtml(systemText(p, locale))}</p>`).join('')}</div>
-  </details>`
-  ).join('')}
+  <div id="help-topics">${TOPICS.map((topic, index) => {
+    const [title, ...paragraphs] =
+      locale === 'en-US'
+        ? [topic.title.slice(0, 5) + EN_TOPICS[topic.id][0], ...EN_TOPICS[topic.id].slice(1)]
+        : [topic.title, ...topic.paragraphs];
+    return `<details class="help-topic" id="help-topic-${topic.id}" ${index === 0 ? 'open' : ''}>
+    <summary>${escapeHtml(systemText(title, locale))}</summary><div class="help-topic-body">${paragraphs.map((p) => `<p>${escapeHtml(systemText(p, locale))}</p>`).join('')}</div>
+  </details>`;
+  }).join('')}
   <details class="help-topic" id="help-topic-glossary"><summary>${escapeHtml(uiText('25 · Glossário: palavras usadas no app', '25 · Glossary: terms used in the app', locale))}</summary>
     <div id="glossary-help" class="help-topic-body">${buildGlossaryHtml({ locale })}</div></details></div>`;
   const input = host.querySelector('#help-search');

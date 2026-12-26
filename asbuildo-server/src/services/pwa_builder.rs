@@ -224,7 +224,7 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
             .and_then(|s| s.to_str())
             .map(|name| {
                 let lower = name.to_ascii_lowercase();
-                lower.ends_with(".md") || lower.ends_with(".license")
+                lower.ends_with(".md") || lower.ends_with(".license") || lower.ends_with(".d.ts")
             })
             .unwrap_or(false);
         if skip {

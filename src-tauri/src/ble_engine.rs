@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{
-    atomic::{AtomicU32, Ordering},
+    atomic::{AtomicU32, AtomicU64, Ordering},
     Arc,
 };
 use std::time::Duration;
@@ -169,6 +169,7 @@ pub struct NativeBleEngine {
     inner: Arc<Mutex<Option<ActiveConnection>>>,
     write_lock: Arc<Mutex<()>>,
     connect_lock: Arc<Mutex<()>>,
+    connect_generation: Arc<AtomicU64>,
 }
 
 impl Default for NativeBleEngine {
@@ -183,12 +184,17 @@ impl NativeBleEngine {
             inner: Arc::new(Mutex::new(None)),
             write_lock: Arc::new(Mutex::new(())),
             connect_lock: Arc::new(Mutex::new(())),
+            connect_generation: Arc::new(AtomicU64::new(0)),
         }
     }
 
     pub async fn get_state(&self) -> BleDeviceStatePayload {
         let guard = self.inner.lock().await;
         Self::snapshot_state(guard.as_ref())
+    }
+
+    pub fn connect_generation(&self) -> u64 {
+        self.connect_generation.load(Ordering::SeqCst)
     }
 
     fn snapshot_state(conn: Option<&ActiveConnection>) -> BleDeviceStatePayload {
@@ -271,8 +277,13 @@ impl NativeBleEngine {
         app: AppHandle,
         creds: TuyaCredentials,
         android_bridge_ready: bool,
+        generation: u64,
     ) -> Result<BleDeviceStatePayload, String> {
         let _connect_guard = self.connect_lock.lock().await;
+        const CANCELLED: &str = "Conexão BLE cancelada.";
+        if self.connect_generation() != generation {
+            return Err(CANCELLED.to_string());
+        }
         let creds = creds.normalize().ok_or_else(|| {
             "Credenciais Tuya BLE incompletas (uuid, localKey, deviceId).".to_string()
         })?;
@@ -281,13 +292,20 @@ impl NativeBleEngine {
         // Quando `android_bridge_ready` é verdadeiro, uma nova conexão GATT Android acabou de ser aberta e exige handshake completo.
         if !android_bridge_ready {
             let guard = self.inner.lock().await;
+            if self.connect_generation() != generation {
+                return Err(CANCELLED.to_string());
+            }
             if let Some(existing) = guard.as_ref() {
                 if existing.handshake_complete && !existing.requires_reconnect {
                     return Ok(Self::snapshot_state(Some(existing)));
                 }
             }
         }
-        self.disconnect(&app).await;
+        let sink = BleEventSink::Tauri(app.clone());
+        self.disconnect_inner(&sink, None, false).await;
+        if self.connect_generation() != generation {
+            return Err(CANCELLED.to_string());
+        }
 
         let session = TuyaBleSession::new(&creds.local_key)
             .map_err(|e| format!("Credencial local_key inválida: {e}"))?;
@@ -336,6 +354,10 @@ impl NativeBleEngine {
 
         {
             let mut guard = self.inner.lock().await;
+            if self.connect_generation() != generation {
+                transport.close();
+                return Err(CANCELLED.to_string());
+            }
             *guard = Some(ActiveConnection {
                 epoch,
                 transport,
@@ -361,11 +383,15 @@ impl NativeBleEngine {
 
         // Executa handshake Tuya BLE completo em Rust: DEVICE_INFO -> PAIR -> DEVICE_STATUS
         if let Err(err) = self.perform_handshake(&creds).await {
-            self.disconnect(&app).await;
+            self.disconnect_inner(&sink, None, false).await;
             return Err(err);
         }
 
-        let state = self.get_state().await;
+        let guard = self.inner.lock().await;
+        if self.connect_generation() != generation {
+            return Err(CANCELLED.to_string());
+        }
+        let state = Self::snapshot_state(guard.as_ref());
         Self::emit_state(&app, &state);
         Ok(state)
     }
@@ -964,7 +990,7 @@ impl NativeBleEngine {
     }
 
     pub async fn disconnect(&self, app: &AppHandle) {
-        self.disconnect_with_sink(&BleEventSink::Tauri(app.clone()), None)
+        self.disconnect_inner(&BleEventSink::Tauri(app.clone()), None, true)
             .await;
     }
 
@@ -973,8 +999,20 @@ impl NativeBleEngine {
         sink: &BleEventSink,
         expected_epoch: Option<&str>,
     ) {
+        self.disconnect_inner(sink, expected_epoch, false).await;
+    }
+
+    async fn disconnect_inner(
+        &self,
+        sink: &BleEventSink,
+        expected_epoch: Option<&str>,
+        invalidate_pending: bool,
+    ) {
         let prev = {
             let mut guard = self.inner.lock().await;
+            if invalidate_pending {
+                self.connect_generation.fetch_add(1, Ordering::SeqCst);
+            }
             if let Some(exp) = expected_epoch.filter(|s| !s.trim().is_empty()) {
                 if guard.as_ref().is_some_and(|c| c.epoch != exp) {
                     return;

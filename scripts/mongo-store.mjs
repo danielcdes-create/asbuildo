@@ -345,7 +345,10 @@ export async function createMongoStore(opts = {}) {
     let split;
     try {
       split = splitSessionForMongo(
-        { ...forSplit, ...mergeMeasurementPhotoState(prev?.body || {}, forSplit) },
+        applyDeletedMedia(
+          { ...forSplit, ...mergeMeasurementPhotoState(previousBody || {}, forSplit) },
+          deletedMedia
+        ),
         libraryMeta
       );
     } catch (error) {
@@ -635,14 +638,16 @@ export async function createMongoStore(opts = {}) {
     const retired =
       previous ||
       snapshotToMongoDoc({ id, sessionId: id, session: { id }, reason: 'deleted_identity' });
+    const deletedAt = new Date();
     await snapshots.replaceOne(
       { _id: id },
       {
         ...retired,
         deletedSnapshot: {
           version: 1,
-          deletedAt: new Date(),
+          deletedAt,
           operationId: globalThis.crypto.randomUUID(),
+          ...(previous ? {} : { expireAt: new Date(deletedAt.getTime() + 30 * 86_400_000) }),
         },
       },
       { upsert: true, ...mongoOpts }
@@ -686,8 +691,8 @@ export async function createMongoStore(opts = {}) {
     } catch (error) {
       return { ok: false, status: 400, error: error.message };
     }
-    const existing = await media.findOne({ _id: row._id }, mongoOpts);
-    if (existing && existing.sha256 !== row.sha256)
+    const existing = await media.findOne({ sessionId, assetId }, mongoOpts);
+    if (existing && (existing.kind !== row.kind || existing.sha256 !== row.sha256))
       return { ok: false, status: 409, error: 'Asset imutável: ID já utilizado.' };
     if (!existing) {
       if (row.byteLength > 750000) {

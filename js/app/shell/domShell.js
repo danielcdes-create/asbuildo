@@ -24,6 +24,7 @@ import { setActiveReviewGroup } from '../../ui/reviewGroups.js';
 import { collapseAllReviewSections } from '../../ui/reviewCollapsible.js';
 import { createHashRouter } from './hashRouter.js';
 import { applyChromeI18n, t } from '../../domain/i18n.js';
+import { alertDialog } from '../../ui/appModal.js';
 import { systemError, uiText } from '../../domain/uiSystemText.js';
 import { APP_VERSION, formatAppVersionBadge } from '../../domain/appVersion.js';
 import {
@@ -210,6 +211,7 @@ function escapeHtml(str) {
  * @property {(ev?: Event) => void} [onTradeExtraChangeDom]
  * @property {(individual?: boolean) => void} [onSurveyPackDom]
  * @property {() => void} [onSurveyRevisionDom]
+ * @property {() => boolean} [allowSurveyEdit]
  * @property {() => void} onNextDom
  * @property {() => void} onPrevDom
  * @property {() => void} [syncWakeLockForStage]
@@ -326,6 +328,8 @@ export function createDomShell(ctx) {
     },
   });
   const toast = createToastHost($);
+  /** @type {() => void} */
+  let syncNativeOtaLabels = () => {};
 
   // Cast (não checagem estrutural): as chaves restantes de ShellApi só
   // existem depois dos Object.assign abaixo — a garantia é temporal, não
@@ -348,6 +352,8 @@ export function createDomShell(ctx) {
   });
 
   store.subscribe((state, previous) => {
+    if (state.session?.settings?.locale !== previous.session?.settings?.locale)
+      syncNativeOtaLabels();
     if (
       state.wipeInProgress ||
       (state.wipeEpoch || 0) !== (previous.wipeEpoch || 0) ||
@@ -359,6 +365,18 @@ export function createDomShell(ctx) {
   });
 
   api.fmt = (mm) => fmtSession(getSession(), mm);
+  api.allowSurveyEdit = () => {
+    const session = getSession();
+    if (session.documentStatus !== 'frozen') return true;
+    void alertDialog(
+      uiText(
+        'Este levantamento está congelado. Abra uma nova revisão para editar.',
+        'This survey is frozen. Open a new revision to edit it.',
+        session.settings?.locale
+      )
+    );
+    return false;
+  };
   api.fmtArea = (m2) => fmtAreaSession(getSession(), m2);
   api.syncEnsure = () => {
     const session = ensureScope(ensureSettings(getSession()));
@@ -592,6 +610,10 @@ export function createDomShell(ctx) {
   api.scrollToTop = scrollToTop;
 
   function setStageVisibility() {
+    const frozenNotice = $('guide-frozen-notice');
+    const frozen = getSession().documentStatus === 'frozen';
+    frozenNotice?.classList.toggle('hidden', !frozen);
+    if (frozenNotice) frozenNotice.hidden = !frozen;
     const stage = getSession().stage;
     const showSettings = settingsPanelOpen;
     // Home (Ambientes) e o levantamento (Escopo/Medir/Revisar) são
@@ -1391,12 +1413,58 @@ export function createDomShell(ctx) {
     const apkLink = $('link-download-apk');
     const exeLink = $('link-download-exe');
     const statusEl = $('native-ota-status');
+    const native = isTauriNativeRuntime();
+    const android = isAndroidNativeApk();
+    /** @type {Awaited<ReturnType<typeof tauriGetRuntimeInfo>> | null} */
+    let runtimeInfo = null;
+    syncNativeOtaLabels = () => {
+      const locale = getSession()?.settings?.locale;
+      if (fullscreenBtn) {
+        fullscreenBtn.textContent = android
+          ? uiText('Tela cheia imersiva', 'Immersive fullscreen', locale)
+          : t('settings.nativeOta.fullscreen', locale);
+      }
+      if (installBtn) {
+        installBtn.textContent =
+          native && !android
+            ? uiText(
+                'Baixar atualização verificada (.exe)',
+                'Download verified update (.exe)',
+                locale
+              )
+            : t('settings.nativeOta.installBtn', locale);
+      }
+      if (badgeEl && runtimeInfo) {
+        const { arch, platform } = runtimeInfo;
+        badgeEl.textContent =
+          platform === 'android'
+            ? uiText(
+                `Modo nativo Android APK (${arch}) · BLE nativo Rust ativo`,
+                `Native Android APK mode (${arch}) · Rust native BLE active`,
+                locale
+              )
+            : uiText(
+                `Modo nativo Windows EXE (${arch}) · BLE nativo WinRT/Rust ativo`,
+                `Native Windows EXE mode (${arch}) · WinRT/Rust native BLE active`,
+                locale
+              );
+      } else if (badgeEl) {
+        badgeEl.textContent = native
+          ? t('settings.nativeOta.runtimeChecking', locale)
+          : uiText(
+              'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.',
+              'Browser mode — download the Android APK or native Windows (.exe) below to operate without Chrome.',
+              locale
+            );
+      }
+    };
+    syncNativeOtaLabels();
 
     const setStatus = (msg) => {
       if (statusEl) statusEl.textContent = String(msg || '');
     };
 
-    if (isTauriNativeRuntime()) {
+    if (native) {
       urlWrap?.classList.remove('hidden');
       urlWrap?.removeAttribute('hidden');
       saveUrlBtn?.classList.remove('hidden');
@@ -1408,66 +1476,23 @@ export function createDomShell(ctx) {
       exeLink?.classList.add('hidden');
       exeLink?.setAttribute('hidden', '');
 
-      const curLoc = () => getSession()?.settings?.locale;
       installBtn?.classList.add('hidden');
       installBtn?.setAttribute('hidden', '');
-      if (isAndroidNativeApk()) {
-        if (fullscreenBtn) {
-          fullscreenBtn.textContent = uiText(
-            'Tela cheia imersiva',
-            'Immersive fullscreen',
-            curLoc()
-          );
-        }
-      } else if (installBtn) {
-        installBtn.textContent = uiText(
-          'Baixar atualização verificada (.exe)',
-          'Download verified update (.exe)',
-          curLoc()
-        );
-      }
 
       void tauriGetRuntimeInfo()
         .then((info) => {
           if (!info) return;
-          if (badgeEl) {
-            const label =
-              info.platform === 'android'
-                ? uiText(
-                    `Modo nativo Android APK (${info.arch}) · BLE nativo Rust ativo (zero Chrome)`,
-                    `Native Android APK mode (${info.arch}) · Rust native BLE active (zero Chrome)`,
-                    curLoc()
-                  )
-                : uiText(
-                    `Modo nativo Windows EXE (${info.arch}) · BLE nativo WinRT/Rust ativo (zero Chrome)`,
-                    `Native Windows EXE mode (${info.arch}) · WinRT/Rust native BLE active (zero Chrome)`,
-                    curLoc()
-                  );
-            badgeEl.textContent = label;
-          }
+          runtimeInfo = info;
+          syncNativeOtaLabels();
           if (urlInput && info.serverUrl) {
             urlInput.value = info.serverUrl;
             currentNativeOrigin = parseOriginSafe(info.serverUrl);
           }
         })
         .catch(() => {});
-    } else {
-      if (typeof document !== 'undefined' && document.fullscreenEnabled && fullscreenBtn) {
-        fullscreenBtn.classList.remove('hidden');
-        fullscreenBtn.removeAttribute('hidden');
-        fullscreenBtn.textContent = uiText(
-          'Tela cheia (Full Screen)',
-          'Full Screen',
-          getSession()?.settings?.locale
-        );
-      }
-      if (badgeEl) {
-        badgeEl.textContent = uiText(
-          'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.',
-          'Browser mode — download the Android APK or native Windows (.exe) below to operate without Chrome.',
-          getSession()?.settings?.locale
-        );
-      }
+    } else if (typeof document !== 'undefined' && document.fullscreenEnabled && fullscreenBtn) {
+      fullscreenBtn.classList.remove('hidden');
+      fullscreenBtn.removeAttribute('hidden');
     }
 
     /** @type {{ sha256?: string | null, versionCode?: number | null } | null} */
@@ -1611,6 +1636,7 @@ export function createDomShell(ctx) {
   }
 
   function wire() {
+    $('btn-guide-reopen-survey')?.addEventListener('click', () => api.onSurveyRevisionDom?.());
     if (document.body?.hasAttribute('data-app-loading')) {
       document.body.removeAttribute('inert');
       document.body.removeAttribute('data-app-loading');
@@ -1699,6 +1725,11 @@ export function createDomShell(ctx) {
     try {
       window.addEventListener('storage', async (ev) => {
         try {
+          const startWipe = store.getState().wipeEpoch || 0;
+          const isWiped = () =>
+            (store.getState().wipeEpoch || 0) !== startWipe ||
+            Boolean(store.getState().wipeInProgress);
+          if (isWiped()) return;
           if (ev.key !== null && !ctx.storage.shouldReconcileStorageKey(ev.key)) return;
           if (ev.newValue) {
             let value;
@@ -1707,6 +1738,7 @@ export function createDomShell(ctx) {
             } catch {}
             if (value) await prepareLegacyMedia(value);
           }
+          if (isWiped()) return;
           api.onStorageSync(ev);
         } catch (error) {
           banners.showStorageError(error instanceof Error ? error.message : String(error), 'warn');
@@ -1826,6 +1858,7 @@ export function createDomShell(ctx) {
       intakeDraft.persistIntakeDraftNow();
       const nextLoc = /** @type {HTMLSelectElement|null} */ ($('cfg-locale'))?.value;
       applyChromeI18n(document, nextLoc);
+      syncNativeOtaLabels();
       // module-checks/qty labels não têm data-i18n (são montados via JS a
       // partir do catálogo de perfil/módulo — achado médio #8 da auditoria
       // 2026-07-25); sem este re-render, o checklist de perfil/módulos

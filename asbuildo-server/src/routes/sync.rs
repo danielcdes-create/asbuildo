@@ -1,7 +1,10 @@
 use crate::{
     error::AppError,
     routes::{extract_peer_ip, no_store_json, read_json_body, AppState},
-    security::{resolve_sync_authorization_with_ring, SyncAuthMode, AI_BODY_TIMEOUT_MS},
+    security::{
+        rate_limit_subject_key_verified_with_ring, resolve_sync_authorization_with_ring,
+        SyncAuthMode, AI_BODY_TIMEOUT_MS,
+    },
     store::{PutSessionOpts, SyncBackend, SYNC_BODY_MAX_BYTES, SYNC_BODY_MAX_BYTES_MEDIA},
 };
 use asbuildo_core::{
@@ -33,36 +36,18 @@ impl SyncQuery {
     }
 }
 
-fn sync_unauth_discriminator(peer_ip: std::net::IpAddr, headers: &HeaderMap) -> String {
-    if !crate::security::is_loopback_ip(peer_ip) {
-        return format!("sync_unauth:{peer_ip}");
-    }
-    if let Some(xff) = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && s.len() <= 64)
-    {
-        return format!("sync_unauth:{peer_ip}:xff:{xff}");
-    }
-    if let Some(login) = headers
-        .get("tailscale-user-login")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && s.len() <= 120)
-    {
-        return format!("sync_unauth:{peer_ip}:ts:{login}");
-    }
-    format!("sync_unauth:{peer_ip}")
-}
-
 fn enforce_sync_unauth_rate_limit(
     state: &AppState,
     peer_ip: std::net::IpAddr,
     headers: &HeaderMap,
 ) -> Result<(), AppError> {
-    let key = sync_unauth_discriminator(peer_ip, headers);
+    let key = rate_limit_subject_key_verified_with_ring(
+        peer_ip,
+        headers,
+        &state.session_ring,
+        state.config.tailscale_host.as_deref(),
+        &state.config.tailscale_allowed_users,
+    );
     if let Err(retry_secs) = state.sync_auth_limiter.check(&key, false) {
         return Err(AppError::rate_limited(
             retry_secs,

@@ -553,6 +553,33 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Resolve Tauri Android Gradle dependencies
+        run: |
+          set -euo pipefail
+          cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 \
+            --filter-platform aarch64-linux-android > "$RUNNER_TEMP/asbuildo-android-metadata.json"
+          python - "$RUNNER_TEMP/asbuildo-android-metadata.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          metadata = json.loads(Path(sys.argv[1]).read_text())
+          package, = (pkg for pkg in metadata["packages"] if pkg["name"] == "tauri")
+          android = Path(package["manifest_path"]).parent / "mobile" / "android"
+          if not (android / "build.gradle.kts").is_file():
+              raise SystemExit("Tauri Android Gradle project missing")
+          project = Path("src-tauri/gen/android")
+          (project / "tauri.settings.gradle").write_text(
+              "include ':tauri-android'\n"
+              f"project(':tauri-android').projectDir = new File({json.dumps(str(android))})\n"
+          )
+          (project / "app/tauri.build.gradle.kts").write_text(
+              'dependencies { add("implementation", project(":tauri-android")) }\n'
+          )
+          PY
+
       - name: Cache Gradle wrapper & dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:

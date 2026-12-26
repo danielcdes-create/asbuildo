@@ -8,6 +8,8 @@
 **Data:** 8 de Dezembro de 2026 (Rev. 28 — `asbuildo` `v2.3.1`: Design System Breeze `v2.3.0` + Auditoria técnica exaustiva `ASB-2026-R2-01`..`ASB-2026-R2-24`, OTA Android+Windows assinado RSA-4096, proteção OOM `384m`, câmera nativa Android, isolamento de épocas/wipe e metrologia conservadora)  
 **Status:** Produção Ativa (`ONLINE` — Coexistência Tri-Container)  
 
+Para a configuração vigente do Asbuildo, consulte o [runbook operacional](docs/runbook.md). A revisão abaixo registra a implantação de 8 de dezembro de 2026.
+
 ---
 
 ## 1. Sumário Executivo

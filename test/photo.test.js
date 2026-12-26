@@ -9,6 +9,7 @@ import {
   stripPngMetadataChunks,
   stripWebpMetadataChunks,
   stripImageMetadataFromDataUrl,
+  stripImageMetadataChecked,
   PHOTO_MAX_DATA_URL_CHARS,
   MINIMAL_JPEG_DATA_URL,
 } from '../js/domain/photo.js';
@@ -86,12 +87,22 @@ describe('compressão de foto (shipped photo.js)', () => {
   });
 
   it('payload pequeno data:image não é alterado', () => {
-    const small = 'data:image/png;base64,iVBORw0KGgo=';
+    const small =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const r = compressPhotoDataUrlPure(small, { maxChars: 10_000 });
     assert.equal(r.ok, true);
     assert.equal(r.compressed, false);
     assert.equal(r.dataUrl, small);
     assert.equal(r.finalChars, small.length);
+  });
+
+  it('recusa arquivos truncados antes de conservar ou encaminhar metadados', () => {
+    for (const dataUrl of [pngWithExifDataUrl(), jpegWithExifDataUrl(), webpWithExifDataUrl()]) {
+      const [type, b64] = dataUrl.split(',');
+      const truncated = `${type},${Buffer.from(b64, 'base64').subarray(0, -3).toString('base64')}`;
+      assert.equal(stripImageMetadataChecked(truncated).dataUrl, '');
+      assert.equal(compressPhotoDataUrlPure(truncated).ok, false);
+    }
   });
 
   it('recusa payload grande quando não há decoder; nunca substitui por um pixel', () => {

@@ -51,15 +51,28 @@ export function createProSequenceController(store, deps) {
     return store.getState().session;
   }
 
+  /** @param {Parameters<typeof store.setState>[0]} patch */
+  function persistMutation(patch) {
+    const previous = store.getState();
+    if (previous.session.documentStatus === 'frozen') return { ok: false };
+    store.setState(patch);
+    const saved = deps.persist();
+    if (saved?.ok === false) {
+      store.setState(Object.fromEntries(Object.keys(patch).map((key) => [key, previous[key]])));
+      return saved;
+    }
+    return { ok: true };
+  }
+
   /** Acrescenta uma parede e abre direto o formulário de comprimento dela. */
   function onAddWall() {
     const { session, item } = addProWall(getSession());
-    store.setState({
+    const saved = persistMutation({
       session,
       proActiveCreationQueue: [item.lengthMeasureId],
       proPendingAction: null,
     });
-    deps.persist();
+    if (!saved.ok) return saved;
     deps.openGuideAtStepId(item.lengthMeasureId);
     return { ok: true, item };
   }
@@ -71,12 +84,12 @@ export function createProSequenceController(store, deps) {
   function onInsertWallAfter(afterWallId) {
     const r = insertProWallAfter(getSession(), afterWallId);
     if (!r.ok) return r;
-    store.setState({
+    const saved = persistMutation({
       session: r.session,
       proActiveCreationQueue: [r.item.lengthMeasureId],
       proPendingAction: null,
     });
-    deps.persist();
+    if (!saved.ok) return saved;
     deps.openGuideAtStepId(r.item.lengthMeasureId);
     return { ok: true, item: r.item };
   }
@@ -85,8 +98,8 @@ export function createProSequenceController(store, deps) {
   function onMeasureWindowTopGap(openingId) {
     const result = enableWindowTopGap(getSession(), openingId);
     if (!result.measureId) return { ok: false };
-    store.setState({ session: result.session });
-    deps.persist();
+    const saved = persistMutation({ session: result.session });
+    if (!saved.ok) return saved;
     return onEditField(result.measureId);
   }
 
@@ -114,21 +127,34 @@ export function createProSequenceController(store, deps) {
     const r = addProOpening(getSession(), typeId, hostWallId);
     if (!r.ok) return r;
     if (typeId === 'sink') {
-      store.setState({ session: r.session });
-      onSinkAction(r.item.id, 'enable');
-      store.setState({
+      const item = {
+        ...r.item,
+        sinkAssembly: r.item.sinkAssembly || createSinkAssembly(r.item.id),
+      };
+      const saved = persistMutation({
+        session: {
+          ...r.session,
+          proSequence: r.session.proSequence.map((opening) =>
+            opening.id === item.id ? item : opening
+          ),
+        },
         proActiveCreationQueue: null,
         proPendingAction: { kind: 'turn', wallItemId: hostWallId },
         guideListSubview: 'menu',
       });
+      if (!saved.ok) return saved;
       return { ok: true, item: r.item };
     }
     const fullQueue = openingMeasureQueue(r.item);
     const queue = WALL_TECHNICAL_TYPES[typeId]?.point
       ? fullQueue.filter((id) => /_position_[xy]$/.test(id))
       : fullQueue;
-    store.setState({ session: r.session, proActiveCreationQueue: queue, proPendingAction: null });
-    deps.persist();
+    const saved = persistMutation({
+      session: r.session,
+      proActiveCreationQueue: queue,
+      proPendingAction: null,
+    });
+    if (!saved.ok) return saved;
     deps.openGuideAtStepId(queue[0]);
     return { ok: true, item: r.item };
   }
@@ -234,14 +260,14 @@ export function createProSequenceController(store, deps) {
       for (const step of sinkAssemblySteps(item).filter((step) => step.sinkComponentId === value))
         delete measures[step.id];
     }
-    store.setState({
+    const saved = persistMutation({
       session: {
         ...session,
         measures,
         proSequence: session.proSequence.map((it) => (it.id === itemId ? updated : it)),
       },
     });
-    deps.persist();
+    if (!saved.ok) return saved;
     if (action === 'collect') {
       const steps = sinkAssemblySteps(updated).filter((step) => step.sinkComponentId === value);
       const summary = sinkAssemblySummary(getSession(), updated);
@@ -269,8 +295,7 @@ export function createProSequenceController(store, deps) {
    */
   function onTurnChosen(wallItemId, turnDeg, turnDirection) {
     const session = setProWallTurn(getSession(), wallItemId, turnDeg, turnDirection);
-    store.setState({ session, proPendingAction: null });
-    deps.persist();
+    return persistMutation({ session, proPendingAction: null });
   }
 
   /**
@@ -286,17 +311,15 @@ export function createProSequenceController(store, deps) {
       const pending = store.getState().proPendingAction;
       const stayOnWall =
         pending && pending.kind === 'turn' && pending.wallItemId === wallItemId ? pending : null;
-      store.setState({
+      return persistMutation({
         session,
         proActiveCreationQueue: null,
         proPendingAction: stayOnWall,
         guideListSubview: 'menu',
       });
-      deps.persist();
-      return { ok: true };
     }
-    store.setState({ session });
-    deps.persist();
+    const saved = persistMutation({ session });
+    if (!saved.ok) return saved;
     const wall = session.proSequence.find((it) => it.kind === 'wall' && it.id === wallItemId);
     if (!wall || wall.kind !== 'wall') return { ok: false };
     const ids = wallDetailMeasureIds(wall, detail);
@@ -321,45 +344,51 @@ export function createProSequenceController(store, deps) {
       pending && pending.kind === 'turn' && hostWallId && pending.wallItemId === hostWallId
         ? pending
         : null;
-    store.setState({
+    const saved = persistMutation({
       session: r.session,
       proActiveCreationQueue: null,
       proPendingAction: stayOnWall,
       guideListSubview: 'menu',
     });
-    deps.persist();
-    return r;
+    return saved.ok ? r : saved;
   }
 
   function onUndoLast() {
     const r = undoLastProItem(getSession());
     if (!r.ok) return r;
-    store.setState({ session: r.session, proPendingAction: null, proActiveCreationQueue: null });
-    deps.persist();
-    return r;
+    const saved = persistMutation({
+      session: r.session,
+      proPendingAction: null,
+      proActiveCreationQueue: null,
+    });
+    return saved.ok ? r : saved;
   }
 
   function onCloseSequence() {
-    store.setState({ session: closeProSequence(getSession()) });
-    deps.persist();
+    return persistMutation({ session: closeProSequence(getSession()) });
   }
 
   function onFinishOpen() {
-    store.setState({ session: finishProSequenceOpen(getSession()), proPendingAction: null });
-    deps.persist();
+    return persistMutation({
+      session: finishProSequenceOpen(getSession()),
+      proPendingAction: null,
+    });
   }
 
   function onReopenSequence() {
-    store.setState({ session: reopenProSequence(getSession()) });
-    deps.persist();
+    return persistMutation({ session: reopenProSequence(getSession()) });
   }
 
   /** @param {string} itemId @param {string|null} detail */
   function onStartPosition(itemId, detail = null) {
     const r = configureProPosition(getSession(), itemId, detail);
     if (!r.ok || !r.ids.length) return r;
-    store.setState({ session: r.session, proActiveCreationQueue: r.ids, proPendingAction: null });
-    deps.persist();
+    const saved = persistMutation({
+      session: r.session,
+      proActiveCreationQueue: r.ids,
+      proPendingAction: null,
+    });
+    if (!saved.ok) return saved;
     deps.openGuideAtStepId(r.ids[0]);
     return r;
   }
@@ -372,16 +401,19 @@ export function createProSequenceController(store, deps) {
       anchor,
     });
     if (!r.ok) return;
-    store.setState({ session: r.session });
-    deps.persist();
+    return persistMutation({ session: r.session });
   }
 
   /** @param {string} itemId */
   function onMeasureElementSize(itemId) {
     const r = enableProElementSize(getSession(), itemId);
     if (!r.ok) return r;
-    store.setState({ session: r.session, proActiveCreationQueue: r.ids, proPendingAction: null });
-    deps.persist();
+    const saved = persistMutation({
+      session: r.session,
+      proActiveCreationQueue: r.ids,
+      proPendingAction: null,
+    });
+    if (!saved.ok) return saved;
     deps.openGuideAtStepId(r.ids[0]);
     return r;
   }
@@ -394,8 +426,8 @@ export function createProSequenceController(store, deps) {
   function onAdoptFrontLeft(itemId, detail = null) {
     const r = adoptFrontLeftReading(getSession(), itemId, detail);
     if (r.ok) {
-      store.setState({ session: r.session });
-      deps.persist();
+      const saved = persistMutation({ session: r.session });
+      if (!saved.ok) return saved;
     }
     return r;
   }

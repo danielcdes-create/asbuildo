@@ -1,9 +1,6 @@
 use crate::{
-    routes::{extract_peer_ip, AppState},
-    security::{
-        has_proxy_forwarding_headers, is_allowed_general_peer, is_https_request, is_tailscale_host,
-        is_trusted_tailscale_user_request_with_policy, session_cookie_value,
-    },
+    routes::{ai::enforce_ai_or_session_network_gate, extract_peer_ip, AppState},
+    security::{is_https_request, session_cookie_value},
 };
 use axum::{
     body::Body,
@@ -113,23 +110,8 @@ pub async fn handle_static_pwa(State(state): State<Arc<AppState>>, req: Request)
         return text_response(StatusCode::NOT_FOUND, "Not found");
     }
 
-    let issue_cookie = (decoded == "/" || decoded == "/index.html") && {
-        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
-        let has_funnel = headers.contains_key("tailscale-funnel-request");
-        let has_ts_login = headers.contains_key("tailscale-user-login");
-        let ts_trusted = is_trusted_tailscale_user_request_with_policy(
-            peer_ip,
-            &headers,
-            state.config.tailscale_host.as_deref(),
-            &state.config.tailscale_allowed_users,
-        );
-        let pinned_ts_policy = !state.config.tailscale_allowed_users.is_empty()
-            && (is_tailscale_host(host) || has_proxy_forwarding_headers(&headers));
-        !has_funnel
-            && is_allowed_general_peer(peer_ip, state.config.sync_lan_mode)
-            && (!has_ts_login || ts_trusted)
-            && (!pinned_ts_policy || ts_trusted)
-    };
+    let issue_cookie = (decoded == "/" || decoded == "/index.html")
+        && enforce_ai_or_session_network_gate(&state, peer_ip, &headers).is_ok();
     let target_rel = if decoded == "/" {
         "index.html"
     } else {

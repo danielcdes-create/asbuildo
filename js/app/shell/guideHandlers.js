@@ -331,6 +331,7 @@ export function createGuideHandlers(api) {
       canContinueSurvey,
       displayMeasureTitle,
       onPositionReferenceChange: (id, reference, anchor) => {
+        if (api.allowSurveyEdit?.() === false) return;
         const previous = getSession();
         proSequence.onPositionReferenceChange(id, reference, anchor);
         if (getSession() !== previous) clearReadingDraft();
@@ -340,6 +341,11 @@ export function createGuideHandlers(api) {
       prepareLeaveMeasure,
     });
     store.setState({ session: out.session, stepIndex: out.stepIndex });
+    const frozen = getSession().documentStatus === 'frozen';
+    for (const id of ['r1', 'r2', 'r3', 'design-mm', 'measure-notes', 'free-notes']) {
+      const input = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ ($(id));
+      if (input) input.readOnly = frozen;
+    }
     restoreReadingDraft();
     // Achado #4 da auditoria de fluidez: fica AQUI (depois do render acima),
     // não em renderGuidePanel() — onNextDom/onPrevDom chamam
@@ -687,18 +693,22 @@ export function createGuideHandlers(api) {
         },
         onReview: goToReviewDom,
         onSinkAction: (id, action, kind, value) => {
+          if (api.allowSurveyEdit?.() === false) return;
           proSequence.onSinkAction(id, action, kind, value);
           renderGuidePanel();
         },
         onMeasureElementSize: (id) => {
+          if (api.allowSurveyEdit?.() === false) return;
           proSequence.onMeasureElementSize(id);
           renderGuidePanel();
         },
         onAdoptFrontLeft: (id, detail) => {
+          if (api.allowSurveyEdit?.() === false) return;
           proSequence.onAdoptFrontLeft(id, detail);
           renderGuidePanel();
         },
         onStartPosition: (id, detail) => {
+          if (api.allowSurveyEdit?.() === false) return;
           proSequence.onStartPosition(id, detail);
           renderGuidePanel();
         },
@@ -763,17 +773,20 @@ export function createGuideHandlers(api) {
   // re-renderiza; nenhuma lógica de domínio mora aqui.
 
   function onProAddWallDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onAddWall();
     renderGuidePanel();
   }
 
   /** @param {string} afterWallId */
   function onProInsertWallAfterDom(afterWallId) {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onInsertWallAfter(afterWallId);
     renderGuidePanel();
   }
 
   function onProAddOpeningStartDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onAddOpeningStart();
     renderGuidePanel();
   }
@@ -794,6 +807,7 @@ export function createGuideHandlers(api) {
    * @param {string} hostWallId
    */
   function onProHostWallChosenDom(typeId, hostWallId) {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onHostWallChosen(typeId, hostWallId);
     renderGuidePanel();
   }
@@ -804,6 +818,7 @@ export function createGuideHandlers(api) {
    * @param {'left'|'right'} turnDirection
    */
   function onProTurnChosenDom(wallItemId, turnDeg, turnDirection) {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onTurnChosen(wallItemId, turnDeg, turnDirection);
     renderGuidePanel();
   }
@@ -820,27 +835,32 @@ export function createGuideHandlers(api) {
    * @param {boolean} enabled
    */
   function onProToggleWallDetailDom(wallItemId, detail, enabled) {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onToggleWallDetail(wallItemId, detail, enabled);
     renderGuidePanel();
   }
 
   /** @param {string} openingId */
   function onProRemoveOpeningDom(openingId) {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onRemoveOpening(openingId);
     renderGuidePanel();
   }
 
   function onProUndoLastDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onUndoLast();
     renderGuidePanel();
   }
 
   function onProCloseSequenceDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onCloseSequence();
     renderGuidePanel();
   }
 
   function onProReopenSequenceDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onReopenSequence();
     renderGuidePanel();
   }
@@ -851,6 +871,7 @@ export function createGuideHandlers(api) {
    * renderGuidePanel() a partir de session.proSequenceClosed.
    */
   function onProFinishOpenDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     proSequence.onFinishOpen();
     renderGuidePanel();
   }
@@ -889,6 +910,7 @@ export function createGuideHandlers(api) {
    * @param {string} countKey
    */
   function onAddElementDom(countKey) {
+    if (api.allowSurveyEdit?.() === false) return;
     const before = getSession();
     // Perfis podem disponibilizar uma primeira instância (ex.: uma mesa),
     // mas disponibilizar não é o mesmo que o usuário ter pedido a medição.
@@ -935,6 +957,7 @@ export function createGuideHandlers(api) {
   }
 
   function onRemoveWallExtraDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     const session = getSession();
     const current = resolveActiveGuideStep(session, store.getState().stepIndex);
     const extra = current ? wallForDetailStep(session, current.id) : null;
@@ -963,6 +986,7 @@ export function createGuideHandlers(api) {
   }
 
   function onSaveMeasureDom() {
+    if (api.allowSurveyEdit?.() === false) return { ok: false, reason: 'storage_failed' };
     // injeta instrumento selecionado no save via notes/opts — controller
     // já lê face; instrument é grampado pós-save se necessário.
     const r = guide.onSaveMeasure();
@@ -1056,6 +1080,7 @@ export function createGuideHandlers(api) {
    * sem chave de i18n nova).
    */
   function onAcceptSpreadDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     // O aceite age sobre o que está GRAVADO (mediana/mínimo da entry). Se o
     // usuário corrigiu um campo na tela e clicou "Aceitar" direto, aceitar a
     // leitura antiga seria gravar um número que ele acabou de descartar —
@@ -1902,6 +1927,7 @@ export function createGuideHandlers(api) {
    * No-op no menu da Lista livre (form oculto).
    */
   function onFieldConfirmDom(event) {
+    if (api.allowSurveyEdit?.() === false) return;
     if (fieldConfirmGuard.shouldIgnoreClick(event) || fieldConfirmGuard.isBusy()) return;
     if (isFreeListMenuShowing()) return;
     const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
@@ -1992,6 +2018,7 @@ export function createGuideHandlers(api) {
   }
 
   function onMarkAbsentDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     // Abre chips de motivo em vez de marcar direto
     const chips = $('na-reason-chips');
     if (chips) {
@@ -2012,6 +2039,7 @@ export function createGuideHandlers(api) {
    * @param {'absent'|'inaccessible'|'later'} reason
    */
   function onNaReasonDom(reason) {
+    if (api.allowSurveyEdit?.() === false) return;
     const state = store.getState();
     const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return;
@@ -2072,6 +2100,7 @@ export function createGuideHandlers(api) {
   }
 
   function onClearAbsentDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     const state = store.getState();
     const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step) return;
@@ -2093,6 +2122,7 @@ export function createGuideHandlers(api) {
   }
 
   function onRedoMeasureDom() {
+    if (api.allowSurveyEdit?.() === false) return;
     const state = store.getState();
     const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return;
@@ -2330,12 +2360,17 @@ export function createGuideHandlers(api) {
   }
 
   function onInstrumentChipDom(instrument) {
-    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
+    const session = getSession();
+    if (session.documentStatus === 'frozen') return;
+    const step = resolveActiveGuideStep(session, store.getState().stepIndex);
     if (!step || step.kind !== 'measure') return;
     store.setState({
-      session: setMeasureInstrument(getSession(), step.id, instrument),
+      session: setMeasureInstrument(session, step.id, instrument),
     });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session });
+      return;
+    }
     const d9 = $('inst-d9');
     const tape = $('inst-tape');
     d9?.setAttribute('aria-pressed', String(instrument === 'd9'));
@@ -2384,6 +2419,7 @@ export function createGuideHandlers(api) {
 
   /** @param {NonNullable<ReturnType<typeof readNoteDraft>>} draft */
   function saveNoteDraft(draft) {
+    if (getSession().documentStatus === 'frozen') return { ok: false, reason: 'frozen' };
     // Um timer antigo nunca pode escrever na sessão ou etapa que abriu depois.
     if (getSession().id !== draft.sessionId) return { ok: false, reason: 'stale' };
     let session = recordStepNote(getSession(), draft.stepId, draft.notes);
@@ -2427,6 +2463,7 @@ export function createGuideHandlers(api) {
   }
 
   function onSaveNoteDom() {
+    if (api.allowSurveyEdit?.() === false) return { ok: false, reason: 'frozen' };
     const draft = readNoteDraft();
     if (!draft) return { ok: false, reason: 'no_draft' };
     if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
@@ -2440,6 +2477,7 @@ export function createGuideHandlers(api) {
    * Navegar antes dos 800 ms descarrega esse rascunho antes de trocar o formulário.
    */
   function queueNoteAutosave() {
+    if (getSession().documentStatus === 'frozen') return;
     const draft = readNoteDraft();
     if (!draft) return;
     api.setSaveStatus?.('saving');
@@ -2453,6 +2491,7 @@ export function createGuideHandlers(api) {
   /** @param {{ id: string }} step */
   function persistDatumFields(step) {
     if (step?.id !== 'setup_datum') return;
+    if (getSession().documentStatus === 'frozen') return;
     store.setState({
       session: patchSurveyDocument(getSession(), { datum: readDatumFields() }),
     });
@@ -2558,6 +2597,7 @@ export function createGuideHandlers(api) {
 
   /** @param {Event} [ev] */
   function onTradeExtraChangeDom(ev) {
+    if (api.allowSurveyEdit?.() === false) return;
     const session = getSession();
     const extrasHost = $('measure-trade-extras');
     const target =
@@ -2654,7 +2694,10 @@ export function createGuideHandlers(api) {
       patch.planeKind = plane.value || null;
     if (!Object.keys(patch).length) return;
     store.setState({ session: patchMeasureMeta(session, step.id, patch) });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session });
+      renderGuideStep();
+    }
   }
 
   /**
@@ -2764,7 +2807,12 @@ export function createGuideHandlers(api) {
    *   PRÓXIMA etapa antes do usuário conseguir ler).
    */
   function autoSaveCurrentMeasureIfNeeded() {
-    if (getSession().stage !== 'guided_measure' || isFreeListMenuShowing()) {
+    const session = getSession();
+    if (
+      session.stage !== 'guided_measure' ||
+      session.documentStatus === 'frozen' ||
+      isFreeListMenuShowing()
+    ) {
       return { blocked: false };
     }
     if (store.getState().lastStorageError && api.persist()?.ok === false) return { blocked: true };

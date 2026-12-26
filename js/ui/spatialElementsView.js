@@ -1,5 +1,6 @@
 // @ts-check
 import { isLightThemeActive } from '../domain/fieldPrefs.js';
+import { uiText } from '../domain/uiSystemText.js';
 import { drawingColor } from '../domain/drawingPalette.js';
 import { sharedWallContacts } from '../domain/spatialElements.js';
 import { fitTransform, toSvg, escapeXml, fmtMm } from '../domain/floorPlanView.js';
@@ -14,7 +15,8 @@ function editButton(ctx, source) {
   return (
     '<button type="button" class="pro-chip-edit" data-shared-edit="' +
     ctx.escapeHtml(source.editMeasureId) +
-    '">Editar ' +
+    '">' +
+    uiText('Editar ', 'Edit ', ctx.session.settings?.locale) +
     ctx.escapeHtml(source.label) +
     '</button>'
   );
@@ -24,6 +26,7 @@ export function sharedWallHtml(ctx, wall) {
   const model = ctx.spatial;
   if (!model) return '';
   const e = ctx.escapeHtml;
+  const tr = (pt, en) => uiText(pt, en, ctx.session.settings?.locale);
   const incoming = sharedWallContacts(model, wall.id);
   const owners = model.volumes.filter((v) => v.hostWallId === wall.id);
   const outgoing = owners
@@ -80,13 +83,20 @@ export function sharedWallHtml(ctx, wall) {
   if (!rows && !outgoing && !pending) return '';
   const wallSharedTip = infoTipPair(
     'info-shared-wall-' + e(wall.id),
-    'Ajuda: elementos compartilhados',
-    'Ao editar ou remover o original, todas as vistas acompanham. Uma marca compartilhada não acrescenta outro elemento ao levantamento.'
+    tr('Ajuda: elementos compartilhados', 'Help: Shared elements'),
+    tr(
+      'Ao editar ou remover o original, todas as vistas acompanham. Uma marca compartilhada não acrescenta outro elemento ao levantamento.',
+      'Editing or removing the source updates all views. A shared mark represents the same element.'
+    )
   );
   return (
     '<details class="pro-shared-elements context-help" aria-label="Compartilhamento da ' +
     e(wallName(ctx, wall.id)) +
-    '"><summary>Um cadastro · várias superfícies</summary><div class="label-with-info"><span>Vínculos ativos</span>' +
+    '"><summary>' +
+    tr('Um cadastro · várias superfícies', 'One element · several surfaces') +
+    '</summary><div class="label-with-info"><span>' +
+    tr('Vínculos ativos', 'Active links') +
+    '</span>' +
     wallSharedTip.btn +
     '</div>' +
     wallSharedTip.panel +
@@ -171,10 +181,14 @@ export function surfaceContactsSvg(ctx, surface) {
 export function sharedSurfacesHtml(ctx) {
   if (!ctx.spatial?.volumes.length && !ctx.spatial?.pending.length) return '';
   const e = ctx.escapeHtml;
+  const tr = (pt, en) => uiText(pt, en, ctx.session.settings?.locale);
   const surfacesTip = infoTipPair(
     'info-shared-surfaces',
-    'Ajuda: Piso e teto compartilhados',
-    'Contatos calculados pela posição e pelo volume de cada cadastro. O teto usa a altura medida da parede de origem; diferenças de nível devem ser conferidas por setor.'
+    tr('Ajuda: Piso e teto compartilhados', 'Help: Shared floor and ceiling'),
+    tr(
+      'Contatos calculados pela posição e pelo volume de cada cadastro. O teto usa a altura medida da parede de origem; diferenças de nível devem ser conferidas por setor.',
+      'Contacts follow each element’s position and volume. The ceiling uses the measured height at the host wall. Check level differences by area.'
+    )
   );
   const sections = /** @type {('floor'|'ceiling')[]} */ (['floor', 'ceiling'])
     .map((surface) => {
@@ -197,13 +211,21 @@ export function sharedSurfacesHtml(ctx) {
           )
           .join('') +
         '</ul>' +
-        (unique.length ? '' : '<p>Nenhum contato calculado neste plano.</p>') +
+        (unique.length
+          ? ''
+          : '<p>' +
+            tr('Nenhum contato calculado neste plano.', 'No contacts calculated on this plane.') +
+            '</p>') +
         '</section>'
       );
     })
     .join('');
   return (
-    '<details class="pro-shared-surfaces"><summary>Piso e teto · elementos compartilhados</summary><div class="label-with-info" style="margin-top:0.35rem"><span>Contatos em planta</span>' +
+    '<details class="pro-shared-surfaces"><summary>' +
+    tr('Piso e teto · elementos compartilhados', 'Floor and ceiling · shared elements') +
+    '</summary><div class="label-with-info" style="margin-top:0.35rem"><span>' +
+    tr('Contatos em planta', 'Plan contacts') +
+    '</span>' +
     surfacesTip.btn +
     '</div>' +
     surfacesTip.panel +

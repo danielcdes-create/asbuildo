@@ -1,7 +1,7 @@
 // @ts-check
 import { sessionForPhotoSync } from '../../domain/photoManagement.js';
 import { hasMeasurementData } from '../../domain/measurementPhotos.js';
-import { getDefaultMeasurementMediaAdapter } from './measurementMediaAdapter.js';
+import { getDefaultMeasurementMediaAdapter, getMediaWipeEpoch } from './measurementMediaAdapter.js';
 import { reconcileSessionRevision } from '../../domain/sessionReconciliation.js';
 import { buildSessionFile } from '../../domain/sessionFile.js';
 import { createMeasurementPhotoTransfer } from './measurementPhotoTransfer.js';
@@ -13,6 +13,13 @@ import { checkSessionDeletionState, loadDeletedSessionIds } from '../../domain/s
 const DEFAULT_META_TIMEOUT_MS = 15000;
 const DEFAULT_DATA_TIMEOUT_MS = 60000;
 const DEFAULT_AI_TIMEOUT_MS = 180000;
+
+function syncCancelledByWipe() {
+  return Response.json(
+    { ok: false, cancelled: true, error: 'Operação cancelada após limpeza de dados locais.' },
+    { status: 409 }
+  );
+}
 
 /**
  * @param {Response} response
@@ -295,6 +302,19 @@ export function createNetworkAdapter(deps = {}) {
           ),
         token
       ),
+    /** @param {string} sessionId @param {string} requestId @param {string} [token] */
+    ackMeasurementPhotoJob: (sessionId, requestId, token) =>
+      withAiCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            '/api/ai/measurement-photo-jobs/' +
+              encodeURIComponent(requestId) +
+              '/ack?sessionId=' +
+              encodeURIComponent(sessionId),
+            { method: 'POST', credentials: 'same-origin', headers: syncHeaders(token) }
+          ),
+        token
+      ),
 
     /**
      * @param {string} token
@@ -332,6 +352,7 @@ export function createNetworkAdapter(deps = {}) {
      * @returns {Promise<Response>}
      */
     fetchSyncSession: async (id, opts) => {
+      const startEpoch = getMediaWipeEpoch();
       const q = opts.includePhoto ? '?includePhoto=1' : '';
       const response = await withSessionCookieRefresh(
         () =>
@@ -346,12 +367,15 @@ export function createNetworkAdapter(deps = {}) {
           ),
         opts.token
       );
+      if (getMediaWipeEpoch() !== startEpoch) return syncCancelledByWipe();
       if (response.ok) {
         const body = await readJsonSafe(response.clone());
+        if (getMediaWipeEpoch() !== startEpoch) return syncCancelledByWipe();
         const envelope = body.envelope || body;
         // Reading a remote copy does not mean the active local document accepted it.
         if (envelope.session && opts?.includePhoto !== false) {
           const missing = await photoTransfer.pull(envelope.session, opts.token);
+          if (getMediaWipeEpoch() !== startEpoch) return syncCancelledByWipe();
           if (missing.length) {
             envelope.measurementMediaAvailability = { ...envelope.measurementMediaAvailability };
             for (const aid of missing) envelope.measurementMediaAvailability[aid] = 'pending';
@@ -373,6 +397,8 @@ export function createNetworkAdapter(deps = {}) {
      * @returns {Promise<Response>}
      */
     putSyncSession: async (id, body, opts) => {
+      const startEpoch = getMediaWipeEpoch();
+      const isWiped = () => getMediaWipeEpoch() !== startEpoch;
       const deletionState = checkSessionDeletionState();
       if (!deletionState.ok) throw new Error(deletionState.error);
       if (loadDeletedSessionIds().includes(id))
@@ -391,9 +417,11 @@ export function createNetworkAdapter(deps = {}) {
       const includePhoto = opts?.includePhoto === true;
       const modern = hasMeasurementData(body.session);
       const accepted = await bases.getSyncBase(id);
+      if (isWiped()) return syncCancelledByWipe();
       let missingAssets = [];
       if (modern && includePhoto) {
         const uploaded = await photoTransfer.push(sessionForPhotoSync(body.session), opts.token);
+        if (isWiped()) return syncCancelledByWipe();
         if (uploaded.deletedResponse) return uploaded.deletedResponse;
         if (uploaded.missing.length)
           missingAssets = await photoTransfer.pull(body.session, opts.token);
@@ -406,16 +434,21 @@ export function createNetworkAdapter(deps = {}) {
       const send = (payload) =>
         withSessionCookieRefresh(
           () =>
-            fetchWithTimeout(
-              `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
-              {
-                method: 'PUT',
-                credentials: 'same-origin',
-                headers: { ...syncHeaders(opts.token), 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...payload, session: sessionForPhotoSync(payload.session) }),
-              },
-              DEFAULT_DATA_TIMEOUT_MS
-            ),
+            isWiped()
+              ? Promise.resolve(syncCancelledByWipe())
+              : fetchWithTimeout(
+                  `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
+                  {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers: { ...syncHeaders(opts.token), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      ...payload,
+                      session: sessionForPhotoSync(payload.session),
+                    }),
+                  },
+                  DEFAULT_DATA_TIMEOUT_MS
+                ),
           opts.token
         );
       const clientMutationId =
@@ -424,10 +457,12 @@ export function createNetworkAdapter(deps = {}) {
           : 'cmut_' + globalThis.crypto.randomUUID().replaceAll('-', '');
       body = { ...body, clientMutationId };
       let response = await send(body);
+      if (isWiped()) return syncCancelledByWipe();
       /** @type {any} */
       let reconciledSession = null;
       if (response.status === 409) {
         const failure = await readJsonSafe(response.clone());
+        if (isWiped()) return syncCancelledByWipe();
         if (failure.code === 'VERSION_CONFLICT') {
           const remote = await withSessionCookieRefresh(
             () =>
@@ -445,6 +480,7 @@ export function createNetworkAdapter(deps = {}) {
           if (!remote.ok) return remote;
           const envelope = await readJsonSafe(remote),
             received = envelope.envelope || envelope;
+          if (isWiped()) return syncCancelledByWipe();
           if (!received?.session) return remote;
           if (
             !accepted?.session &&
@@ -533,8 +569,10 @@ export function createNetworkAdapter(deps = {}) {
           response = await send(body);
         }
       }
+      if (isWiped()) return syncCancelledByWipe();
       if (response.ok) {
         const result = await readJsonSafe(response.clone());
+        if (isWiped()) return syncCancelledByWipe();
         if (
           result.ok !== true ||
           result.id !== id ||
@@ -554,9 +592,11 @@ export function createNetworkAdapter(deps = {}) {
           revisions.set(id, result.serverRevision);
           await bases.putSyncBase(id, fullLocalSession, result.serverRevision);
         }
+        if (isWiped()) return syncCancelledByWipe();
         if (includePhoto) {
           await photoTransfer.acknowledge(id, result.measurementMediaAvailability || {});
         }
+        if (isWiped()) return syncCancelledByWipe();
         if (reconciledSession || missingAssets.length)
           return new Response(
             JSON.stringify({

@@ -18,7 +18,10 @@ use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{
+    atomic::{AtomicI64, Ordering},
+    Arc, Mutex as StdMutex,
+};
 use std::time::Duration;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -41,6 +44,7 @@ pub struct DiskStore {
     root: PathBuf,
     lock: Arc<Mutex<()>>,
     mutation_cache: MutationCache,
+    last_asset_sweep_at: Arc<AtomicI64>,
 }
 
 impl DiskStore {
@@ -49,6 +53,7 @@ impl DiskStore {
             root: root.into(),
             lock: Arc::new(Mutex::new(())),
             mutation_cache: Arc::new(StdMutex::new(VecDeque::new())),
+            last_asset_sweep_at: Arc::new(AtomicI64::new(0)),
         }
     }
 
@@ -1124,6 +1129,97 @@ impl DiskStore {
         Ok(items)
     }
 
+    async fn sweep_staged_assets(&self) -> Result<(), AppError> {
+        let now = Utc::now().timestamp();
+        if now.saturating_sub(self.last_asset_sweep_at.load(Ordering::Relaxed)) < 3_600 {
+            return Ok(());
+        }
+        let cutoff = now - 86_400;
+        let mut removed = 0;
+        let mut rooms = tokio::fs::read_dir(self.assets_dir()).await?;
+        while let Some(room) = rooms.next_entry().await? {
+            let sid = room.file_name().to_string_lossy().into_owned();
+            if !room.file_type().await?.is_dir() || !is_safe_session_id(&sid) {
+                continue;
+            }
+            let mut references = None;
+            let mut entries = tokio::fs::read_dir(room.path()).await?;
+            while let Some(entry) = entries.next_entry().await? {
+                let sidecar = entry.path();
+                if sidecar.extension().and_then(|ext| ext.to_str()) != Some("meta")
+                    || !entry.file_type().await?.is_file()
+                    || entry
+                        .metadata()
+                        .await?
+                        .modified()?
+                        .elapsed()
+                        .unwrap_or_default()
+                        .as_secs()
+                        < 86_400
+                {
+                    continue;
+                }
+                let Ok(meta) =
+                    serde_json::from_str::<Value>(&tokio::fs::read_to_string(&sidecar).await?)
+                else {
+                    continue;
+                };
+                let Some(aid) = meta
+                    .get("assetId")
+                    .and_then(Value::as_str)
+                    .filter(|id| asbuildo_core::media::is_photo_id(id))
+                else {
+                    continue;
+                };
+                if meta["sessionId"].as_str() != Some(sid.as_str())
+                    || meta["state"].as_str() != Some("staged")
+                    || self.asset_meta_path(&sid, aid)? != sidecar
+                    || meta["addedAt"]
+                        .as_str()
+                        .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+                        .is_some_and(|stamp| stamp.timestamp() >= cutoff)
+                {
+                    continue;
+                }
+                if references.is_none() {
+                    references = Some(
+                        match tokio::fs::read_to_string(self.session_path(&sid)?).await {
+                            Ok(raw) => match parse_session_file_str(&raw) {
+                                Ok(session) if session["id"].as_str() == Some(sid.as_str()) => {
+                                    session
+                                }
+                                _ => break,
+                            },
+                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                                Value::Null
+                            }
+                            Err(error) => return Err(error.into()),
+                        },
+                    );
+                }
+                if references
+                    .as_ref()
+                    .and_then(|session| session["measurementPhotoAssets"].get(aid))
+                    .is_some()
+                {
+                    continue;
+                }
+                match tokio::fs::remove_file(self.asset_path(&sid, aid)?).await {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                }
+                tokio::fs::remove_file(sidecar).await?;
+                removed += 1;
+                if removed >= 16 {
+                    return Ok(());
+                }
+            }
+        }
+        self.last_asset_sweep_at.store(now, Ordering::Relaxed);
+        Ok(())
+    }
+
     pub async fn put_measurement_asset(
         &self,
         session_id: &str,
@@ -1138,6 +1234,9 @@ impl DiskStore {
             return Err(AppError::from_store_value(&deleted_session_result()));
         }
         let validated = validate_measurement_asset_upload(session_id, asset_id, body)?;
+        if let Err(error) = self.sweep_staged_assets().await {
+            tracing::warn!(%error, "Não foi possível podar uploads abandonados.");
+        }
 
         match self.read_stored_asset_row(session_id, asset_id).await {
             Ok(old)
@@ -1163,6 +1262,7 @@ impl DiskStore {
         let dir = self.asset_dir(session_id)?;
         tokio::fs::create_dir_all(&dir).await?;
         let ap = self.asset_path(session_id, asset_id)?;
+        let added_at = asbuildo_core::session::now_rfc3339_millis_z();
         let row = json!({
             "sessionId": session_id,
             "assetId": asset_id,
@@ -1173,6 +1273,7 @@ impl DiskStore {
             "byteLength": validated.byte_length,
             "contentType": validated.content_type,
             "state": "staged",
+            "addedAt": added_at,
         });
         Self::atomic_write_text(&ap, &row.to_string()).await?;
         let mp = self.asset_meta_path(session_id, asset_id)?;
@@ -1181,6 +1282,7 @@ impl DiskStore {
             "assetId": asset_id,
             "sha256": validated.sha256,
             "state": "staged",
+            "addedAt": added_at,
         });
         Self::atomic_write_text(&mp, &meta.to_string()).await?;
 

@@ -34,7 +34,7 @@ Corpo, projeção, rodapé interferente e largura externa (`obstacle_extent`: co
 
 ---
 
-A [matriz de remediação da v2.3.3](docs/audit/REMEDIACAO-v2.3.3.md) descreve as mudanças nos 30 achados da v2.3.2.
+O [dossiê da auditoria v2.3.4](docs/audit/v2.3.4-definitiva/README.md) registra a linha de base e consolida as auditorias anteriores. Consulte a [remediação na v2.3.5](docs/audit/v2.3.4-definitiva/REMEDIACAO.md) para conferir as mudanças e pendências.
 
 ## Início rápido
 
@@ -72,7 +72,7 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.3.4`)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.3.5`)
 
 Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
 
@@ -191,7 +191,7 @@ npm run review
 npm run probe
 npm run coverage         # c8 obrigatório: lines≥85% branches≥65% functions≥80% em js/domain
 npm run lint             # eslint com cache incremental em js/, scripts/ e test/ (max-warnings 0)
-npm run typecheck        # tsc incremental estrito nos 177 arquivos @ts-check (100% de js/ + sw.js)
+npm run typecheck        # tsc incremental estrito no código JavaScript do app e no service worker
 npm run pwa:check
 ```
 
@@ -276,7 +276,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.3.4 (LTO + strip + unused_qualifications)
+├── Cargo.toml            # Workspace Rust v2.3.5 (LTO + strip + unused_qualifications)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -301,7 +301,7 @@ Contratos operacionais vigentes e invariantes consolidados: **[docs/CONTRATOS-OP
 
 | Categoria | Situação |
 | ---------- | -------- |
-| **Entregue e travado em CI** | Essencial, croqui, checklist adaptativo, CSV/DXF/ZIP, PWA offline-first, merge multi-aba, perímetro Pro, lint/TS estrito (`177` módulos `@ts-check`, 100% do grafo ESM), Sync D-S5 Atlas ACID, servidor Rust `musl` e apps nativos Tauri v2 (`.exe` + `.apk`) |
+| **Entregue e travado em CI** | Essencial, croqui, checklist adaptativo, CSV/DXF/ZIP, PWA offline-first, merge multi-aba, perímetro Pro, lint/TS estrito, Sync D-S5 Atlas ACID, servidor Rust `musl` e apps nativos Tauri v2 (`.exe` + `.apk`) |
 | **Fora de escopo** | FF/FL industrial, nuvem multi-usuário com contas, **cotas mm só por visão**, BIM IFC completo, CRDT, Tailscale Funnel |
 
 ---

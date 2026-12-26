@@ -3,7 +3,7 @@
  * node scripts/exhaustive-probe.mjs
  */
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runRecoveryContractChecks } from './recovery-contracts.mjs';
 import { readAppWiringSource } from '../test/helpers/appWiringSource.js';
@@ -19,20 +19,28 @@ function check(name, cond, detail = '') {
 const domain = readdirSync('js/domain').filter((f) => f.endsWith('.js'));
 const ui = readdirSync('js/ui').filter((f) => f.endsWith('.js'));
 
-// Gate de aciclicidade estrita (ADR 0001 / ASB-2026-25): 0 dependências circulares em js/domain/
+function jsFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = posix.join(dir, entry.name);
+    return entry.isDirectory() ? jsFiles(file) : entry.name.endsWith('.js') ? [file] : [];
+  });
+}
+
+// O grafo estático inclui imports e re-exports entre as camadas.
 {
+  const modules = new Set(['js/app.js', ...['js/domain', 'js/ui', 'js/app'].flatMap(jsFiles)]);
   /** @type {Record<string, string[]>} */
   const edges = {};
-  for (const file of domain) {
-    const raw = readFileSync(join('js/domain', file), 'utf8')
+  for (const file of modules) {
+    const raw = readFileSync(file, 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\/\/[^\n]*/g, '');
     const deps = new Set();
-    const importRe = /(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?['"](\.\/[^'"]+\.js)['"]/g;
+    const importRe = /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+\.js)['"]/g;
     let m;
     while ((m = importRe.exec(raw)) !== null) {
-      const target = m[1].slice(2);
-      if (domain.includes(target)) deps.add(target);
+      const target = posix.join(posix.dirname(file), m[1]);
+      if (modules.has(target)) deps.add(target);
     }
     edges[file] = [...deps].sort();
   }
@@ -71,11 +79,11 @@ const ui = readdirSync('js/ui').filter((f) => f.endsWith('.js'));
       }
     }
   };
-  for (const file of domain) {
+  for (const file of modules) {
     if (idx[file] === undefined) dfs(file);
   }
   check(
-    'js/domain acyclic DAG (0 circular SCCs)',
+    'js/app + js/domain + js/ui acyclic DAG (0 circular SCCs)',
     cycles.length === 0,
     cycles.map((c) => c.join(' <-> ')).join(' | ')
   );

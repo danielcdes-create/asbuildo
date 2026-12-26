@@ -5,6 +5,7 @@
  */
 
 import { isSafeImageDataUrl } from '../domain/mediaPolicy.js';
+import { systemText, uiText } from '../domain/uiSystemText.js';
 
 /**
  * Só permite data:image de tipos de foto seguros (sem SVG embutido).
@@ -35,6 +36,7 @@ export function isSafeGalleryDataUrl(dataUrl) {
 export function createPhotoThumbElement(photo, opts = {}) {
   const doc = opts.document || (typeof document !== 'undefined' ? document : null);
   if (!doc || !isSafeGalleryDataUrl(photo?.dataUrl)) return null;
+  const locale = doc.documentElement?.lang;
 
   const wrap = doc.createElement('div');
   wrap.className = photo.className || 'wide-photo-thumb';
@@ -58,7 +60,7 @@ export function createPhotoThumbElement(photo, opts = {}) {
   openBtn.className = 'wide-photo-open';
   openBtn.setAttribute(
     'aria-label',
-    photo.ariaLabel || `Abrir foto ${photo.order != null ? photo.order : ''}`
+    photo.ariaLabel || `${uiText('Abrir foto', 'Open photo', locale)} ${photo.order ?? ''}`.trim()
   );
   const img = doc.createElement('img');
   img.loading = 'lazy';
@@ -77,7 +79,7 @@ export function createPhotoThumbElement(photo, opts = {}) {
       : 'wide-photo-remove';
     btn.setAttribute('data-wide-id', photo.id);
     btn.setAttribute('data-att-id', photo.id);
-    btn.setAttribute('aria-label', 'Remover esta foto');
+    btn.setAttribute('aria-label', uiText('Remover esta foto', 'Remove this photo', locale));
     btn.textContent = '×';
     wrap.appendChild(btn);
   }
@@ -107,6 +109,7 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
   if (!gallery) return { count: 0, mode: 'skip' };
   const doc =
     opts.document || gallery.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  const locale = doc?.documentElement?.lang;
   const items = Array.isArray(list) ? list : [];
   gallery.replaceChildren();
 
@@ -130,7 +133,7 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
         order: i + 1,
         removable: Boolean(opts.removable),
         className: opts.className || 'wide-photo-thumb',
-        ariaLabel: `${opts.ariaPrefix || 'Abrir foto'} ${i + 1}`,
+        ariaLabel: `${systemText(opts.ariaPrefix || 'Abrir foto', locale)} ${i + 1}`,
         lbIndex: i,
       },
       { document: doc }
@@ -161,10 +164,13 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
       el.classList.add('wide-photo-thumb--reorderable');
       controls.className = 'photo-reorder-controls';
       controls.setAttribute('role', 'group');
-      controls.setAttribute('aria-label', `Alterar posição da foto ${i + 1}`);
-      for (const { symbol, direction, target } of [
-        { symbol: '←', direction: 'esquerda', target: items[i - 1] },
-        { symbol: '→', direction: 'direita', target: items[i + 1] },
+      controls.setAttribute(
+        'aria-label',
+        uiText(`Alterar posição da foto ${i + 1}`, `Reorder photo ${i + 1}`, locale)
+      );
+      for (const { symbol, direction, english, target } of [
+        { symbol: '←', direction: 'esquerda', english: 'left', target: items[i - 1] },
+        { symbol: '→', direction: 'direita', english: 'right', target: items[i + 1] },
       ]) {
         const moveButton = doc.createElement('button');
         moveButton.type = 'button';
@@ -174,8 +180,16 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
         moveButton.setAttribute(
           'aria-label',
           target?.id
-            ? `Mover foto ${i + 1} para a ${direction}`
-            : `Foto ${i + 1} já está no limite à ${direction}`
+            ? uiText(
+                `Mover foto ${i + 1} para a ${direction}`,
+                `Move photo ${i + 1} ${english}`,
+                locale
+              )
+            : uiText(
+                `Foto ${i + 1} já está no limite à ${direction}`,
+                `Photo ${i + 1} is already at the ${english} edge`,
+                locale
+              )
         );
         moveButton.addEventListener('click', (event) => {
           event.preventDefault();
@@ -191,9 +205,9 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
         label = doc.createElement('span');
       label.className = 'photo-flags';
       label.textContent = [
-        flags.cover ? 'Capa' : '',
-        flags.favorite ? '★ Favorita' : '',
-        flags.syncExcluded ? 'Só local' : '',
+        flags.cover ? uiText('Capa', 'Cover', locale) : '',
+        flags.favorite ? uiText('★ Favorita', '★ Favorite', locale) : '',
+        flags.syncExcluded ? uiText('Só local', 'Local only', locale) : '',
       ]
         .filter(Boolean)
         .join(' · ');
@@ -205,7 +219,10 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
       b.type = 'button';
       b.className = 'photo-manage-button';
       b.textContent = '⋯';
-      b.setAttribute('aria-label', 'Editar e organizar foto ' + (i + 1));
+      b.setAttribute(
+        'aria-label',
+        uiText(`Editar e organizar foto ${i + 1}`, `Edit and organize photo ${i + 1}`, locale)
+      );
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         opts.onManage?.(id);

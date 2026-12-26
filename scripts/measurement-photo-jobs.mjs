@@ -15,6 +15,7 @@ const safeStem = (rid) =>
     : `${rid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}_${hash(rid).slice(0, 24)}`;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const JOB_TTL_MS = 86_400_000;
+const JOB_DISK_CAPACITY_BYTES = 256 * 1024 * 1024;
 
 function decodeBase64DataUrl(dataUrl) {
   const comma = String(dataUrl || '').indexOf(',');
@@ -489,6 +490,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           await removeRasters(job);
           return;
         }
+        await enforceRasterQuota(bytes.length);
         await fs.mkdir(sessionDir(job.sessionId), { recursive: true });
         const resFile = filename(job.sessionId, job.requestId, 'result');
         const tmpRes = `${resFile}.${randomUUID()}.tmp`;
@@ -551,6 +553,52 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     };
   }
 
+  async function expireReadyRaster(key) {
+    const [sid, rid] = key.split('\0');
+    const job = await read(sid, rid);
+    await removeRasters(jobFromRecord(job || {}, sid, rid));
+    if (job?.state === 'ready') {
+      job.state = 'expired';
+      await write(job);
+    }
+    readyDeadlines.delete(key);
+    return job?.state === 'expired';
+  }
+
+  async function rasterBytesOnDisk(dir, includeSessions = false) {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return [];
+    });
+    let bytes = 0;
+    for (const entry of entries) {
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isDirectory() && includeSessions && entry.name === 'sessions') {
+        for (const room of await fs.readdir(entryPath, { withFileTypes: true })) {
+          if (room.isDirectory()) bytes += await rasterBytesOnDisk(path.join(entryPath, room.name));
+        }
+      } else if (entry.isFile() && /\.(?:source|result)(?:\.[^.]+\.tmp)?$/.test(entry.name)) {
+        bytes += (await fs.stat(entryPath)).size;
+      }
+    }
+    return bytes;
+  }
+
+  async function enforceRasterQuota(incomingBytes) {
+    let used = await rasterBytesOnDisk(root, true);
+    if (used + incomingBytes <= JOB_DISK_CAPACITY_BYTES) return;
+    for (const [key] of [...readyDeadlines].sort((a, b) => a[1] - b[1])) {
+      try {
+        await expireReadyRaster(key);
+      } catch {
+        continue;
+      }
+      used = await rasterBytesOnDisk(root, true);
+      if (used + incomingBytes <= JOB_DISK_CAPACITY_BYTES) return;
+    }
+    throw clientErr('Cota temporária de armazenamento de fotos da fila atingida.', 429);
+  }
+
   async function sweepExpiredBatch(maxBatch = 8) {
     await ensureIndexInitialized();
     const nowMs = Date.now();
@@ -563,18 +611,8 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     }
     let expiredCount = 0;
     for (const rKey of candidates) {
-      readyDeadlines.delete(rKey);
-      const sep = rKey.indexOf('\0');
-      const sid = rKey.slice(0, sep),
-        rid = rKey.slice(sep + 1);
       try {
-        const j = await read(sid, rid);
-        if (j?.state === 'ready') {
-          j.state = 'expired';
-          await write(j);
-          await removeRasters(jobFromRecord(j, sid, rid));
-          expiredCount += 1;
-        }
+        if (await expireReadyRaster(rKey)) expiredCount += 1;
       } catch {
         /* ignore missing/unreadable record */
       }
@@ -714,6 +752,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           if (error.code !== 'ENOENT') throw error;
         }
 
+        if (!reuseExistingSource) await enforceRasterQuota(bytes.length);
         // 1. Persist recoverable intent before promoting `.source` (AUD-15)
         await writeIntent(job);
         const stemPrefix = `${safeStem(job.requestId)}.source.`;

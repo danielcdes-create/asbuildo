@@ -91,6 +91,33 @@ function reconcileTombstoneIds(baseIds, localIds, remoteIds, remoteUndidAfterBas
   return out;
 }
 
+function reconcileObjectFields(base, local, remote, merged, nestedKeys = []) {
+  const result = { ...merged };
+  for (const key of new Set([
+    ...Object.keys(base),
+    ...Object.keys(local),
+    ...Object.keys(remote),
+  ])) {
+    if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
+    if (
+      nestedKeys.includes(key) &&
+      [base[key], local[key], remote[key]].every(
+        (value) => value && typeof value === 'object' && !Array.isArray(value)
+      )
+    ) {
+      result[key] = reconcileObjectFields(base[key], local[key], remote[key], merged?.[key]);
+      continue;
+    }
+    const localChanged = stablePhotoJson(local[key]) !== stablePhotoJson(base[key]);
+    const remoteChanged = stablePhotoJson(remote[key]) !== stablePhotoJson(base[key]);
+    if (localChanged === remoteChanged) continue;
+    const changed = localChanged ? local : remote;
+    if (Object.hasOwn(changed, key)) result[key] = changed[key];
+    else delete result[key];
+  }
+  return result;
+}
+
 export function reconcileSessionRevision(base, local, remote) {
   if (local.id !== remote.id) throw new Error('Não é possível reconciliar cômodos diferentes.');
   const normalizePosition = (session) =>
@@ -204,7 +231,7 @@ export function reconcileSessionRevision(base, local, remote) {
       return out;
     });
   }
-  const GRANULAR_OBJECT_KEYS = new Set(['settings', 'datum', 'workCondition']);
+  const GRANULAR_OBJECT_KEYS = new Set(['settings', 'datum', 'workCondition', 'surveyScope']);
   const candidateKeys = new Set([...Object.keys(base || {}), ...Object.keys(local || {})]);
   for (const key of candidateKeys) {
     if (PROTECTED_RECONCILE_KEYS.has(key)) continue;
@@ -221,26 +248,13 @@ export function reconcileSessionRevision(base, local, remote) {
       typeof remote[key] === 'object' &&
       !Array.isArray(remote[key])
     ) {
-      const bObj = /** @type {Record<string, any>} */ (base[key]);
-      const lObj = /** @type {Record<string, any>} */ (local[key]);
-      const rObj = /** @type {Record<string, any>} */ (remote[key]);
-      const mObj = {
-        ...(merged[key] && typeof merged[key] === 'object' ? merged[key] : {}),
-      };
-      const subKeys = new Set([...Object.keys(bObj), ...Object.keys(lObj), ...Object.keys(rObj)]);
-      for (const sk of subKeys) {
-        if (['__proto__', 'constructor', 'prototype'].includes(sk)) continue;
-        const lChanged = stablePhotoJson(lObj[sk]) !== stablePhotoJson(bObj[sk]);
-        const rChanged = stablePhotoJson(rObj[sk]) !== stablePhotoJson(bObj[sk]);
-        if (lChanged && !rChanged) {
-          if (Object.prototype.hasOwnProperty.call(lObj, sk)) mObj[sk] = lObj[sk];
-          else delete mObj[sk];
-        } else if (!lChanged && rChanged) {
-          if (Object.prototype.hasOwnProperty.call(rObj, sk)) mObj[sk] = rObj[sk];
-          else delete mObj[sk];
-        }
-      }
-      merged[key] = mObj;
+      merged[key] = reconcileObjectFields(
+        base[key],
+        local[key],
+        remote[key],
+        merged[key],
+        key === 'surveyScope' ? ['quantities', 'modules'] : []
+      );
       continue;
     }
     if (

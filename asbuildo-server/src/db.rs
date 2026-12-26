@@ -49,6 +49,18 @@ fn extract_client_mutation_id(body: &Value) -> Option<String> {
         .filter(|s| is_safe_session_id(s))
         .map(str::to_string)
 }
+
+fn contains_embedded_image(value: &Bson) -> bool {
+    match value {
+        Bson::String(value) => value
+            .as_bytes()
+            .windows(11)
+            .any(|part| part.eq_ignore_ascii_case(b"data:image/")),
+        Bson::Array(values) => values.iter().any(contains_embedded_image),
+        Bson::Document(doc) => doc.values().any(contains_embedded_image),
+        _ => false,
+    }
+}
 use std::time::Duration;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -709,6 +721,15 @@ impl MongoStore {
                             .build(),
                     )
                     .build(),
+                IndexModel::builder()
+                    .keys(doc! { "deletedSnapshot.expireAt": 1 })
+                    .options(
+                        IndexOptions::builder()
+                            .name("snapshots_unseen_ttl".to_string())
+                            .expire_after(Duration::ZERO)
+                            .build(),
+                    )
+                    .build(),
             ],
             _ => Vec::new(),
         }
@@ -914,11 +935,9 @@ impl MongoStore {
                         .projection(doc! {
                             "_id": 1,
                             "projectId": 1,
-                            "body.measurementPhotoAssets": 1,
-                            "body.widePhotos": 1,
-                            "body.clarifiedPhotos": 1,
-                            "body.widePhotoDataUrl": 1,
-                            "body.measures": 1,
+                            "title": 1,
+                            "stage": 1,
+                            "measureCount": 1,
                         })
                         .build(),
                 )
@@ -943,6 +962,10 @@ impl MongoStore {
             let sess_ids: HashSet<String> = sess_docs
                 .iter()
                 .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+                .collect();
+            let summaries: BTreeMap<_, _> = sess_docs
+                .iter()
+                .filter_map(|doc| Some((doc.get_str("_id").ok()?, doc)))
                 .collect();
 
             for sid in &sess_ids {
@@ -980,6 +1003,8 @@ impl MongoStore {
                 .await
                 .map_err(|e| e.to_string())?;
             let mut media_session_assets: HashSet<(String, String)> = HashSet::new();
+            let mut committed_media = BTreeMap::new();
+            let mut measurement_media_by_asset = BTreeMap::new();
             let mut valid_media_by_id: std::collections::HashMap<String, (String, String, String)> =
                 std::collections::HashMap::new();
             while let Some(m) = media_cursor.try_next().await.map_err(|e| e.to_string())? {
@@ -992,9 +1017,17 @@ impl MongoStore {
                         "id": m.get_str("_id").unwrap_or(""),
                         "sessionId": msid,
                     }));
+                } else if !is_staged_asset {
+                    if let Ok(mid) = m.get_str("_id") {
+                        committed_media.insert(mid.to_string(), msid.to_string());
+                    }
                 }
                 if let Ok(aid) = m.get_str("assetId") {
                     media_session_assets.insert((msid.to_string(), aid.to_string()));
+                    if let Ok(mid) = m.get_str("_id") {
+                        measurement_media_by_asset
+                            .insert((msid.to_string(), aid.to_string()), mid.to_string());
+                    }
                 }
                 if m.get_str("storage").ok() == Some("chunks-v1") {
                     if let Ok(mid) = m.get_str("_id") {
@@ -1021,6 +1054,7 @@ impl MongoStore {
                             "kind": 1,
                             "stepId": 1,
                             "dataUrl": 1,
+                            "byteLength": 1,
                         })
                         .build(),
                 )
@@ -1031,11 +1065,23 @@ impl MongoStore {
                 .await
                 .map_err(|e| e.to_string())?
             {
-                if m.get_str("dataUrl")
+                if let Some(inspected) = m.get_str("dataUrl").ok().and_then(|url| {
+                    asbuildo_core::media::inspect_image_data_url(
+                        url,
+                        asbuildo_core::media::MAX_MEASUREMENT_IMAGE_BYTES,
+                    )
                     .ok()
-                    .is_some_and(asbuildo_core::media::is_safe_image_data_url)
-                {
+                }) {
                     if let Ok(mid) = m.get_str("_id") {
+                        let actual = m.get("byteLength").and_then(bson_index_scalar_i64);
+                        if actual != Some(inspected.bytes.len() as i64) {
+                            findings.push(json!({
+                                "kind": "media_size_mismatch",
+                                "id": mid,
+                                "expected": inspected.bytes.len(),
+                                "actual": actual,
+                            }));
+                        }
                         valid_media_by_id.insert(
                             mid.to_string(),
                             (
@@ -1048,12 +1094,43 @@ impl MongoStore {
                 }
             }
 
-            for sdoc in &sess_docs {
+            let mut bodies = self.sessions().find(doc! {}).with_options(
+                FindOptions::builder().projection(doc! {
+                    "schemaVersion": 1, "stage": 1, "body.id": 1, "body.stage": 1,
+                    "body.sessionSchemaVersion": 1, "body.measurementPhotoAssets": 1,
+                    "body.widePhotos": 1, "body.clarifiedPhotos": 1, "body.widePhotoDataUrl": 1,
+                    "body.measures": 1, "body.measureConflicts": 1,
+                }).batch_size(8).build()
+            ).await.map_err(|e| e.to_string())?;
+            while let Some(sdoc) = bodies.try_next().await.map_err(|e| e.to_string())? {
                 let sid = sdoc.get_str("_id").unwrap_or("");
                 if let Ok(bdoc) = sdoc.get_document("body") {
+                    if bdoc.get_str("id").ok() != Some(sid) {
+                        findings.push(json!({ "kind": "session_id_mismatch", "id": sid }));
+                    }
+                    if bdoc.get_str("stage").ok() != sdoc.get_str("stage").ok() {
+                        findings.push(json!({ "kind": "session_stage_mismatch", "id": sid }));
+                    }
+                    if bdoc
+                        .get("sessionSchemaVersion")
+                        .and_then(bson_index_scalar_i64)
+                        != sdoc.get("schemaVersion").and_then(bson_index_scalar_i64)
+                    {
+                        findings.push(json!({ "kind": "session_version_mismatch", "id": sid }));
+                    }
+                    if bdoc
+                        .get("measureConflicts")
+                        .is_some_and(contains_embedded_image)
+                    {
+                        findings.push(json!({ "kind": "embedded_conflict_media", "id": sid }));
+                    }
                     if let Ok(amap) = bdoc.get_document("measurementPhotoAssets") {
                         for (aid, _) in amap {
-                            if !media_session_assets.contains(&(sid.to_string(), aid.clone())) {
+                            if let Some(mid) =
+                                measurement_media_by_asset.get(&(sid.to_string(), aid.clone()))
+                            {
+                                committed_media.remove(mid);
+                            } else {
                                 warnings.push(json!({
                                     "kind": "measurement_asset_pending",
                                     "id": aid,
@@ -1061,6 +1138,9 @@ impl MongoStore {
                                 }));
                             }
                         }
+                    }
+                    if bdoc.get_str("widePhotoDataUrl").ok() == Some("") {
+                        committed_media.remove(&media_doc_id(sid, "legacyWide", "legacy"));
                     }
                     // ASB-2026-13: inspect raw session_doc.body stubs BEFORE hydrate_session
                     for (arr_field, mkind) in
@@ -1081,7 +1161,9 @@ impl MongoStore {
                                 let found = valid_media_by_id.get(&mid).is_some_and(
                                     |(r_sid, r_kind, _)| r_sid == sid && r_kind == mkind,
                                 );
-                                if !found {
+                                if found {
+                                    committed_media.remove(&mid);
+                                } else {
                                     findings.push(json!({
                                         "kind": "missing_media",
                                         "sessionId": sid,
@@ -1123,7 +1205,7 @@ impl MongoStore {
                                     sid, canon_step, aid,
                                 );
                                 let cand_b = media_doc_id(sid, "att", aid);
-                                let found = [&cand_a, &cand_b].iter().any(|cid| {
+                                let found = [&cand_a, &cand_b].into_iter().find(|cid| {
                                     valid_media_by_id.get(*cid).is_some_and(
                                         |(r_sid, r_kind, r_step)| {
                                             r_sid == sid
@@ -1134,7 +1216,9 @@ impl MongoStore {
                                         },
                                     )
                                 });
-                                if !found {
+                                if let Some(mid) = found {
+                                    committed_media.remove(mid);
+                                } else {
                                     findings.push(json!({
                                         "kind": "missing_media",
                                         "sessionId": sid,
@@ -1147,6 +1231,9 @@ impl MongoStore {
                         }
                     }
                 }
+            }
+            for (mid, sid) in committed_media {
+                findings.push(json!({ "kind": "unreferenced_media", "id": mid, "sessionId": sid }));
             }
 
             if collections_map.contains_key("projects") {
@@ -1209,6 +1296,23 @@ impl MongoStore {
                                         "projectId": pid,
                                         "sessionId": rsid,
                                     }));
+                                }
+                                if let Some(source) = summaries.get(rsid) {
+                                    let number = |doc: &Document| {
+                                        doc.get("measureCount").and_then(bson_index_scalar_i64)
+                                    };
+                                    if number(rdoc) != number(source)
+                                        || rdoc.get_str("stage").ok()
+                                            != source.get_str("stage").ok()
+                                        || rdoc.get_str("title").ok()
+                                            != source.get_str("title").ok()
+                                    {
+                                        findings.push(json!({
+                                            "kind": "project_room_summary_mismatch",
+                                            "projectId": pid,
+                                            "sessionId": rsid,
+                                        }));
+                                    }
                                 }
                             }
                         }
@@ -2287,6 +2391,12 @@ impl MongoStore {
                         "operationId": Uuid::new_v4().to_string(),
                     },
                 );
+                if prev.is_none() {
+                    retired.get_document_mut("deletedSnapshot").expect("marker just created").insert(
+                        "expireAt",
+                        BsonDateTime::from_millis(BsonDateTime::now().timestamp_millis() + 30 * 86_400_000),
+                    );
+                }
                 tx_replace_one(
                     &self.snapshots(),
                     doc! { "_id": snap_id },
@@ -2780,7 +2890,7 @@ mod tests {
         assert_eq!(MongoStore::expected_indexes("projects").len(), 2);
         assert_eq!(MongoStore::expected_indexes("sessions").len(), 2);
         assert_eq!(MongoStore::expected_indexes("media").len(), 2);
-        assert_eq!(MongoStore::expected_indexes("snapshots").len(), 3);
+        assert_eq!(MongoStore::expected_indexes("snapshots").len(), 4);
         assert!(MongoStore::expected_indexes("catalog").is_empty());
 
         let standalone_err = mongodb::error::Error::custom(

@@ -162,7 +162,11 @@ describe('Lacunas críticas de domínio, Mongo e sincronização resiliente (Fas
 
   it('clarifyMeasurementPhotoToLineDrawing aceita foto de ponto >6 MiB até 16 MiB e rejeita >16 MiB (BUG-03)', async () => {
     const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const sevenMiB = Buffer.concat([pngHeader, Buffer.alloc(7 * 1024 * 1024)]);
+    const image = Buffer.from(TINY_PNG.split(',')[1], 'base64');
+    const ancillary = Buffer.alloc(7 * 1024 * 1024 + 12);
+    ancillary.writeUInt32BE(ancillary.length - 12, 0);
+    ancillary.write('vpAg', 4);
+    const sevenMiB = Buffer.concat([image.subarray(0, -12), ancillary, image.subarray(-12)]);
     const dataUrl7MiB = `data:image/png;base64,${sevenMiB.toString('base64')}`;
     const config = {
       apiKey: 'fake',

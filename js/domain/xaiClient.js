@@ -26,7 +26,7 @@ import {
   isSafeImageDataUrl,
   MAX_MEASUREMENT_IMAGE_BYTES,
 } from './mediaPolicy.js';
-import { stripImageMetadataFromDataUrl } from './photo.js';
+import { stripImageMetadataChecked } from './photo.js';
 
 export { SCOPE_ANALYSIS_SCHEMA_VERSION, PINNED_XAI_CHAT_MODEL, PINNED_XAI_IMAGE_MODEL };
 
@@ -485,7 +485,8 @@ export async function clarifyMeasurementPhotoToLineDrawing(dataUrl, opts = {}) {
     throw Object.assign(new Error(missingKeyMessage()), { code: 'XAI_NOT_CONFIGURED' });
   const { MEASUREMENT_LINE_DRAWING_PROMPT_V1 } = await import('./aiPrompts.js');
   const validatedUrl = requireSafeImage(dataUrl, { maxBytes: MAX_MEASUREMENT_IMAGE_BYTES });
-  const safeStrippedUrl = stripImageMetadataFromDataUrl(validatedUrl).dataUrl;
+  const safeStrippedUrl = stripImageMetadataChecked(validatedUrl).dataUrl;
+  if (!safeStrippedUrl) throw new Error('Estrutura da imagem truncada ou corrompida.');
   const timeoutMs = Math.max(1000, Number(opts.timeoutMs) || 120_000);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

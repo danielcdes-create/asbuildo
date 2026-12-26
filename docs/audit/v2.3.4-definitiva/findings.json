@@ -1,0 +1,641 @@
+{
+  "schemaVersion": "1.0.0",
+  "auditId": "asbuildo-v2.3.4-definitiva",
+  "auditDate": "2026-12-26",
+  "target": {
+    "name": "Asbuildo",
+    "version": "2.3.4",
+    "versionCode": 20304,
+    "commit": "409c7cb3fb653fcf8a37b000ca4b1f4b1272dd80",
+    "branch": "master",
+    "sessionSchemaVersion": 10,
+    "mongoDdlVersion": 7
+  },
+  "summary": {
+    "totalFindings": 31,
+    "bySeverity": {
+      "P0": 0,
+      "P1": 5,
+      "P2": 14,
+      "P3": 11,
+      "P4": 1
+    },
+    "byConfidence": {
+      "Reproduzido": 12,
+      "Estático Conclusivo": 19
+    },
+    "totalRefutedOrRecalibrated": 4,
+    "totalExternalHardwarePendings": 4,
+    "legacyConsolidation": {
+      "totalTracked": 109,
+      "closed": 80,
+      "migrated": 21,
+      "regressed": 4,
+      "externalHardware": 4
+    }
+  },
+  "baselineGates": [
+    { "command": "npm run check:fast", "exitCode": 0, "result": "5/5 GATES OK em 28.04s" },
+    { "command": "npm run test:unit", "exitCode": 0, "result": "190 arquivos em 4 workers, 0 falhas (1m21s)" },
+    { "command": "npm run audit", "exitCode": 0, "result": "FAIL=0 WARN=0 INFO=2 (steps=587, measures=528)" },
+    { "command": "npm run review", "exitCode": 0, "result": "SUMMARY FAIL=0 WARN=0 OK=71 (104 módulos js/domain)" },
+    { "command": "npm run probe", "exitCode": 0, "result": "total=66, pass=66, fail=0 (domainCount=104, uiCount=37, guideSteps=587)" },
+    { "command": "npm audit --omit=dev", "exitCode": 0, "result": "0 vulnerabilities" },
+    { "command": "npm audit --json", "exitCode": 1, "result": "2 vulnerabilities em devDependencies (mongodb Critical/High/Moderate, semver Moderate)" },
+    { "command": "cargo clippy --workspace --all-targets -- -D warnings", "exitCode": 0, "result": "0 warnings (3m29s)" },
+    { "command": "cargo test --workspace", "exitCode": 0, "result": "54/54 passed (3m57s)" },
+    { "command": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings", "exitCode": 0, "result": "0 warnings (4m07s)" },
+    { "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib", "exitCode": 0, "result": "5/5 passed (2m58s)" }
+  ],
+  "findings": [
+    {
+      "id": "ASB-24-01",
+      "title": "Vazamento cross-project em reportedQuantities e existingSemanticSections contamina exportCadBimJson e exportHumanReport",
+      "severity": "P1",
+      "confidence": "Reproduzido",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [1],
+      "wave": 0,
+      "locations": [
+        "js/domain/validationEngine.js:1265-1370",
+        "js/domain/validationEngine.js:1986-2004",
+        "js/domain/export.js:481-482,782,815-835,1915"
+      ],
+      "invariant": "Isolamento multi-projeto em exports (CONTRATOS-OPERACIONAIS.md)",
+      "evidence": "PoC E1-01 em Node confirmou quantities_confirmed e target_<nicheId>::plumb vazando de Nicho A para Cortina B.",
+      "minimalFix": "Filtrar session.measures pelo escopo ativo em reportedQuantities e existingSemanticSections."
+    },
+    {
+      "id": "ASB-24-02",
+      "title": "computeFabricationContentSignature omite circulationParams, preservando frozen após merge que reprova circulação frontal",
+      "severity": "P1",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-01", "ASB-2026-R2-01", "ASB-01"],
+      "axes": [1],
+      "wave": 0,
+      "locations": ["js/domain/documentState.js:750-766"],
+      "invariant": "Invalidação de congelamento frozen em mutações estruturais e merges 3-vias",
+      "evidence": "PoC E1-03 em Node confirmou hash idêntico (sigEqual: true) e documentStatus: 'frozen' preservado após alterar circulationParams.",
+      "minimalFix": "Incluir circulationParams: projRec.circulationParams ?? null em projectSummary dentro de computeFabricationContentSignature."
+    },
+    {
+      "id": "ASB-24-03",
+      "title": "Espelhos Node (mongo-store.mjs e sync-store.mjs) ressuscitam fotos cotadas excluídas após mergeMeasurementPhotoState e putMeasurementAsset consulta apenas {_id}",
+      "severity": "P1",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-14"],
+      "axes": [2],
+      "wave": 0,
+      "locations": [
+        "scripts/mongo-store.mjs:348,406-412,679-684",
+        "scripts/sync-store.mjs:490,539-549"
+      ],
+      "invariant": "Tombstones irreversíveis de exclusão de mídia e paridade ACID Rust<->Node",
+      "evidence": "PoC E2-01 em Node confirmou asset_1 resurrected: true e avail: {\"asset_1\":\"pending\"} em sync-store.mjs e mongo-store.mjs.",
+      "minimalFix": "Aplicar applyDeletedMedia antes e depois de mergeMeasurementPhotoState e consultar { sessionId, assetId } em putMeasurementAsset."
+    },
+    {
+      "id": "ASB-24-04",
+      "title": "Corrida pós-wipe em JavaScript ressuscita sessão/mídia em syncBases e NativeLocalStore (putSyncSession, prepareLegacyMedia e syncSnapshots)",
+      "severity": "P1",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-07"],
+      "axes": [2, 4],
+      "wave": 0,
+      "locations": [
+        "js/app/adapters/networkAdapter.js:428,526,552-558",
+        "js/app/controllers/libraryController.js:788-790,1311-1313,1743-1745,1835-1896",
+        "js/app/shell/domShell.js:1708"
+      ],
+      "invariant": "Limpeza total de privacidade soberana sem ressurreição por tarefas em voo",
+      "evidence": "PoCs E2-02 e E4-03 em Node confirmaram syncBases size after wipe: 1 e putLegacyAsset calls post-wipe: 1.",
+      "minimalFix": "Capturar getMediaWipeEpoch() na entrada de putSyncSession e verificar isWiped() antes de prepareLegacyMedia e entre awaits de syncSnapshots."
+    },
+    {
+      "id": "ASB-24-05",
+      "title": "Gate npm audit --audit-level=moderate no CI falha devido a mongodb@6.21.0 (Critical) e semver (Moderate) em devDependencies",
+      "severity": "P1",
+      "confidence": "Reproduzido",
+      "origin": "Regressão",
+      "legacyRefs": ["ASB-2026-24"],
+      "axes": [6],
+      "wave": 0,
+      "locations": [
+        ".github/workflows/ci.yml:178,555-583",
+        "package.json:51",
+        "package-lock.json"
+      ],
+      "invariant": "Integridade do pipeline CI/CD (static-smoke -> release-gate); sem risco de runtime em produção",
+      "evidence": "npm audit --json retorna exit 1 (mongodb GHSA-qmhq-mh7j-xr7c Critical; semver GHSA-rfgr-cjwv-66j6 Moderate); npm audit --omit=dev retorna 0.",
+      "minimalFix": "Atualizar mongodb em devDependencies para ^7.9.0/^8.x compatível e atualizar semver no lockfile."
+    },
+    {
+      "id": "ASB-24-06",
+      "title": "Drift metrológico em crates/asbuildo-core/src/session.rs (hydrate_session, effective_safe_mm e is_obstacle_extent_measure_id)",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-16", "ASB-2026-R2-03", "ASB-07"],
+      "axes": [1, 2, 4],
+      "wave": 1,
+      "locations": [
+        "crates/asbuildo-core/src/session.rs:1214-1265",
+        "crates/asbuildo-core/src/session.rs:1876-1957",
+        "crates/asbuildo-core/src/session.rs:2007-2165"
+      ],
+      "invariant": "Paridade metrológica 1:1 asbuildo-core <-> js/domain e omissão de safeMm em recoleta sem spreadAccepted",
+      "evidence": "Inspeção estática linha-a-linha (recalibrado de P1 para P2 em REF-24-04 porque effective_safe_mm não tem chamadores em runtime, apenas hydrate_session).",
+      "minimalFix": "Exigir spreadAccepted == true em hydrate_session/effective_safe_mm e alinhar is_obstacle_extent_measure_id sobre field."
+    },
+    {
+      "id": "ASB-24-07",
+      "title": "Drift de ciclo de vida e evidência em normalize_survey_projects (crates/asbuildo-core/src/session.rs)",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-19"],
+      "axes": [2, 4],
+      "wave": 1,
+      "locations": ["crates/asbuildo-core/src/session.rs:744-964,1844-1848"],
+      "invariant": "Paridade asbuildo-core <-> js/domain/surveyProjects.js na hidratação",
+      "evidence": "Omite completionSignature, promove curtain/blind por openingCount > 0, omite notes/evidenceRef/attachments/measureConflicts e não poda measureConflicts removidos.",
+      "minimalFix": "Portar checagem de completionSignature, restringir openingCount > 0 a is_whole, incluir campos omitidos e podar conflitos excluídos."
+    },
+    {
+      "id": "ASB-24-08",
+      "title": "Janela de graça de SessionTokenRing matematicamente inalcançável na rotação de asbuildo_ai_session",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Regressão",
+      "legacyRefs": ["ASB-2026-R2-19", "ASB-2026-28"],
+      "axes": [3],
+      "wave": 1,
+      "locations": ["asbuildo-server/src/security.rs:437-477"],
+      "invariant": "Janela de graça na rotação de 8h para abas ativas",
+      "evidence": "current() testa now.duration_since(st.rotated_at) < 28_800 após entrar no ramo >= 28_800, atribuindo previous = None em 100% das rotações.",
+      "minimalFix": "Gravar st.previous = Some((old, now)) no instante da rotação e unificar lógica em rotate_if_needed_locked."
+    },
+    {
+      "id": "ASB-24-09",
+      "title": "sync_unauth_discriminator e checkSyncUnauthRateLimit aceitam X-Forwarded-For/Tailscale-User-Login sem validar proxy Tailscale em loopback",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["AUDIT-11"],
+      "axes": [3],
+      "wave": 1,
+      "locations": [
+        "asbuildo-server/src/routes/sync.rs:38-58",
+        "scripts/dev-server.mjs:1955-1967"
+      ],
+      "invariant": "Proteção contra força bruta de ASBUILDO_SYNC_TOKEN e paridade com rate_limit_subject_key_verified_with_ring",
+      "evidence": "Deriva bucket de X-Forwarded-For/Tailscale-User-Login em loopback sem exigir is_tailscale_host / proxy confiável.",
+      "minimalFix": "Aplicar critério de rate_limit_subject_key_verified_with_ring e limitar syncUnauthBuckets no Node."
+    },
+    {
+      "id": "ASB-24-10",
+      "title": "Cliente nunca chama /ack de jobs; sweep_expired_batch remove ready_deadlines antes da exclusão; disco sem GC staged 24h",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-12", "ASB-19"],
+      "axes": [2, 3],
+      "wave": 1,
+      "locations": [
+        "js/app/adapters/networkAdapter.js:247-299",
+        "js/app/controllers/measurementPhotoController.js:318-360",
+        "asbuildo-server/src/services/photo_jobs.rs:888-906,936-949",
+        "scripts/measurement-photo-jobs.mjs:572-588",
+        "asbuildo-server/src/disk_store.rs:1127-1185",
+        "scripts/sync-store.mjs:813-835"
+      ],
+      "invariant": "Retenção de disco em PhotoJobManager e expiração 24h de uploads staged",
+      "evidence": "Ausência de ackMeasurementPhotoJob no cliente, perda de chave em erro de I/O no sweep, falta de cota 256 MiB no Node e falta de GC staged em DiskStore/sync-store.mjs.",
+      "minimalFix": "Chamar /ack após save, remover ready_deadlines só após sweep confirmado, portar cota 256 MiB ao Node e GC staged > 24h ao disco."
+    },
+    {
+      "id": "ASB-24-11",
+      "title": "audit-mongo.mjs carrega coleções em RAM, db.rs::audit_mongo omite 7 checagens, deleteSnapshot cria tombstones sem teto e snapshots_savedAt é redundante",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-R2-16", "ASB-2026-28"],
+      "axes": [2],
+      "wave": 1,
+      "locations": [
+        "scripts/audit-mongo.mjs:174-200,223,265,352,370,424",
+        "asbuildo-server/src/db.rs:696-703,885-1100,2253-2315",
+        "scripts/mongo-store.mjs:629-656",
+        "scripts/ensure-mongo.mjs:375"
+      ],
+      "invariant": "Memória limitada a 384m e paridade de auditoria MongoDB",
+      "evidence": "audit-mongo.mjs usa .toArray() sem projeção restrita; Rust omite 7 checagens; deleteSnapshot grava sem teto para IDs inexistentes.",
+      "minimalFix": "Migrar audit-mongo.mjs para cursores enxutos, portar 7 checagens para db.rs, limitar tombstones e podar índice redundante."
+    },
+    {
+      "id": "ASB-24-12",
+      "title": "Relatório do Conjunto da Pia diverge em unidade na UI Revisão (' mm') e aplica arredondamento destrutivo (precisionMm) no TXT/PDF",
+      "severity": "P2",
+      "confidence": "Reproduzido",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [1, 5],
+      "wave": 1,
+      "locations": [
+        "js/ui/reviewView.js:217",
+        "js/domain/export.js:908,3473"
+      ],
+      "invariant": "Paridade de unidade (mm/cm/m) e observados exatos sem arredondamento de grade",
+      "evidence": "PoC E1-04 confirmou 24 mm na UI vs 2 cm em TXT/PDF sob unit='cm' e precisionMm=10.",
+      "minimalFix": "Usar formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true }) em reviewView.js:217 e export.js:908,3473."
+    },
+    {
+      "id": "ASB-24-13",
+      "title": "Corrida entre varredura BLE (asbuildo_ble_connect) e limpeza total (asbuildo_privacy_wipe_all) no Tauri",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [4],
+      "wave": 1,
+      "locations": [
+        "src-tauri/src/lib.rs:132,324",
+        "src-tauri/src/ble_engine.rs:269-360,971"
+      ],
+      "invariant": "asbuildo_privacy_wipe_all deve cancelar/encerrar conexão BLE em estabelecimento",
+      "evidence": "disconnect_with_sink encontra inner == None durante scan de ~12s e permite que connect_d9 complete conexão pós-wipe.",
+      "minimalFix": "Adicionar ble_wipe_epoch: AtomicU64 checado após connect_d9."
+    },
+    {
+      "id": "ASB-24-14",
+      "title": "14 mutadores em proSequenceController, guideHandlers, scopeControls e reviewUi não fazem rollback do store quando persist() falha",
+      "severity": "P2",
+      "confidence": "Reproduzido",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [5],
+      "wave": 1,
+      "locations": [
+        "js/app/controllers/proSequenceController.js:44-402",
+        "js/app/shell/guideHandlers.js:2324-2335,2656-2658",
+        "js/app/shell/scopeControls.js:187-196,206-219,294-298",
+        "js/app/shell/reviewUi.js:1779-1848,1946-1953"
+      ],
+      "invariant": "Falha de persistência reverte o store antes de atualizar UI/navegação",
+      "evidence": "PoC E5-01 confirmou proSequence.length == 1 e navegação para pro_wall_1_length mesmo com persist() retornando {ok: false}.",
+      "minimalFix": "Capturar previous = getSession() e restaurar store.setState({ session: previous }) quando persist()?.ok === false."
+    },
+    {
+      "id": "ASB-24-15",
+      "title": "applyChromeI18n() sobrescreve rótulos dinâmicos nativos/OTA (#native-runtime-badge, #btn-ota-install, #btn-native-fullscreen)",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Regressão",
+      "legacyRefs": ["AUDIT-17"],
+      "axes": [5],
+      "wave": 1,
+      "locations": [
+        "index.html:3398-3448",
+        "js/domain/i18n.js:2003-2023",
+        "js/app/shell/domShell.js:1363,1412-1467,1761,1828",
+        "js/app/shell/reviewUi.js:1881"
+      ],
+      "invariant": "Rótulos dinâmicos de plataforma/OTA preservados após render e troca de idioma",
+      "evidence": "renderIntake, renderReview e troca em #cfg-locale chamam applyChromeI18n(), substituindo o texto gravado por wireNativeOtaSettings().",
+      "minimalFix": "Remover data-i18n dos 3 elementos dinâmicos ou chamar syncNativeOtaLabels(locale) após applyChromeI18n()."
+    },
+    {
+      "id": "ASB-24-16",
+      "title": "Cobertura en-US incompleta em 4 data-system-text de index.html, 24 tópicos de helpView.js e views de campo/Pro",
+      "severity": "P2",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-R2-20"],
+      "axes": [5],
+      "wave": 1,
+      "locations": [
+        "index.html:1626,1634,1642,1989",
+        "js/domain/uiSystemText.js",
+        "js/ui/helpView.js:8-347",
+        "js/ui/{wallPositionView,sinkAssemblyView,spatialElementsView,photoThumbs}.js",
+        "js/ui/surveyProjectView.js:146-148",
+        "js/app/shell/{guideHandlers,scopeControls,surveyProjectUi}.js"
+      ],
+      "invariant": "Suporte consistente PT-BR e EN-US em controles de campo e sistema",
+      "evidence": "PoC E5-03 confirmou Traseira/Dianteira/Tripé/Foto geral do ambiente retornando em PT-BR sob locale 'en-US'.",
+      "minimalFix": "Completar uiSystemText.js e aplicar uiText/systemText/tr nas views e handlers listados."
+    },
+    {
+      "id": "ASB-24-17",
+      "title": "UI permite edição direta e invalidação silenciosa de documento frozen sem bloqueio nem confirmação de reabertura",
+      "severity": "P2",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-01"],
+      "axes": [5],
+      "wave": 1,
+      "locations": [
+        "js/app/shell/guideHandlers.js:1395-1450,2111-2156,2656-2658",
+        "js/app/shell/reviewUi.js:300-310,385-408,686-699,735-790,1775-1848",
+        "js/ui/reviewView.js:730-755",
+        "js/ui/reviewPanels.js:109-125"
+      ],
+      "invariant": "Recomendação ASB-2026-01 de exigir reabertura explícita na UI quando frozen",
+      "evidence": "PoC E5-04 confirmou transição imediata frozen -> draft no primeiro input sem bloqueio ou confirmDialog.",
+      "minimalFix": "Bloquear campos ou exigir confirmDialog antes de mutar quando documentStatus === 'frozen'."
+    },
+    {
+      "id": "ASB-24-18",
+      "title": "docker-compose.yml sobrescreve PORT, ASBUILDO_TAILSCALE_SERVE e RUST_LOG do .env com defaults via bloco environment:",
+      "severity": "P2",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-R2-22"],
+      "axes": [6],
+      "wave": 1,
+      "locations": ["docker-compose.yml:10-16"],
+      "invariant": "Precedência esperada do arquivo .env em deploys Docker Compose",
+      "evidence": "environment: usa ${VAR:-default} sobreposto a env_file: - .env.",
+      "minimalFix": "Remover PORT, ASBUILDO_TAILSCALE_SERVE e RUST_LOG de environment: deixando-os no Dockerfile/.env."
+    },
+    {
+      "id": "ASB-24-19",
+      "title": "scripts/pack-audit-bundle.mjs referencia 5 caminhos de segurança inexistentes e omite erro",
+      "severity": "P2",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-25"],
+      "axes": [6],
+      "wave": 1,
+      "locations": ["scripts/pack-audit-bundle.mjs:52,60-63,316-320"],
+      "invariant": "Fidelidade do artefato npm run audit:pack",
+      "evidence": "PoC E6-03 confirmou exists=false para photo_jobs.rs, local_store.rs, tuya_crypto.rs e com/asbuildo/field/*.kt.",
+      "minimalFix": "Atualizar caminhos para localização atual, incluir ota.rs/mongo_docs.rs/winrt_ble.rs e falhar se missing.length > 0."
+    },
+    {
+      "id": "ASB-24-20",
+      "title": "stripImageMetadataFromDataUrl em js/domain/photo.js opera fail-open em imagens truncadas",
+      "severity": "P3",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-22"],
+      "axes": [3],
+      "wave": 2,
+      "locations": [
+        "js/domain/photo.js:103-170,338-384,455-466",
+        "scripts/dev-server.mjs:839"
+      ],
+      "invariant": "Paridade fail-closed de stripping EXIF/tEXt com crates/asbuildo-core/src/media.rs",
+      "evidence": "PoC E3-04 confirmou chunk tEXt truncado retornando stripped: false e mantendo metadado GPS.",
+      "minimalFix": "Criar stripImageMetadataChecked estrito em photo.js para compressPhotoDataUrl, xaiClient.js e dev-server.mjs."
+    },
+    {
+      "id": "ASB-24-21",
+      "title": "Handler synthesize-ai-diagnostics em reviewUi.js omite guarda wipeEpoch/sessionEpoch após await",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-R2-09"],
+      "axes": [3],
+      "wave": 2,
+      "locations": ["js/app/shell/reviewUi.js:1619-1680"],
+      "invariant": "Cancelamento pós-wipe/troca de sessão em callbacks assíncronos",
+      "evidence": "Verifica apenas latest.id === current.id e inputHash após ensureAiPhotoConsent/fetchAiDiagnostics.",
+      "minimalFix": "Capturar e validar originSessionEpoch, originWipeEpoch e !wipeInProgress."
+    },
+    {
+      "id": "ASB-24-22",
+      "title": "GET / emite cookie asbuildo_ai_session fora da política estrita de enforce_ai_or_session_network_gate",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [3],
+      "wave": 2,
+      "locations": [
+        "asbuildo-server/src/routes/static_pwa.rs:106-123",
+        "scripts/dev-server.mjs:2017-2029"
+      ],
+      "invariant": "Defesa em profundidade na emissão de cookie local (sem bypass de API)",
+      "evidence": "issue_cookie checa sync_lan_mode em static_pwa.rs:119 e dev-server.mjs omite lanMode.",
+      "minimalFix": "Alinhar emissão do cookie em GET / ao predicado de enforce_ai_or_session_network_gate."
+    },
+    {
+      "id": "ASB-24-23",
+      "title": "Offsets sticky -12px em .measurement-photo-header e .measurement-photo-quick desalinhados de --safe-top/--safe-bottom",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [4, 5],
+      "wave": 2,
+      "locations": ["css/styles.css:6036-6058,9132-9140"],
+      "invariant": "Proteção visual sob safe-area no editor de foto em tela cheia Android",
+      "evidence": ".measurement-photo-editor[open] sobrescreveu padding com var(--safe-top)/var(--safe-bottom) mantendo top/bottom: -12px.",
+      "minimalFix": "Ajustar para calc(-0.75rem - var(--safe-top)) e calc(-0.75rem - var(--safe-bottom))."
+    },
+    {
+      "id": "ASB-24-24",
+      "title": "sweepAndroidCameraTmp() omitido em FileReader.onerror e rejeição pré-leitura em photo.js",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [4],
+      "wave": 2,
+      "locations": ["js/domain/photo.js:709-726,778"],
+      "invariant": "Limpeza imediata de arquivos JPEG temporários da câmera",
+      "evidence": "sweepAndroidCameraTmp() ocorre apenas dentro de reader.onload.",
+      "minimalFix": "Invocar sweepAndroidCameraTmp() também em reader.onerror e rejeições iniciais."
+    },
+    {
+      "id": "ASB-24-25",
+      "title": "Botão .photo-lightbox-close com 40px (< 44px) e #free-notes sem maxlength",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["AUDIT-17"],
+      "axes": [5],
+      "wave": 2,
+      "locations": [
+        "css/styles.css:1577-1580",
+        "index.html:1893",
+        "js/domain/sessionMeasures.js:454"
+      ],
+      "invariant": "Alvos táteis >= 44px e alinhamento HTML maxlength com textLimits.js",
+      "evidence": ".photo-lightbox-close mede 2.5rem (40px); #free-notes omite maxlength='500' e recordStepNote omite clampSurveyText.",
+      "minimalFix": "Elevar .photo-lightbox-close para 44px (2.75rem) e adicionar maxlength='500' + clampSurveyText."
+    },
+    {
+      "id": "ASB-24-26",
+      "title": "Deriva documental pós-v2.3.1/v2.3.2 e contradição sobre retenção de snapshots em MODELO-DADOS-MONGODB.md:88",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-27", "ASB-2026-R2-23"],
+      "axes": [6],
+      "wave": 2,
+      "locations": [
+        "docs/MODELO-DADOS-MONGODB.md:3,18,88",
+        "docs/adr/0002-rust-axum-musl-and-acid-mongo-sync.md:11",
+        "CHANGELOG.md:1-8",
+        "docs/runbook.md:1,60,62",
+        "nota_tecnica_deploy_vps.md",
+        "README.md:176,213",
+        "docs/DOCUMENTACAO.md:1244-1246"
+      ],
+      "invariant": "Sincronização documental por release (AGENTS.md §5.1)",
+      "evidence": "MODELO-DADOS-MONGODB.md:88 contradiz linha 18; adr/0002 cita 192m; versões e contagem @ts-check (177 vs 183) defasadas.",
+      "minimalFix": "Atualizar documentos vivos para v2.3.4, 384m, 183 módulos e corrigir MODELO-DADOS-MONGODB.md:88."
+    },
+    {
+      "id": "ASB-24-27",
+      "title": "Referências históricas em CHANGELOG.md e docs/DOCUMENTACAO.md apontam para relatórios arquivados de docs/audit/",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Novo",
+      "legacyRefs": [],
+      "axes": [6],
+      "wave": 2,
+      "locations": [
+        "CHANGELOG.md:156",
+        "docs/DOCUMENTACAO.md:1151,1228,1246"
+      ],
+      "invariant": "Higiene de referências após consolidação em docs/audit/v2.3.4-definitiva/",
+      "evidence": "4 apontamentos em CHANGELOG.md e docs/DOCUMENTACAO.md citam relatórios removidos (README.md, docs/README.md e pack-audit-bundle.mjs já atualizados na Fase 3).",
+      "minimalFix": "Em ciclo editorial futuro, apontar os links de docs/DOCUMENTACAO.md para audit/v2.3.4-definitiva/CONSOLIDACAO-LEGADO.md."
+    },
+    {
+      "id": "ASB-24-28",
+      "title": "jsconfig.check.json com checkJs: false, testGlobals em 4 módulos de domínio e fallbacks globais em fieldPrefs.js",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["PEND-03", "ASB-2026-25"],
+      "axes": [6],
+      "wave": 2,
+      "locations": [
+        "jsconfig.check.json:4,9,11",
+        "eslint.config.js:133-146",
+        "js/domain/fieldPrefs.js:234,274,294,419,463,492"
+      ],
+      "invariant": "Isolamento estrito domain sem globais DOM/Node e checkJs sem opt-out",
+      "evidence": "jsconfig.check.json tem checkJs: false; eslint aplica testGlobals a 4 arquivos domain; fieldPrefs retém fallbacks diretos.",
+      "minimalFix": "Ativar checkJs: true, restringir testGlobals em eslint.config.js e limpar fallbacks em fieldPrefs.js."
+    },
+    {
+      "id": "ASB-24-29",
+      "title": "Código morto residual (photoAnnotator.js, _git_clean_commit, 111 exports órfãos) e god-files > 2.300 linhas",
+      "severity": "P3",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-25"],
+      "axes": [6],
+      "wave": 2,
+      "locations": [
+        "js/ui/photoAnnotator.js:1-23",
+        "test/photo-annotator.test.js",
+        "scripts/build-vps-package.py:42-47"
+      ],
+      "invariant": "Higiene estrutural e manutenibilidade",
+      "evidence": "Stub aposentado no schema 8 e função _git_clean_commit sem chamadores; 9 arquivos JS > 2.300 LOC.",
+      "minimalFix": "Remover photoAnnotator.js/teste e _git_clean_commit; planejar modularização gradual dos god-files."
+    },
+    {
+      "id": "ASB-24-30",
+      "title": "surveyScope sem merge granular por subchave e órfãos de mídia no rollback de moveProjectBetweenRooms",
+      "severity": "P3",
+      "confidence": "Reproduzido",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-R2-24"],
+      "axes": [2],
+      "wave": 2,
+      "locations": [
+        "js/domain/sessionReconciliation.js:186-226",
+        "js/app/controllers/libraryController.js:2045-2078"
+      ],
+      "invariant": "Merge granular de configuração e limpeza de blobs em rollback",
+      "evidence": "PoC E2-06 confirmou sobrescrita de profileId em surveyScope; rollback de moveProjectBetweenRooms mantém assets copiados no destino.",
+      "minimalFix": "Avaliar merge granular para subchaves de surveyScope e apagar transferredAssetIds no catch de moveProjectBetweenRooms."
+    },
+    {
+      "id": "ASB-24-31",
+      "title": "Cobertura c8 padrão restrita a js/domain/**, checagem acíclica parcial no probe e drift entre Cargo.lock",
+      "severity": "P4",
+      "confidence": "Estático Conclusivo",
+      "origin": "Legado Aberto",
+      "legacyRefs": ["ASB-2026-R2-24", "ASB-2026-28"],
+      "axes": [6],
+      "wave": 3,
+      "locations": [
+        "scripts/coverage-gate.mjs:225-232,391-409",
+        "scripts/exhaustive-probe.mjs:21-38",
+        "Cargo.lock",
+        "src-tauri/Cargo.lock"
+      ],
+      "invariant": "Observabilidade de testes, guarda DAG integral e higiene de lockfiles",
+      "evidence": "coverage-gate --scope=all exige pisos de domain para app/ui; probe checa só js/domain; 24 crates diferem entre os dois Cargo.lock.",
+      "minimalFix": "Separar relatório informativo em --scope=all, checar ciclos em js/ui e js/app no probe e convergir Cargo.lock."
+    }
+  ],
+  "refutedHypotheses": [
+    {
+      "id": "REF-24-01",
+      "sourceCandidate": "CAND-E5-05 (subitem WCAG tema Claro)",
+      "verdict": "Refutado",
+      "evidence": "Em css/styles.css:2018, 2035, 8145, 8221, #8a5200 sobre color-mix(#8a5200 16%/14%, #eef2f6) resulta em 4.51:1 e 4.67:1 (ambos >= 4.5:1 WCAG 2.1 AA)."
+    },
+    {
+      "id": "REF-24-02",
+      "sourceCandidate": "CAND-E5-01 (subitem silêncio de banner)",
+      "verdict": "Refutado no shell DOM",
+      "evidence": "api.persist() em domShell.js:534-540 exibe banners.showStorageError(...) e setSaveStatus('error'); permanece válido o não-rollback do store em ASB-24-14."
+    },
+    {
+      "id": "REF-24-03",
+      "sourceCandidate": "CAND-E4-01 (subitem list_survey_projects)",
+      "verdict": "Mitigado pós-hidratação",
+      "evidence": "normalize_survey_projects (crates/asbuildo-core/src/session.rs:899-908) garante status != 'not_started' para todo id != 'whole'."
+    },
+    {
+      "id": "REF-24-04",
+      "sourceCandidate": "CAND-E1-02 (severidade P1 -> P2)",
+      "verdict": "Recalibrado P1 -> P2 (ASB-24-06)",
+      "evidence": "effective_safe_mm em session.rs possui chamadores apenas em testes; somente hydrate_session executa em produção."
+    }
+  ],
+  "externalAndHardwarePendings": [
+    {
+      "id": "PEND-01",
+      "title": "Assinatura Authenticode EV/OV para asbuildo-windows-x64.exe",
+      "category": "Externo / Certificado",
+      "status": "Mantido em Pendências Externas/Hardware",
+      "note": "Canal OTA Windows já protegido por assinatura RSA-4096 em exe-info.json; SmartScreen depende de certificado comercial EV/OV."
+    },
+    {
+      "id": "PEND-02",
+      "title": "Smoke físico em dispositivo Android via ADB + trena Mileseey D9 Pro",
+      "category": "Hardware Físico",
+      "status": "Mantido em Pendências Externas/Hardware",
+      "note": "Exige aparelho físico Android e laser BLE D9 Pro conectados."
+    },
+    {
+      "id": "PEND-03-R8",
+      "title": "Ativação de R8 (isMinifyEnabled = true) em build.gradle.kts:64",
+      "category": "Hardware Físico / Android Build",
+      "status": "Mantido em Pendências Externas/Hardware",
+      "note": "Regras ProGuard presentes; ativação aguarda validação funcional em dispositivo físico BLE. Subitem @ts-check (183/183) encerrado; jsconfig.check.json em ASB-24-28."
+    },
+    {
+      "id": "PEND-HARDWARE-A11Y",
+      "title": "Validação física com TalkBack e impressão nativa Android/Windows",
+      "category": "Hardware Físico",
+      "status": "Mantido em Pendências Externas/Hardware",
+      "note": "Registrado em REMEDIACAO-v2.3.3.md:45 e VALIDACAO-CAMPO-A11Y.md."
+    }
+  ]
+}

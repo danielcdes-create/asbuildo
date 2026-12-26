@@ -3,7 +3,7 @@
  * View do estágio revisão / export (D-P6).
  */
 
-import { fromMm } from '../domain/units.js';
+import { formatLinear, fromMm } from '../domain/units.js';
 import { sinkAssemblyReports, sinkAssembliesReportHtml } from '../domain/sinkAssemblyReport.js';
 import { isCustomMeasureId } from '../domain/measureIds.js';
 import { getMeasureRole, listFilledElementGroups } from '../domain/dimensions.js';
@@ -214,7 +214,9 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
         : new Set();
     sinkReport.innerHTML = isFocusedProject(session)
       ? ''
-      : sinkAssembliesReportHtml(session, opts.escapeHtml, (mm) => String(mm) + ' mm');
+      : sinkAssembliesReportHtml(session, opts.escapeHtml, (mm) =>
+          formatLinear(mm, { ...session.settings, applyPrecision: false, preserveSubMm: true })
+        );
     if (openSinkKeys.size > 0 && typeof sinkReport.querySelectorAll === 'function') {
       sinkReport.querySelectorAll('details[data-review-section]').forEach((el) => {
         if (openSinkKeys.has(el.getAttribute('data-review-section'))) {
@@ -727,7 +729,12 @@ export function renderReviewStage(ctx) {
       }
       const tdDesign = document.createElement('td');
       setCellMeta(tdDesign, 'design', 'table.review.design');
-      if (ctx.saveDesignMeasure && !notApplicable && rm.geometricRole !== 'qualitative') {
+      if (
+        ctx.saveDesignMeasure &&
+        session.documentStatus !== 'frozen' &&
+        !notApplicable &&
+        rm.geometricRole !== 'qualitative'
+      ) {
         const input = document.createElement('input');
         input.type = 'text';
         input.inputMode = 'decimal';

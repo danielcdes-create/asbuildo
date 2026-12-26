@@ -401,6 +401,7 @@ pub fn sync_token_matches(got: &str, expected: &str) -> bool {
 }
 
 const SESSION_TOKEN_ROTATION_SECS: u64 = 28_800;
+const SESSION_TOKEN_GRACE_SECS: u64 = 300;
 
 #[derive(Debug)]
 struct RotatingSessionState {
@@ -438,23 +439,31 @@ impl SessionTokenRing {
         }
     }
 
-    pub fn current(&self) -> String {
-        let mut st = self.inner.lock().unwrap();
-        let now = Instant::now();
-        if !st.pinned
-            && now.duration_since(st.rotated_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS)
-        {
-            let prev_issued_at = st.rotated_at;
+    fn rotate_if_needed(st: &mut RotatingSessionState, now: Instant) {
+        if st.pinned {
+            return;
+        }
+        let elapsed = now.duration_since(st.rotated_at);
+        let rotation = Duration::from_secs(SESSION_TOKEN_ROTATION_SECS);
+        let grace = Duration::from_secs(SESSION_TOKEN_GRACE_SECS);
+        if elapsed >= rotation {
             let old = std::mem::replace(&mut st.current, generate_session_token());
-            st.previous = if now.duration_since(prev_issued_at)
-                < Duration::from_secs(SESSION_TOKEN_ROTATION_SECS)
-            {
-                Some((old, prev_issued_at))
-            } else {
-                None
-            };
+            let expires_at = st.rotated_at + rotation + grace;
+            st.previous = (now < expires_at).then_some((old, expires_at));
             st.rotated_at = now;
         }
+        if st
+            .previous
+            .as_ref()
+            .is_some_and(|(_, expires)| now >= *expires)
+        {
+            st.previous = None;
+        }
+    }
+
+    pub fn current(&self) -> String {
+        let mut st = self.inner.lock().unwrap();
+        Self::rotate_if_needed(&mut st, Instant::now());
         st.current.clone()
     }
 
@@ -463,19 +472,7 @@ impl SessionTokenRing {
             return false;
         }
         let mut st = self.inner.lock().unwrap();
-        let now = Instant::now();
-        if !st.pinned
-            && now.duration_since(st.rotated_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS)
-        {
-            st.current = generate_session_token();
-            st.previous = None;
-            st.rotated_at = now;
-        }
-        if let Some((_, prev_at)) = &st.previous {
-            if now.duration_since(*prev_at) >= Duration::from_secs(SESSION_TOKEN_ROTATION_SECS) {
-                st.previous = None;
-            }
-        }
+        Self::rotate_if_needed(&mut st, Instant::now());
         if constant_time_str_eq(got, &st.current) {
             return true;
         }
@@ -836,6 +833,25 @@ pub fn rate_limit_subject_key(peer_ip: IpAddr, headers: &HeaderMap) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotation_retains_the_previous_session_until_the_grace_deadline() {
+        let ring = SessionTokenRing::new(None);
+        let mut state = ring.inner.lock().unwrap();
+        let previous = state.current.clone();
+        let rotation = state.rotated_at + Duration::from_secs(SESSION_TOKEN_ROTATION_SECS);
+        SessionTokenRing::rotate_if_needed(&mut state, rotation);
+        assert_ne!(state.current, previous);
+        assert_eq!(
+            state.previous.as_ref().map(|(token, _)| token),
+            Some(&previous)
+        );
+        SessionTokenRing::rotate_if_needed(
+            &mut state,
+            rotation + Duration::from_secs(SESSION_TOKEN_GRACE_SECS),
+        );
+        assert!(state.previous.is_none());
+    }
 
     #[test]
     fn webapk_cross_site_navigate_is_allowed_while_fetch_is_blocked() {

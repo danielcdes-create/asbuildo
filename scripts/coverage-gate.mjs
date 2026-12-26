@@ -263,6 +263,29 @@ export function runCoverageGate(opts = {}) {
       report,
       thresholds,
     };
+  if (fullScope && r.status === 0) {
+    const layers = summarizeLayerCoverage(report);
+    const domain = layers['js/domain'];
+    if (!domain) return { ok: false, reason: 'missing-domain-summary', report, thresholds };
+    const domainRows = [];
+    let inDomain = false;
+    for (const line of report.split('\n')) {
+      const label = line.split('|')[0].trim().replace(/\\/g, '/');
+      if (/^(?:js\/)?(?:app|domain|ui)(?:\/|$)/.test(label) && !label.endsWith('.js'))
+        inDomain = /^(?:js\/)?domain(?:\/|$)/.test(label);
+      if (inDomain && /\b\.js\s*\|/.test(line)) domainRows.push(line);
+    }
+    const domainReport = [
+      `Lines : ${domain.lines}%`,
+      `Branches : ${domain.branches}%`,
+      `Functions : ${domain.functions}%`,
+      ...domainRows,
+    ].join('\n');
+    return {
+      ...evaluateCoverageReport(domainReport, r.status, thresholds, perFileThresholds),
+      report,
+    };
+  }
   return evaluateCoverageReport(report, r.status, thresholds, perFileThresholds);
 }
 
@@ -369,10 +392,11 @@ export function summarizeLayerCoverage(report) {
   /** @type {Record<string, { statements: number, branches: number, functions: number, lines: number }>} */
   const out = {};
   const dirRe =
-    /^\s*(js\/(?:domain|ui|app)(?:\/[\w.-]+)?)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|/gm;
+    /^\s*((?:js[\\/])?(?:domain|ui|app)(?:[\\/][\w.-]+)?)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|/gm;
   let m;
   while ((m = dirRe.exec(report))) {
-    out[m[1]] = {
+    const name = m[1].replace(/\\/g, '/');
+    out[name.startsWith('js/') ? name : `js/${name}`] = {
       statements: Number(m[2]),
       branches: Number(m[3]),
       functions: Number(m[4]),

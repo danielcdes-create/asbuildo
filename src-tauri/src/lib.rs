@@ -327,6 +327,7 @@ async fn asbuildo_ble_connect(
     mut credentials: TuyaCredentials,
     android_bridge_ready: Option<bool>,
 ) -> Result<BleDeviceStatePayload, String> {
+    let generation = state.ble.connect_generation();
     if credentials.local_key.trim().is_empty() {
         let cfg = state.store.load_config();
         if let Some(existing) = cfg.tuya_credentials {
@@ -337,7 +338,12 @@ async fn asbuildo_ble_connect(
     }
     state
         .ble
-        .connect_windows_or_prepare_android(app, credentials, android_bridge_ready.unwrap_or(false))
+        .connect_windows_or_prepare_android(
+            app,
+            credentials,
+            android_bridge_ready.unwrap_or(false),
+            generation,
+        )
         .await
 }
 

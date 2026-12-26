@@ -454,7 +454,7 @@ export function recordStepNote(session, stepId, notes) {
           [stepId]: {
             ...prev,
             id: stepId,
-            notes: notes || '',
+            notes: clampSurveyText(notes || '', MEASURE_NOTES_MAX),
             status: 'ok',
             needsRecollect: false,
             notApplicable: false,

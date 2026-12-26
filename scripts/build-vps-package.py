@@ -40,14 +40,6 @@ def _git_provenance(root: Path) -> tuple[str, bool] | None:
     return head.stdout.strip(), bool(status.stdout.strip())
 
 
-def _git_clean_commit(root: Path) -> str | None:
-    prov = _git_provenance(root)
-    if prov is None:
-        return None
-    head_sha, is_dirty = prov
-    return '' if is_dirty else head_sha
-
-
 def _verify_musl_binary_provenance(
     root: Path,
     pkg_version: str,
@@ -289,7 +281,7 @@ def build_package(
     if (root / MUSL_MANIFEST_REL).is_file():
         entries.append(root / MUSL_MANIFEST_REL)
 
-    excluded_rel = {'js/domain/xaiClient.js', 'js/ui/photoAnnotator.js'}
+    excluded_rel = {'js/domain/xaiClient.js'}
     for d in ('css', 'js', 'assets'):
         for path in (root / d).rglob('*'):
             if path.is_file():

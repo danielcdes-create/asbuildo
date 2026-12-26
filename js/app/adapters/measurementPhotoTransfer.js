@@ -1,6 +1,7 @@
 // @ts-check
 import {
   getDefaultMeasurementMediaAdapter,
+  getMediaWipeEpoch,
   blobToDataUrl,
   dataUrlToBlob,
   sha256Bytes,
@@ -292,26 +293,41 @@ export function createMeasurementPhotoTransfer({
   };
 }
 
-/** Clone namespaces without removing or changing the source's immutable bytes. */
+/**
+ * Clone namespaces without removing or changing the source's immutable bytes.
+ * @param {any} source
+ * @param {string} targetId
+ * @param {ReturnType<typeof getDefaultMeasurementMediaAdapter>} [media]
+ * @param {{onCreated?: (id: string) => void}} [options]
+ */
 export async function copyMeasurementSessionAssets(
   source,
   targetId,
-  media = getDefaultMeasurementMediaAdapter()
+  media = getDefaultMeasurementMediaAdapter(),
+  options = {}
 ) {
   const missing = [];
+  const epoch = getMediaWipeEpoch();
+  const ensureNotWiped = () => {
+    if (getMediaWipeEpoch() !== epoch) throw new Error('Operação cancelada após limpeza.');
+  };
   for (const asset of Object.values(source.measurementPhotoAssets || {})) {
+    ensureNotWiped();
     const target = await media.getAsset(targetId, asset.id);
     const original = target || (await media.getAsset(source.id, asset.id));
     if (!original?.blob) {
       missing.push(asset.id);
       continue;
     }
+    ensureNotWiped();
     await media.putAsset(targetId, asset, original.blob);
+    if (!target) options.onCreated?.(asset.id);
+    ensureNotWiped();
     const verified = await media.getAsset(targetId, asset.id);
     if (!verified?.blob || verified.sha256 !== asset.sha256)
       throw new Error('Não foi possível verificar os bytes copiados.');
   }
-  if (Object.keys(source.measurementPhotoAssets || {}).length)
+  if (!options.onCreated && Object.keys(source.measurementPhotoAssets || {}).length)
     await media.putJournal({
       sessionId: targetId,
       id: 'session_clone',

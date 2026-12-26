@@ -191,7 +191,7 @@ export function createScopeControls(api) {
         customProfiles: listCustomProfiles(),
       }),
     });
-    api.persist();
+    if (api.persist()?.ok === false) store.setState({ session });
     renderScopeControls();
   }
 
@@ -205,11 +205,14 @@ export function createScopeControls(api) {
     // "excluir ambiente"/"limpar tudo" continuam com confirmação forte,
     // isto não é destrutivo real (a sessão atual não é apagada).
     const originSessionId = getSession().id;
-    api.ctx.customProfiles.remove(pid);
     store.setState({
       session: setSurveyProfile(getSession(), 'generic'),
     });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session });
+      return;
+    }
+    api.ctx.customProfiles.remove(pid);
     renderScopeControls();
     api.toast?.showUndoToast({
       message: `Perfil “${label}” excluído.`,
@@ -230,8 +233,8 @@ export function createScopeControls(api) {
     const fixed = fallbackDeletedCustomProfile(session);
     if (fixed !== session) {
       store.setState({ session: fixed });
-      api.persist();
-      session = fixed;
+      if (api.persist()?.ok === false) store.setState({ session });
+      else session = fixed;
     }
     const scope = session.surveyScope;
     const loc = locale();
@@ -301,8 +304,9 @@ export function createScopeControls(api) {
         btn.className = 'secondary';
         btn.textContent = suggestion.actionLabel;
         btn.addEventListener('click', () => {
-          store.setState({ session: setSurveyProfile(getSession(), suggestion.targetId) });
-          api.persist();
+          const previous = getSession();
+          store.setState({ session: setSurveyProfile(previous, suggestion.targetId) });
+          if (api.persist()?.ok === false) store.setState({ session: previous });
           renderScopeControls();
         });
         relatedBox.appendChild(p);

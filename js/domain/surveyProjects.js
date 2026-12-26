@@ -114,13 +114,13 @@ function hasProjectEvidence(source, project, ids) {
   );
 }
 
-function hashSignature(value) {
+function hashSignature(value, version = 'v2') {
   const data = stablePhotoJson(value);
   const hashes = [2166136261, 2246822507, 3266489909, 668265263];
   for (let i = 0; i < data.length; i++)
     for (let j = 0; j < hashes.length; j++)
       hashes[j] = Math.imul(hashes[j] ^ data.charCodeAt(i), 16777619 + 2 * j);
-  return 'v2:' + hashes.map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');
+  return version + ':' + hashes.map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');
 }
 
 /** Capture semantics; storage normalization and exporting without raster do not reopen work. */
@@ -134,15 +134,39 @@ function completionEvidence(value) {
   );
 }
 
-function completionSignature(source, project, ids) {
+// Use the same bytes for finite numbers on JS, BSON and Rust JSON.
+function portableCompletionValue(value, float = new DataView(new ArrayBuffer(8))) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    float.setFloat64(0, value === 0 ? 0 : value);
+    return { $number: float.getBigUint64(0).toString(16).padStart(16, '0') };
+  }
+  if (Array.isArray(value)) return value.map((item) => portableCompletionValue(item, float));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(
+          ([key, item]) =>
+            item != null &&
+            !(key === 'notes' && item === '') &&
+            !(key === 'finalMm' && item === value.asBuiltMm)
+        )
+        .map(([key, item]) => [key, portableCompletionValue(item, float)])
+    );
+  return value;
+}
+
+function completionSignature(source, project, ids, version = 'v3') {
+  const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const conflicts = Object.entries(source.measureConflicts || {});
+  if (version === 'v3') conflicts.sort(([a], [b]) => compare(a, b));
   const measures = Object.entries(source.measures || {})
     .filter(([id]) => ownsMeasure(project, id, ids))
     .map(([id, measure]) => [
       unambiguousLegacyProjectMeasureId(id, ids) || id,
       completionEvidence(measure),
     ])
-    .sort(([a], [b]) => a.localeCompare(b));
-  return hashSignature({
+    .sort(([a], [b]) => (version === 'v2' ? a.localeCompare(b) : compare(a, b)));
+  const payload = {
     kind: project.kind,
     ceiling: project.ceiling,
     mounting: project.mounting,
@@ -155,14 +179,15 @@ function completionSignature(source, project, ids) {
     intervention: project.intervention || null,
     measures,
     conflicts: completionEvidence(
-      Object.values(source.measureConflicts || {}).filter(
-        (conflict) => conflict?.measureId && ownsMeasure(project, conflict.measureId, ids)
-      )
+      conflicts
+        .map(([, conflict]) => conflict)
+        .filter((conflict) => conflict?.measureId && ownsMeasure(project, conflict.measureId, ids))
     ),
     ...(project.kind === 'room'
       ? { proSequence: completionEvidence(source.proSequence || []) }
       : {}),
-  });
+  };
+  return hashSignature(version === 'v3' ? portableCompletionValue(payload) : payload, version);
 }
 
 function normalizeProjectLifecycle(source, project, raw, ids) {
@@ -183,16 +208,25 @@ function normalizeProjectLifecycle(source, project, raw, ids) {
       : evidence || raw.status === 'in_progress'
         ? 'in_progress'
         : 'started';
-  const signature = status === 'completed' ? completionSignature(source, project, ids) : '';
   const previousSignature = clean(raw.completionSignature, 80);
-  if (status === 'completed' && previousSignature && signature !== previousSignature)
+  const signature = status === 'completed' ? completionSignature(source, project, ids) : '';
+  const matchesLegacy =
+    status === 'completed' &&
+    previousSignature.startsWith('v2:') &&
+    completionSignature(source, project, ids, 'v2') === previousSignature;
+  if (
+    status === 'completed' &&
+    previousSignature &&
+    signature !== previousSignature &&
+    !matchesLegacy
+  )
     status = 'in_progress';
   return {
     status,
     startedAt: real ? stamp(raw.startedAt) || stamp(raw.updatedAt) || stamp(source.createdAt) : '',
     completedAt: stamp(raw.completedAt),
     statusUpdatedAt: stamp(raw.statusUpdatedAt),
-    completionSignature: previousSignature || signature,
+    completionSignature: matchesLegacy ? signature : previousSignature || signature,
   };
 }
 

@@ -1,4 +1,4 @@
-# Runbook Operacional (SRE & Produção) — Asbuildo (`v2.3.2`)
+# Runbook Operacional (SRE & Produção) — Asbuildo
 
 Procedimentos operacionais padronizados para implantação, validação pós-deploy, rollback de emergência e resposta a incidentes na VPS Linux e no canal OTA.
 
@@ -44,8 +44,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
    docker compose up -d
    ```
 4. **Smoke pós-deploy obrigatório:**
-   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.3.4"`, header `x-asbuildo-store-healthy: true`.
-   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20304`, `manifest_signature` RSA-4096 presente e `sha256` idêntico aos manifestos em `artifacts/`.
+   - `GET http://127.0.0.1:5173/api/health` → `ok: true`, `version: "2.3.5"`, header `x-asbuildo-store-healthy: true`.
+   - `GET http://127.0.0.1:5173/api/apk/info` e `/api/exe/info` → `version_code: 20305`, `manifest_signature` RSA-4096 presente e `sha256` idêntico aos manifestos em `artifacts/`.
    - `HEAD http://127.0.0.1:5173/apk` e `HEAD http://127.0.0.1:5173/exe` → `200 OK` com `Content-Length` exato.
 
 ---
@@ -58,7 +58,7 @@ Caso o healthcheck pós-deploy falhe ou seja detectada regressão em produção:
    ```bash
    cp -f /opt/asbuildo/apk/backup-<timestamp>/* /opt/asbuildo/apk/
    ```
-   > Nota: dispositivos Android que já instalaram `versionCode` superior não aceitam downgrade automático pelo Android Package Installer; para reverter um APK já instalado em campo, publique um hotfix com `versionCode` incrementado (`20203`+) a partir da tag estável anterior.
+   > Para reverter um APK já instalado em campo, publique um hotfix a partir da tag estável com um `versionCode` superior ao instalado. O instalador Android rejeita downgrade automático.
 2. **Rollback do container `asbuildo-server`:**
    - Baixar o ativo `asbuildo-vps-v<versao-anterior>.tar.gz` da GitHub Release anterior (`gh release download v2.1.19`), validar seu `.sha256`, extrair sobre `/opt/asbuildo` e executar `docker compose build && docker compose up -d`.
 

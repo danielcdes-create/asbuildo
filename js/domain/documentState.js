@@ -10,6 +10,7 @@ import { stablePhotoJson } from './photoDimensionMerge.js';
 import {
   activeSurveyProject,
   extractSessionProjectDocState,
+  unambiguousLegacyProjectMeasureId,
   updateSurveyProject,
 } from './surveyProjects.js';
 
@@ -392,14 +393,25 @@ export function ownerProjectIdForMeasureId(measureId, session = null) {
   if (typeof measureId !== 'string' || !measureId.startsWith('target_')) return 'whole';
   const m = measureId.match(/^target_([^:]+)::/);
   if (m && m[1]) return m[1];
-  if (Array.isArray(session?.surveyProjects)) {
-    for (const p of session.surveyProjects) {
-      if (p?.id && p.id !== 'whole' && measureId.startsWith(`target_${p.id}_`)) {
-        return p.id;
-      }
-    }
-  }
-  return 'whole';
+  const projectIds = (session?.surveyProjects || []).flatMap((p) =>
+    p?.id && p.id !== 'whole' ? [p.id] : []
+  );
+  const canonical = unambiguousLegacyProjectMeasureId(measureId, projectIds);
+  return canonical?.slice('target_'.length, canonical.indexOf('::')) || 'whole';
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {ReturnType<typeof activeSurveyProject>} [project]
+ */
+export function measureBelongsToActiveExportScope(
+  session,
+  measureId,
+  project = activeSurveyProject(session)
+) {
+  if (project.kind === 'room') return !String(measureId || '').startsWith('target_');
+  return ownerProjectIdForMeasureId(measureId, session) === project.id;
 }
 
 /**
@@ -746,6 +758,7 @@ export function computeFabricationContentSignature(session, projectOverride = nu
         plannedDepthMm: projRec.plannedDepthMm ?? null,
         panelStandoffMm: projRec.panelStandoffMm ?? null,
         coatingThicknessMm: projRec.coatingThicknessMm ?? null,
+        ...(projRec.circulationParams ? { circulationParams: projRec.circulationParams } : {}),
         installationVerified: Boolean(projRec.installationVerified),
         notes: typeof projRec.notes === 'string' ? projRec.notes.trim() : '',
         intervention: projRec.intervention ?? null,
