@@ -140,13 +140,20 @@ export function recoveryReadonlyDb(data) {
           toArray: async () => [{ maxBsonBytes: rows[name].length ? 1024 : 0 }],
         }),
         find(filter = {}) {
-          let selected = filter.$nor ? invalidForCollection() : rows[name];
+          let selected = filter.$nor
+            ? invalidForCollection()
+            : rows[name].filter((doc) =>
+                Object.entries(filter).every(([key, value]) => doc[key] === value)
+              );
           return {
             limit(count) {
               selected = selected.slice(0, count);
               return this;
             },
             toArray: async () => selected,
+            async *[Symbol.asyncIterator]() {
+              yield* selected;
+            },
           };
         },
         replaceOne: rejectMutation,

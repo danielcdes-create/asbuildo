@@ -25,6 +25,9 @@ test('cores por categoria coincidem na planta, elevação e contatos de piso/tet
         const { surfaceContactsSvg } = await import('/js/ui/spatialElementsView.js');
         const { drawingColor } = await import('/js/domain/drawingPalette.js');
         const { drawingLegendHtml } = await import('/js/ui/drawingLegend.js');
+        const { installBrowserFieldEffectsAdapter } =
+          await import('/js/app/adapters/fieldEffectsAdapter.js');
+        installBrowserFieldEffectsAdapter();
         let s = createSession({ profileId: 'generic' });
         const measure = (id, v) => {
           s = recordTripleMeasure(s, id, v, v, v).session;

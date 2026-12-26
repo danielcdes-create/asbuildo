@@ -41,6 +41,7 @@ A linha de base continua em [Achados](ACHADOS.md). A coluna de implementação d
 - `npm run coverage -- --scope=all` passou com os pisos do domínio ativos e exibiu as métricas informativas de app e UI.
 - `npm audit --audit-level=moderate` encontrou zero vulnerabilidades. O pacote de auditoria reuniu 114 arquivos. O Compose foi validado na VPS com a configuração da candidata.
 - A integração em um banco temporário do Atlas passou em 22 cenários. A leitura de produção antes do deploy encontrou nove coleções e zero documentos inválidos. Havia um índice novo por aplicar, uma referência histórica sem mídia e quatro imagens pendentes.
+- O teste de paleta agora instala o adaptador de tema, os testes de recuperação simulam cursores MongoDB e o teste de Revisão confirma o bloqueio e reabre o documento antes de editar. O job Kotlin gera as classes de atividade a partir dos templates Tauri e Wry fixados pelo lockfile. As três suítes passaram na repetição local após os ajustes apontados pela primeira execução do CI.
 
 ## Validação externa pendente
 

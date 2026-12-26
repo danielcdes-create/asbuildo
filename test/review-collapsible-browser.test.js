@@ -265,6 +265,11 @@ test('3 · Revisar: todas as seções iniciam recolhidas, expandem/recolhem, iso
       'Gerar síntese IA não deve recolher Achados e recomendações técnicas'
     );
 
+    await page.click('#review-tab-measures');
+    assert.equal(await page.locator('#review-body .review-design-input').count(), 0);
+    await page.click('#review-tab-check');
+    await page.click('#technical-diagnostics-review [data-action="reopen-survey-revision"]');
+
     // Aba Medidas: editar cota de projeto preserva Tabela de medidas aberta + testar botão i
     await page.click('#review-tab-measures');
     const measuresDetails = page.locator(
