@@ -1,6 +1,6 @@
 # Plano de remediação da auditoria v2.3.4
 
-## Situação após a v2.3.6
+## Situação das entregas
 
 A v2.3.5 entregou o conjunto inicial de correções das ondas 0 a 2. A v2.3.6 concluiu os três itens de desenvolvimento que ainda estavam parciais. A implementação por achado está na [matriz de remediação](./REMEDIACAO.md).
 
@@ -11,6 +11,8 @@ A v2.3.5 entregou o conjunto inicial de correções das ondas 0 a 2. A v2.3.6 co
 | `ASB-24-31` | Núcleo, servidor e Tauri reunidos no mesmo workspace Cargo, com um `Cargo.lock` e `reqwest 0.13.5`. A cobertura por camada e a verificação do grafo completo já estavam disponíveis na v2.3.5. |
 
 A v2.3.6 foi publicada no commit `70d2cbb`. Passaram o CI completo, 2.060 testes unitários, 62 testes Rust e 46 testes direcionados de navegador e servidor. A VPS foi atualizada com backup prévio. Os hashes do APK e do EXE foram conferidos no GitHub e no canal OTA. [Release v2.3.6](https://github.com/danielcdes-create/asbuildo/releases/tag/v2.3.6) · [CI do commit](https://github.com/danielcdes-create/asbuildo/actions/runs/52024414069)
+
+A v2.3.7 foi publicada para Android em 27/12/2026. O APK arm64 com R8 (`versionCode` 20307) foi gerado a partir do commit `2c953bc`. O APK e os dois manifestos Android foram conferidos no GitHub e no OTA. O servidor da VPS foi atualizado para a v2.3.7 com o pacote do mesmo commit. O executável Windows distribuído segue na v2.3.6. [Release Android v2.3.7](https://github.com/danielcdes-create/asbuildo/releases/tag/v2.3.7) · [CI da tag](https://github.com/danielcdes-create/asbuildo/actions/runs/52134485449)
 
 O trabalho pendente está na [onda 3](#onda-3--pendências-externas). As tabelas das ondas 0 a 2 registram o escopo e os gates das entregas anteriores.
 
@@ -60,11 +62,14 @@ O trabalho pendente está na [onda 3](#onda-3--pendências-externas). As tabelas
 
 | Pendência | Próxima ação | Evidência de encerramento |
 | --- | --- | --- |
-| `PEND-01` · Authenticode | Assinatura e verificação integradas ao build oficial do Windows. Falta provisionar o certificado EV/OV conforme o [runbook](../../runbook.md#1-pré-requisitos-e-verificação-pré-deploy). | O EXE de distribuição retorna `Valid` no `Get-AuthenticodeSignature`, com o certificado previsto e o carimbo de tempo. O hash e o tamanho do manifesto OTA correspondem ao EXE assinado. |
+| `PEND-01` · Authenticode | Emitir e provisionar o certificado EV/OV. O build oficial já integra a assinatura. Gerar e assinar o EXE x64 da v2.3.7, gerar o manifesto OTA a partir do EXE assinado e publicar no GitHub e no OTA. [Runbook](../../runbook.md#1-pré-requisitos-e-verificação-pré-deploy) | O EXE retorna `Valid` em `Get-AuthenticodeSignature` com o certificado esperado e o carimbo de tempo. Os downloads do GitHub e do OTA têm o mesmo SHA-256 e tamanho registrados no manifesto. |
 | `PEND-02` · Homologação física Android | Concluída em 27/12/2026 com o APK oficial v2.3.6 no Galaxy S23 Ultra. | Coleta e reconexão BLE, navegação com TalkBack e geração de PDF pelo serviço nativo de impressão verificadas. |
-| `PEND-03` · R8 | Homologação concluída. O R8 foi habilitado na configuração de distribuição da v2.3.7 com a [regra de preservação para o Jackson](../../../src-tauri/gen/android/app/proguard-rules.pro). O build final e a publicação estão pausados. | Inicialização, conexão BLE, leitura de 1.421 mm e reconexão seguida de leitura de 1.885 mm verificadas na candidata v2.3.7 no Galaxy com a mesma D9 Pro. |
+| `PEND-03` · R8 | Concluída. APK oficial v2.3.7 com R8 e a [regra de preservação para o Jackson](../../../src-tauri/gen/android/app/proguard-rules.pro) publicado no GitHub e no OTA. | No Galaxy S23 Ultra, o APK oficial abriu e recebeu 1.408 mm na primeira conexão e 1.597 mm após reconectar à D9 Pro, ambos iguais ao visor. Os downloads do GitHub e do OTA conferem com o SHA-256 do build oficial. |
+| Servidor VPS | Concluído em 27/12/2026. O pacote Linux musl v2.3.7 do CI foi promovido após o backup da implantação anterior. | `/api/health` confirmou a v2.3.7 com armazenamento saudável. `--ensure-mongo` confirmou as nove coleções e `--audit-mongo` retornou `ok: true`, zero falhas e quatro avisos preexistentes de fotos pendentes. Os downloads OTA do APK v2.3.7 e do EXE v2.3.6 foram conferidos pelo SHA-256 via HTTPS. |
 
-A ausência histórica do `croqui-imagine-1.jpg` da sessão Suíte, obra 2304, tem uma exceção específica no auditor MongoDB desde a v2.3.7. Ela vale quando o documento de mídia correspondente está ausente na base `asbuildo`. A foto de origem, os metadados e as anotações do croqui permanecem disponíveis. [Procedimento de auditoria](../../runbook.md)
+O pacote do CI para `x86_64-unknown-linux-musl` foi conferido pelo SHA-256 `e99d6aabacc8ed958e68b88341b6469dc9bd4501dbb3a44c9d07f7568db3cc84`. O binário em execução corresponde ao pacote do commit `2c953bc`, com SHA-256 `23d75a70ce235ef354fc50ee1917be248e269b1800ff1a5bbbc4e8f722dfbbed`. O backup `server-v2.3.7-20261227T162852Z-1f31b0` preserva os arquivos da implantação anterior, a imagem Docker v2.3.6 e os seis arquivos OTA vigentes. [Pacote do CI](https://github.com/danielcdes-create/asbuildo/actions/runs/52133964240#artifacts)
+
+A auditoria em produção deixou de reportar a ausência histórica do `croqui-imagine-1.jpg` da sessão Suíte, obra 2304, após a atualização do servidor. A exceção vale quando o documento de mídia correspondente está ausente na base `asbuildo`. A foto de origem, os metadados e as anotações do croqui permanecem disponíveis. [Procedimento de auditoria](../../runbook.md)
 
 ### Homologação Android em 27/12/2026
 
@@ -74,3 +79,4 @@ A ausência histórica do `croqui-imagine-1.jpg` da sessão Suíte, obra 2304, t
 - **Impressão nativa.** O relatório abriu no serviço de impressão do Android. **Salvar como PDF** gerou um arquivo de sete páginas. A impressora física cadastrada estava indisponível na execução.
 - **R8.** O primeiro APK minificado encerrou na inicialização com `NoSuchMethodException` em `SerializationFeature.values()`, chamado por reflexão durante a inicialização do Jackson pelo Tauri. No checkout isolado da v2.3.6, preservamos `values()` e `valueOf(String)` nos enums `com.fasterxml.jackson.**`. A candidata revisada manteve a biblioteca nativa do APK oficial byte a byte, usou o mesmo certificado e teve a minificação confirmada pelo `mapping.txt` do R8. No mesmo Galaxy e com a mesma D9 Pro, app e visor coincidiram em 1.468 mm antes de desligar a trena e em 1.417 mm após reconectar. SHA-256 da candidata revisada `b2a35f5594a5c1b9f7eea3119d0c39a2e2ea08a642ccfd206ed81916acb944b7`.
 - **Candidata R8 v2.3.7.** O build oficial Android gerou um APK arm64 (`versionCode` 20307) a partir do commit isolado `10568e76c56333112d0245215c75c81eca89b1f3`. Versão, certificado, alinhamento e minificação foram verificados. O APK instalado no Galaxy correspondeu ao SHA-256 `b0f1d706a55848e552e566617404e2a53b2ca2a52b9c289fbfd3bcc81da6f0c0`. O app abriu e recebeu 1.421 mm por BLE, detectou o desligamento da D9 Pro e recebeu 1.885 mm após religar a trena e reconectar. Os dois valores coincidiram com o visor. O rollback do Android restaurou o APK oficial v2.3.6, com SHA-256 conferido no aparelho.
+- **APK oficial v2.3.7 com R8.** O Galaxy abriu o APK do commit `2c953bc` e permaneceu com a versão oficial instalada. O arquivo de 13.904.453 bytes apresentou o mesmo SHA-256 no aparelho, no download da Release e no OTA. SHA-256 `805a902b9c1927471fcd52499498a60f246397adc317f971dcab669db273ee87`.
