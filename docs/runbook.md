@@ -8,6 +8,7 @@ Procedimentos operacionais padronizados para implantação, validação pós-dep
 
 1. Árvore Git **100% limpa** na branch `master` (`git status --short` vazio) antes de gerar qualquer artefato de produção — os scripts `build-vps-package.py`, `build-android.ps1` e `build-windows.ps1` validam o commit `HEAD` e bloqueiam árvores sujas por padrão.
 2. Credenciais configuradas apenas em `.env` local (gitignored) e keystore oficial Android em `..\.asbuildo-release-keys\asbuildo-release.jks` (`SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`). **Jamais** utilize `-AllowSignerRotation` em releases de produção.
+3. Para distribuição Windows, disponibilize o certificado de assinatura de código EV/OV e a chave do token ou HSM ao usuário do build em `Cert:\CurrentUser\My` ou `Cert:\LocalMachine\My`. Instale o SignTool do Windows SDK. Na sessão de build, configure `ASBUILDO_AUTHENTICODE_THUMBPRINT` com o thumbprint do certificado e `ASBUILDO_AUTHENTICODE_TIMESTAMP_URL` com a URL RFC 3161 fornecida pela autoridade de assinatura. Verifique a configuração com `powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -ValidateAuthenticodeOnly`.
 
 ---
 
@@ -25,9 +26,11 @@ npm run vps:pack
 # 3. Compilar e assinar APK Android (arm64-v8a) + verificação aapt/apksigner/zipalign
 powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1
 
-# 4. Compilar executável nativo Windows (.exe x64) + manifesto SHA-256
+# 4. Compilar EXE x64, assinar com Authenticode e gerar o manifesto OTA do EXE assinado
 powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 ```
+
+O build Windows exige `Valid` em `Get-AuthenticodeSignature`, o certificado configurado e o carimbo de tempo antes de gerar o manifesto OTA. A impressão digital `signer_sha256` do manifesto identifica o certificado OTA. O campo `sha256` corresponde ao conteúdo completo do EXE após a assinatura Authenticode.
 
 ### Publicação na VPS (`/opt/asbuildo`)
 

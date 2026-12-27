@@ -24,3 +24,9 @@
 -keepclassmembers class com.asbuildo.app.AsbuildoAndroidBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# Jackson calls EnumSet.allOf, which reflects on values() by name on Android.
+-keepclassmembers enum com.fasterxml.jackson.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}

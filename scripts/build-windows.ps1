@@ -3,6 +3,7 @@
     [switch]$AllowDirtyDevBuild,
     [switch]$ValidateKeystoreOnly,
     [switch]$ValidateGitProvenanceOnly,
+    [switch]$ValidateAuthenticodeOnly,
     [string]$KeysDirOverride = '',
     [string]$RepoRootOverride = ''
 )
@@ -27,6 +28,64 @@ function Get-GitProvenance([string]$root) {
     }
 }
 
+function Get-AuthenticodeConfiguration([bool]$required) {
+    $thumbprint = ([string]$env:ASBUILDO_AUTHENTICODE_THUMBPRINT -replace '\s', '').ToUpperInvariant()
+    $timestampUrl = ([string]$env:ASBUILDO_AUTHENTICODE_TIMESTAMP_URL).Trim()
+    if (!$required -and !$thumbprint -and !$timestampUrl) { return $null }
+    if ($thumbprint -notmatch '^[0-9A-F]{40}$') {
+        throw 'Configure ASBUILDO_AUTHENTICODE_THUMBPRINT com o thumbprint do certificado EV/OV provisionado no Windows.'
+    }
+    [uri]$timestampUri = $null
+    if (![uri]::TryCreate($timestampUrl, [UriKind]::Absolute, [ref]$timestampUri) -or $timestampUri.Scheme -notin @('http', 'https') -or !$timestampUri.Host) {
+        throw 'Configure ASBUILDO_AUTHENTICODE_TIMESTAMP_URL com o serviço RFC 3161 da autoridade de assinatura.'
+    }
+
+    $now = Get-Date
+    $cert = Get-ChildItem -Path Cert:\CurrentUser\My, Cert:\LocalMachine\My -CodeSigningCert |
+        Where-Object { $_.Thumbprint -eq $thumbprint -and $_.HasPrivateKey -and $_.NotBefore -le $now -and $_.NotAfter -gt $now } |
+        Select-Object -First 1
+    if (!$cert) { throw "Certificado Authenticode $thumbprint válido e com acesso à chave privada não encontrado no repositório My do Windows." }
+
+    $signTool = (Get-Command signtool.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (!$signTool) {
+        $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        $signTool = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\d+(\.\d+){3}$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+            Select-Object -First 1
+    }
+    if (!$signTool) { throw 'SignTool não encontrado. Instale o Windows SDK ou disponibilize signtool.exe no PATH.' }
+
+    return @{
+        Thumbprint = $thumbprint
+        TimestampUrl = $timestampUrl
+        SignTool = $signTool
+        MachineStore = $cert.PSParentPath -like '*LocalMachine\My'
+    }
+}
+
+function Set-DistributionAuthenticode([string]$path, [hashtable]$config) {
+    $signArgs = @('sign', '/s', 'My', '/sha1', $config.Thumbprint, '/fd', 'SHA256', '/tr', $config.TimestampUrl, '/td', 'SHA256')
+    if ($config.MachineStore) { $signArgs += '/sm' }
+    $signArgs += $path
+    & $config.SignTool @signArgs
+    if ($LASTEXITCODE -ne 0) { throw "SignTool falhou ao assinar ou carimbar o EXE ($LASTEXITCODE)." }
+
+    $signature = Get-AuthenticodeSignature -LiteralPath $path
+    if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
+        $signature.SignerCertificate.Thumbprint -ne $config.Thumbprint -or !$signature.TimeStamperCertificate) {
+        throw "Assinatura Authenticode rejeitada para o EXE de distribuição. Status: $($signature.Status)."
+    }
+}
+
+if ($ValidateAuthenticodeOnly) {
+    $authenticode = Get-AuthenticodeConfiguration $true
+    Write-Output "WIN_AUTHENTICODE_CONFIGURED_THUMBPRINT=$($authenticode.Thumbprint)"
+    exit 0
+}
+
 $preGit = Get-GitProvenance $repoRoot
 if ($preGit.dirty -and !$AllowDirtyDevBuild) {
     throw "Árvore de trabalho com modificações locais detectada em $repoRoot. Faça commit antes do build de distribuição Windows (ou use -AllowDirtyDevBuild apenas para build local de desenvolvimento)."
@@ -36,6 +95,8 @@ if ($ValidateGitProvenanceOnly) {
     Write-Output "WIN_PROVENANCE_OK commit=$verifiedCommitSha dirty=$($preGit.dirty)"
     exit 0
 }
+
+$authenticode = if (!$ValidateKeystoreOnly) { Get-AuthenticodeConfiguration (!$AllowDirtyDevBuild) }
 
 $keysDir = if ($KeysDirOverride) { $KeysDirOverride } elseif ($env:ASBUILDO_KEYS_DIR) { $env:ASBUILDO_KEYS_DIR } else { Join-Path (Split-Path $repoRoot -Parent) '.asbuildo-release-keys' }
 $jksPath = Join-Path $keysDir 'asbuildo-release.jks'
@@ -90,6 +151,7 @@ if ($rootCargoRaw -notmatch "(?m)^\s*version\s*=\s*`"$([regex]::Escape($expected
 
 $prevCargoTargetDir = $env:CARGO_TARGET_DIR
 $prevReleasePanic = $env:CARGO_PROFILE_RELEASE_PANIC
+$candidateExe = $null
 $env:CARGO_TARGET_DIR = Join-Path $repoRoot 'src-tauri\target'
 $env:CARGO_PROFILE_RELEASE_PANIC = 'abort'
 Push-Location $repoRoot
@@ -119,10 +181,14 @@ try {
     $artifactsDir = Join-Path $repoRoot 'artifacts'
     New-Item -ItemType Directory -Path $artifactsDir -Force | Out-Null
     $finalExe = Join-Path $artifactsDir 'asbuildo-windows-x64.exe'
-    Copy-Item -LiteralPath $builtExe -Destination $finalExe -Force
+    $candidateExe = Join-Path $artifactsDir ('.asbuildo-windows-x64-' + [guid]::NewGuid() + '.exe')
+    Copy-Item -LiteralPath $builtExe -Destination $candidateExe
+    if ($authenticode) {
+        Set-DistributionAuthenticode $candidateExe $authenticode
+    }
 
-    $exeSha256 = (Get-FileHash -LiteralPath $finalExe -Algorithm SHA256).Hash.ToLowerInvariant()
-    $exeSize = (Get-Item -LiteralPath $finalExe).Length
+    $exeSha256 = (Get-FileHash -LiteralPath $candidateExe -Algorithm SHA256).Hash.ToLowerInvariant()
+    $exeSize = (Get-Item -LiteralPath $candidateExe).Length
 
     $canonicalPayload = "asbuildo-ota-v1`nartifact=windows-exe`nversion_code=$expectedVersionCode`nversion_name=$expectedVersionName`nsize_bytes=$exeSize`nsha256=$exeSha256`nsigner_sha256=$certSha256"
     $rsaKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($otaCert)
@@ -156,6 +222,7 @@ try {
         download_url = '/exe'
     }
     $manifestJson = ($manifest | ConvertTo-Json -Depth 4)
+    Move-Item -LiteralPath $candidateExe -Destination $finalExe -Force
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'exe-info.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'asbuildo-windows-x64.manifest.json'), $manifestJson, [System.Text.UTF8Encoding]::new($false))
 
@@ -169,8 +236,9 @@ try {
     }
     [System.IO.File]::WriteAllText((Join-Path $artifactsDir 'checksums.txt'), (($checksumLines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 
-    Write-Host "[asbuildo-win] EXE nativo assinado pronto: $finalExe ($exeSize bytes, SHA-256: $exeSha256, Signer: $certSha256)" -ForegroundColor Green
+    Write-Host "[asbuildo-win] EXE pronto: $finalExe ($exeSize bytes, SHA-256: $exeSha256, assinante OTA: $certSha256)" -ForegroundColor Green
 } finally {
+    if ($candidateExe -and (Test-Path -LiteralPath $candidateExe)) { Remove-Item -LiteralPath $candidateExe -Force }
     if ($null -ne $otaCert) { $otaCert.Dispose() }
     $env:CARGO_TARGET_DIR = $prevCargoTargetDir
     $env:CARGO_PROFILE_RELEASE_PANIC = $prevReleasePanic
