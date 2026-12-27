@@ -58,6 +58,7 @@ const SECURITY = [
   'asbuildo-server/src/services/photo_jobs.rs',
   'asbuildo-server/src/routes/ota.rs',
   'asbuildo-server/src/db.rs',
+  'asbuildo-server/src/audit-accepted-missing-media.json',
   'asbuildo-server/src/mongo_docs.rs',
   'asbuildo-server/src/disk_store.rs',
   'crates/asbuildo-core/src/ai.rs',

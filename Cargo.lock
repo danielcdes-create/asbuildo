@@ -70,7 +70,7 @@ checksum = "8bcb85e548c05d407fa6faff46b750ba287714ef32afc0f5e15b4641ffd6affb"
 
 [[package]]
 name = "asbuildo-core"
-version = "2.3.6"
+version = "2.3.7"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "asbuildo-server"
-version = "2.3.6"
+version = "2.3.7"
 dependencies = [
  "asbuildo-core",
  "axum",
@@ -114,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "asbuildo-tauri"
-version = "2.3.6"
+version = "2.3.7"
 dependencies = [
  "asbuildo-core",
  "base64 0.22.1",

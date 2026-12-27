@@ -105,6 +105,12 @@ function descriptorKey(descriptor) {
 
 /** @param {import('mongodb').Db} db */
 export async function auditMongo(db) {
+  const acceptedMissingMedia = JSON.parse(
+    await fs.readFile(
+      new URL('../asbuildo-server/src/audit-accepted-missing-media.json', import.meta.url),
+      'utf8'
+    )
+  );
   const report = {
     capturedAt: new Date().toISOString(),
     database: db.databaseName,
@@ -344,7 +350,14 @@ export async function auditMongo(db) {
               (Array.isArray(joined.widePhotos) &&
                 joined.widePhotos.some((photo) => isSafeImageDataUrl(photo?.dataUrl))))
           : isSafeImageDataUrl(restored.get(descriptorKey(descriptor))?.dataUrl);
-      if (!hit || !resolved)
+      const acceptedAbsence =
+        db.databaseName === acceptedMissingMedia.database &&
+        session._id === acceptedMissingMedia.sessionId &&
+        descriptor.kind === acceptedMissingMedia.mediaKind &&
+        descriptor.id === acceptedMissingMedia.referenceId &&
+        !alternatives.some((id) => media.has(id));
+      if (hit && resolved) referenced.add(hit._id);
+      else if (!acceptedAbsence)
         report.findings.push({
           kind: 'missing_media',
           sessionId: session._id,
@@ -354,7 +367,6 @@ export async function auditMongo(db) {
           referenceId: descriptor.id,
           fileName: typeof descriptor.fileName === 'string' ? descriptor.fileName : undefined,
         });
-      else referenced.add(hit._id);
     }
   }
   for (const row of media.values()) {

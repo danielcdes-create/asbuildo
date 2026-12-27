@@ -42,6 +42,37 @@ use std::sync::{
 
 const MUTATION_IDEMPOTENCY_CACHE_CAP: usize = 512;
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AcceptedMissingMedia {
+    database: String,
+    session_id: String,
+    media_kind: String,
+    reference_id: String,
+}
+
+impl AcceptedMissingMedia {
+    fn for_audit() -> Result<Self, String> {
+        serde_json::from_str(include_str!("audit-accepted-missing-media.json"))
+            .map_err(|err| format!("Exceção de mídia da auditoria inválida: {err}"))
+    }
+
+    fn accepts(
+        &self,
+        database: &str,
+        session_id: &str,
+        kind: &str,
+        reference_id: &str,
+        has_media_record: bool,
+    ) -> bool {
+        !has_media_record
+            && self.database == database
+            && self.session_id == session_id
+            && self.media_kind == kind
+            && self.reference_id == reference_id
+    }
+}
+
 fn extract_client_mutation_id(body: &Value) -> Option<String> {
     body.get("clientMutationId")
         .and_then(Value::as_str)
@@ -814,6 +845,7 @@ impl MongoStore {
     }
 
     pub async fn audit_mongo(&self) -> Result<Value, String> {
+        let accepted_missing_media = AcceptedMissingMedia::for_audit()?;
         let specs: Vec<_> = self
             .db
             .list_collections()
@@ -1007,7 +1039,15 @@ impl MongoStore {
             let mut measurement_media_by_asset = BTreeMap::new();
             let mut valid_media_by_id: std::collections::HashMap<String, (String, String, String)> =
                 std::collections::HashMap::new();
+            let accepted_media_id = media_doc_id(
+                &accepted_missing_media.session_id,
+                &accepted_missing_media.media_kind,
+                &accepted_missing_media.reference_id,
+            );
+            let mut accepted_media_has_record = false;
             while let Some(m) = media_cursor.try_next().await.map_err(|e| e.to_string())? {
+                accepted_media_has_record |=
+                    m.get_str("_id").ok() == Some(accepted_media_id.as_str());
                 let msid = m.get_str("sessionId").unwrap_or("");
                 let is_staged_asset =
                     m.get_str("state").ok() == Some("staged") && m.get_str("assetId").is_ok();
@@ -1163,7 +1203,13 @@ impl MongoStore {
                                 );
                                 if found {
                                     committed_media.remove(&mid);
-                                } else {
+                                } else if !accepted_missing_media.accepts(
+                                    self.db.name(),
+                                    sid,
+                                    mkind,
+                                    pid,
+                                    accepted_media_has_record,
+                                ) {
                                     findings.push(json!({
                                         "kind": "missing_media",
                                         "sessionId": sid,
@@ -2868,6 +2914,19 @@ impl MongoStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audit_excludes_only_the_accepted_absence_in_production() {
+        let rule = AcceptedMissingMedia::for_audit().expect("valid audit exception");
+        let sid = &rule.session_id;
+        let rid = &rule.reference_id;
+        assert!(rule.accepts("asbuildo", sid, "clarified", rid, false));
+        assert!(!rule.accepts("asbuildo_test", sid, "clarified", rid, false));
+        assert!(!rule.accepts("asbuildo", "sess_other", "clarified", rid, false));
+        assert!(!rule.accepts("asbuildo", sid, "wide", rid, false));
+        assert!(!rule.accepts("asbuildo", sid, "clarified", "clar_other", false));
+        assert!(!rule.accepts("asbuildo", sid, "clarified", rid, true));
+    }
 
     #[test]
     fn canonicalize_json_normalizes_key_order_and_integer_floats() {

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { auditMongo } from '../scripts/audit-mongo.mjs';
 import { VALIDATORS, INDEXES } from '../scripts/ensure-mongo.mjs';
 import {
@@ -49,7 +50,7 @@ function readonlyDb(data, overrides = {}) {
     throw new Error('Auditoria tentou escrever.');
   };
   return {
-    databaseName: 'asbuildo_test',
+    databaseName: overrides.databaseName ?? 'asbuildo_test',
     mutations,
     createCollection: rejectMutation,
     command: rejectMutation,
@@ -106,6 +107,72 @@ function measuredSession() {
 }
 
 describe('auditoria MongoDB somente leitura', () => {
+  it('omite só o croqui histórico ausente na produção e reporta as demais ausências', async () => {
+    const rule = JSON.parse(
+      readFileSync(
+        new URL('../asbuildo-server/src/audit-accepted-missing-media.json', import.meta.url),
+        'utf8'
+      )
+    );
+    const approved = { ...measuredSession(), id: rule.sessionId };
+    approved.clarifiedPhotos = [photo(rule.referenceId, ''), photo('clar_other', '')];
+    approved.widePhotos = [photo(rule.referenceId, '')];
+    const other = {
+      ...measuredSession(),
+      id: 'sess_other',
+      clarifiedPhotos: [photo(rule.referenceId, '')],
+    };
+    const data = {
+      sessions: [splitSessionForMongo(approved).sessionDoc, splitSessionForMongo(other).sessionDoc],
+    };
+    const production = readonlyDb(data, { databaseName: 'asbuildo' });
+    const findings = (await auditMongo(production)).findings.filter(
+      (f) => f.kind === 'missing_media'
+    );
+    assert.deepEqual(
+      findings.map((f) => [f.sessionId, f.mediaKind, f.referenceId]),
+      [
+        [rule.sessionId, 'wide', rule.referenceId],
+        [rule.sessionId, 'clarified', 'clar_other'],
+        [other.id, 'clarified', rule.referenceId],
+      ]
+    );
+    assert.deepEqual(production.mutations, []);
+    const isolated = await auditMongo(readonlyDb(data));
+    assert.ok(
+      isolated.findings.some(
+        (f) =>
+          f.kind === 'missing_media' &&
+          f.sessionId === rule.sessionId &&
+          f.mediaKind === rule.mediaKind &&
+          f.referenceId === rule.referenceId
+      )
+    );
+
+    const improper = {
+      _id: mediaDocId(rule.sessionId, 'clarified', rule.referenceId),
+      sessionId: rule.sessionId,
+      kind: 'clarified',
+      fileName: 'invalid.jpg',
+      byteLength: 7,
+      dataUrl: 'invalid',
+      addedAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    const bad = await auditMongo(
+      readonlyDb({ ...data, media: [improper] }, { databaseName: 'asbuildo' })
+    );
+    assert.ok(
+      bad.findings.some(
+        (f) =>
+          f.kind === 'missing_media' &&
+          f.sessionId === rule.sessionId &&
+          f.mediaKind === rule.mediaKind &&
+          f.referenceId === rule.referenceId
+      )
+    );
+    assert.ok(bad.findings.some((f) => f.kind === 'invalid_media_bytes' && f.id === improper._id));
+  });
+
   it('aceita documentos válidos e validador reordenado, mas identifica índice composto invertido', async () => {
     const session = measuredSession();
     session.widePhotos = [photo('wide_valid')];

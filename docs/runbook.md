@@ -81,6 +81,8 @@ Caso o healthcheck pós-deploy falhe ou seja detectada regressão em produção:
   - Para `project_membership_mismatch` ou exclusão parcial interrompida: reiniciar o `asbuildo-server` (executa `reconcile_partial_deletions()` automaticamente no boot).
   - Para `missing_media`: inspecionar a sessão listada (pode indicar sincronização antiga interrompida antes do envio do binário); reabrir a sessão no aparelho de origem com **"Incluir fotos"** marcado e clicar em **Enviar ambiente atual** restaura os bytes em `media`/`mediaChunks`.
 
+Os auditores Node e Rust usam a mesma [exceção de mídia histórica](../asbuildo-server/src/audit-accepted-missing-media.json). Ela se aplica à ausência do documento do croqui da Suíte na base `asbuildo`. Documentos de mídia existentes e outras referências passam pelas verificações normais.
+
 ### 4.3. Erros `429` ou Timeout nas Rotas `/api/ai/*` (xAI)
 - **Sintoma:** Síntese executiva ou geração de croqui retorna `429` ou `504`.
 - **Causa:** Limite concorrente de proteção de RAM (`media_upload_gate` / `media_download_gate` / `ai_gate` sob `mem_limit: 384m`) ou latência/cota da API xAI.

@@ -1,6 +1,18 @@
-# Plano de Remediação Priorizado (`v2.3.4` → próxima release)
+# Plano de remediação da auditoria v2.3.4
 
-Organizado em 4 ondas por **risco × esforço**, respeitando integralmente a ordem sequencial de gates e regras de build em `AGENTS.md`.
+## Situação após a v2.3.6
+
+A v2.3.5 entregou o conjunto inicial de correções das ondas 0 a 2. A v2.3.6 concluiu os três itens de desenvolvimento que ainda estavam parciais. A implementação por achado está na [matriz de remediação](./REMEDIACAO.md).
+
+| Achado | Fechamento na v2.3.6 |
+| --- | --- |
+| `ASB-24-16` | Tradução em inglês dos textos técnicos do guia e dos fluxos de posicionamento, contatos e coleta da pia, com siglas e referências de medida preservadas. |
+| `ASB-24-29` | Os nove módulos indicados na auditoria foram divididos por responsabilidade e ficaram abaixo de 2.300 linhas. |
+| `ASB-24-31` | Núcleo, servidor e Tauri reunidos no mesmo workspace Cargo, com um `Cargo.lock` e `reqwest 0.13.5`. A cobertura por camada e a verificação do grafo completo já estavam disponíveis na v2.3.5. |
+
+A v2.3.6 foi publicada no commit `70d2cbb`. Passaram o CI completo, 2.060 testes unitários, 62 testes Rust e 46 testes direcionados de navegador e servidor. A VPS foi atualizada com backup prévio. Os hashes do APK e do EXE foram conferidos no GitHub e no canal OTA. [Release v2.3.6](https://github.com/danielcdes-create/asbuildo/releases/tag/v2.3.6) · [CI do commit](https://github.com/danielcdes-create/asbuildo/actions/runs/52024414069)
+
+O trabalho pendente está na [onda 3](#onda-3--pendências-externas). As tabelas das ondas 0 a 2 registram o escopo e os gates das entregas anteriores.
 
 ---
 
@@ -23,7 +35,7 @@ Organizado em 4 ondas por **risco × esforço**, respeitando integralmente a ord
 | 6 | **`ASB-24-06`** + **`ASB-24-07`** | `crates/asbuildo-core/src/session.rs` (`hydrate_session`, `effective_safe_mm`, `is_obstacle_extent_measure_id`, `normalize_survey_projects` + `completionSignature` + `openingCount` + poda `measureConflicts`) | Médio | Sem mudança de schema Mongo/JSON; exige **`cargo clippy --workspace --all-targets -- -D warnings`**, `cargo test --workspace`, **`cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`** e rebuild de `asbuildo-server` (`musl`), `.apk` e `.exe` (em sequência). |
 | 7 | **`ASB-24-08`** + **`ASB-24-09`** | `asbuildo-server/src/security.rs:437-477` (`SessionTokenRing` janela de graça real); `asbuildo-server/src/routes/sync.rs:38-58` e `scripts/dev-server.mjs:1955-1967` (`sync_unauth_discriminator` sem confiar em headers proxy em loopback) | Baixo | Exige `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (`http_contracts`) e rebuild `asbuildo-server` (`musl`). |
 | 8 | **`ASB-24-10`** | `js/app/adapters/networkAdapter.js`, `measurementPhotoController.js:318-360` (`/ack` após `save`); `photo_jobs.rs:888-906`, `measurement-photo-jobs.mjs` (`ready_deadlines` pós-exclusão + cota `256 MiB`); `disk_store.rs`, `sync-store.mjs` (GC `staged > 24h`) | Médio | Exige **`npm run pwa:build`**, `cargo test --workspace` e rebuild `asbuildo-server` (`musl`). |
-| 9 | **`ASB-24-11`** | `scripts/audit-mongo.mjs` (cursores streaming), `asbuildo-server/src/db.rs` (7 checagens em `audit_mongo`, teto/TTL para tombstones em `deleteSnapshot`, remoção de índice redundante `snapshots_savedAt`), `ensure-mongo.mjs:375` | Médio | Envolve remoção de índice (`snapshots_savedAt` via `ensure-mongo`/Atlas sem alterar DDL v7 de documentos); exige `cargo test --workspace` e rebuild `asbuildo-server`. |
+| 9 | **`ASB-24-11`** | `scripts/audit-mongo.mjs` (cursores streaming), `asbuildo-server/src/db.rs` (7 checagens em `audit_mongo`, teto/TTL para tombstones em `deleteSnapshot`, revisão do índice `snapshots_savedAt`), `ensure-mongo.mjs:375` | Médio | O índice `snapshots_savedAt` foi mantido para a ordenação global com filtro `$ne`. A entrega validou a auditoria e os índices MongoDB. |
 | 10 | **`ASB-24-12`** | `js/ui/reviewView.js:217`, `js/domain/export.js:908, 3473` (`formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true })`) | Baixo | Exige **`npm run pwa:build`**, `npm run coverage` (`js/domain/export.js`) e `npm run check:fast`. |
 | 11 | **`ASB-24-13`** | `src-tauri/src/lib.rs:132, 324`, `src-tauri/src/ble_engine.rs:269-360, 971` (`ble_wipe_epoch: AtomicU64`) | Baixo | Exige `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`, `cargo test --manifest-path src-tauri/Cargo.toml --lib` e rebuild `.exe` / `.apk`. |
 | 12 | **`ASB-24-14`** | `js/app/controllers/proSequenceController.js`, `guideHandlers.js`, `scopeControls.js`, `reviewUi.js` (rollback do `store` em `persist()?.ok === false`) | Médio | Exige **`npm run pwa:build`**, `npm run check:fast`, `npm run test:unit` e Playwright direcionado. |
@@ -44,8 +56,12 @@ Organizado em 4 ondas por **risco × esforço**, respeitando integralmente a ord
 
 ---
 
-## Onda 3 — Oportunidades e Pendências Externas/Hardware (`P4` & `PEND-*`)
+## Onda 3 — Pendências externas
 
-- **`ASB-24-31` (`P4`):** Relatório informativo de cobertura `js/app` e `js/ui` em `coverage-gate.mjs --scope=all`, checagem acíclica completa no `exhaustive-probe.mjs` e convergência coordenada de `Cargo.lock` ↔ `src-tauri/Cargo.lock`.
-- **`PEND-01` (Externo):** Provisionar certificado **Authenticode EV/OV** para `asbuildo-windows-x64.exe` e integrá-lo em `scripts/build-windows.ps1`.
-- **`PEND-02` + `TalkBack físico` (Hardware):** Executar checklist físico em smartphone Android via `adb`, laser **Mileseey D9 Pro**, **TalkBack** e impressão nativa (incluindo verificação de `PEND-03`: ativar `isMinifyEnabled = true` em `src-tauri/gen/android/app/build.gradle.kts:64` e testar BLE pós-R8).
+| Pendência | Próxima ação | Evidência de encerramento |
+| --- | --- | --- |
+| `PEND-01` · Authenticode | Provisionar o certificado de assinatura de código EV/OV e integrar a assinatura do executável ao build oficial do Windows. | O EXE de distribuição retorna `Valid` no `Get-AuthenticodeSignature` com o certificado previsto. O manifesto OTA confere com o EXE final. |
+| `PEND-02` · Homologação física Android | Instalar o APK oficial em um smartphone Android, testar a coleta BLE com a Mileseey D9 Pro e percorrer os fluxos de TalkBack e impressão nativa. | Execução registrada com versão do APK, aparelho e resultados de BLE, TalkBack e impressão. |
+| `PEND-03` · R8 | Comparar a coleta BLE da versão oficial com uma candidata Android compilada com R8 no mesmo aparelho e com a mesma trena. | Evidência de funcionamento de conexão, coleta e reconexão BLE na candidata antes de habilitar R8 em produção. |
+
+A ausência histórica do `croqui-imagine-1.jpg` da sessão Suíte, obra 2304, tem uma exceção específica no auditor MongoDB desde a v2.3.7. Ela vale quando o documento de mídia correspondente está ausente na base `asbuildo`. A foto de origem, os metadados e as anotações do croqui permanecem disponíveis. [Procedimento de auditoria](../../runbook.md)
